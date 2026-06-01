@@ -6,7 +6,7 @@
 
 复杂链路维护：表格行只保留可查询摘要；当单条逻辑链需要承载多阶段流程、边界条件或验收步骤时，可在对应数据库下追加同 ID 小节，避免把所有细节塞进一行导致后续维护遗漏。
 
-文档状态：2026-05-30 更新。已核对 `ActionDemo.uproject`、`ActionDemo.Build.cs`、`Source/ActionDemo` 核心源码、`Content/ActionDemo` 关键资产引用；伤害/受击/死亡链路、角色插槽驱动命中窗口、武器插槽来源命中窗口、受击硬直/反馈链路、死亡表现清理链路已通过本机 UE 5.7 编译和编辑器场景验收；武器管理、生成、切换 C++ 已编译通过；`PLAN-Movement-01` 锁敌移动链路整体已验收；`PLAN-Attribute-01` 属性底座、GE 伤害计算入口、属性配置入口和攻击动作 `ActionData` 主数据迁移均已验收；`PLAN-Editor-01` 实时数据面板 Attribute/Tag/Ability 三栏 C++ 首版已编译，待编辑器场景验证。
+文档状态：2026-06-01 更新。项目已升级到 UE 5.8；已核对 `ActionDemo.uproject`、Target.cs、核心源码、关键资产引用和配置迁移。`ActionDemoEditor Win64 Development` 在 `E:\UE_5.8` 下编译通过；`CompileAllBlueprints -ProjectOnly` 通过，结果为 0 errors、4 个已知动画蓝图 transition warning、0 blueprints failed to load；旧 `ADAttributeSet` 资源引用和 invalid GameplayAttribute 警告已通过资产保存迁移清理；项目级 MCP/Toolsets 实验插件和 `GameFeatureData` 扫描规则未作为项目依赖保留。
 
 ## 查询索引
 * 项目边界：`Project Snapshot`
@@ -21,14 +21,14 @@
 | 字段 | 当前事实 |
 | --- | --- |
 | 目标 | 高机动 ARPG 战斗 Demo，手感方向参考《鸣潮》 |
-| 引擎 | Unreal Engine 5.7 |
-| 本机引擎路径 | 当前机器默认 `E:\UE_5.7`，编译入口 `E:\UE_5.7\Engine\Build\BatchFiles\Build.bat`；若路径不存在，先探测本机 UE 5.7 安装或询问，不硬编码假路径 |
+| 引擎 | Unreal Engine 5.8 |
+| 本机引擎路径 | 当前机器默认 `E:\UE_5.8`，编译入口 `E:\UE_5.8\Engine\Build\BatchFiles\Build.bat`；若路径不存在，先探测本机 UE 5.8 安装或询问，不硬编码假路径 |
 | 版本控制 | Git 仓库已初始化；`.uasset/.umap` 等二进制资产使用 Git LFS |
 | 主模块 | `Source/ActionDemo` Runtime |
 | 依赖 | GameplayAbilities、StateTree、GameplayStateTree、MotionWarping、Enhanced Input、AIModule |
 | 架构 | C++ 负责核心链路，蓝图负责配置和表现微调 |
-| 已有重点 | 轻攻击连段、取消窗口、输入缓冲、锁敌、锁定反馈、锁定朝向控制、锁定镜头、锁定移动输入、攻击锁定 Motion Warping Target C++ 首版、轻攻击 Combo1-4 Motion Warping Notify 接入、命中事件、C++ 伤害/受击/死亡首版、敌人近战 AI 首版、武器生成/切换首版、武器来源命中窗口、受击硬直/反馈、死亡表现清理 |
-| 主要缺口 | 属性公式与数值成长、弹刀、极限闪避、空中连段 |
+| 已有重点 | 轻攻击连段、取消窗口、输入缓冲、锁敌、锁定反馈、锁定朝向控制、锁定镜头、锁定移动输入、攻击锁定 Motion Warping Target C++ 首版、轻攻击 Combo1-4 Motion Warping Notify 接入、命中事件、C++ 伤害/受击/死亡首版、敌人近战 AI 首版、武器生成/切换首版、武器来源命中窗口、受击硬直/反馈、死亡表现清理、属性集拆分、闪避/极限闪避 C++ 首版 |
+| 主要缺口 | 属性公式与数值成长、弹刀、闪避表现验收、空中连段 |
 
 ## Module Database
 | ID | 主要文件 | 查询事实 | 状态 |
@@ -50,7 +50,7 @@
 | MOD-Data-CombatAction | `AbilitySystem/Data/ADCombatActionData.*` | 攻击动作主数据源；配置 Montage、默认时长、自动播放/结束、取消淡出、空中允许标记、伤害 GE、动作伤害系数 `DamageScale` 和 Motion Warping Target 参数；连段跳转继续由 StateTree 配置 | 已验收 |
 | MOD-Equipment-Weapon | `Equipment/ADWeaponBase.*` | 简单武器 Actor 基类；提供 Weapon Mesh 和持有者引用，供武器管理组件绑定角色 owner、供命中检测读取武器插槽 | 首版，C++ 已编译 |
 | MOD-Equipment-WeaponManager | `Components/Equipment/ADWeaponManagerComponent.*` | 角色武器事实源；按 `FADWeaponSpawnConfig` 生成武器实例、附着到角色 Mesh、维护武器实例列表和当前装备索引；切换时更新当前装备武器、显隐/碰撞状态、owner 绑定和装备变化广播；提供装备武器、武器 Mesh、按索引/前后切换查询函数 | 首版，C++ 已编译 |
-| MOD-Attributes | `AbilitySystem/Attributes/ADAttributeSet.*` | Health、MaxHealth、Stamina、MaxStamina、AttackPower、Defense、Toughness、Energy、MaxEnergy；默认值、Clamp、GE 执行后修正 | 扩展 C++ 首版已编译，待编辑器验证 |
+| MOD-Attributes | `AbilitySystem/Attributes/ADBaseAttributeSet.*`、`ADPlayerAttributeSet.*`、`ADEnemyAttributeSet.*` | 属性集已从旧 `ADAttributeSet` 拆分：Base 承载 Health、MaxHealth、AttackPower、Defense、Toughness；Player 承载 Stamina、MaxStamina、Energy、MaxEnergy；Enemy 当前继承 Base 预留敌人专属属性扩展。玩家/敌人角色通过 `FObjectInitializer::SetDefaultSubobjectClass` 替换 `AttributeSet` 子对象类型；旧资产引用已保存迁移，不依赖 CoreRedirect 常驻 | UE 5.8 编译与蓝图编译通过 |
 | MOD-Editor-RuntimeData | `Source/ActionDemoEditor` | Editor-only C++ 模块；通过 `Window > ActionDemo > Runtime Data Panel` 打开可停靠面板，PIE/SIE 中下拉选择带 ASC 的 Actor；Attribute 页反射 AttributeSet 显示 Current/Base；Tag 页显示 ASC 当前拥有 Tag，重复计数以括号追加；Ability 页显示已授予 Ability，激活中 Ability 高亮；后续数据页通过页接口扩展 | C++ 首版已编译，待编辑器场景验证 |
 | MOD-Combat | `Components/Combat/ADCombatComponent.*` | 当前动作上下文、动作实例编号、取消窗口、命中确认入口、命中伤害上下文补全；死亡清理可重置当前/最近动作和取消窗口，死亡双方不再消费命中确认 | 已实现 |
 | MOD-InputQueue | `Components/Input/ADAbilityQueueComponent.*` | InputTag 缓存、0.35 秒默认有效期、消费输入 | 已实现 |
@@ -73,7 +73,7 @@
 | LC-WeaponManagement | 武器如何生成和切换 | `UADWeaponManagerComponent` 在 BeginPlay 可按 `WeaponSpawnConfigs` 生成 `AADWeaponBase` 子类；生成参数包含 `WeaponClass`、`AttachSocketName`、`AttachRelativeTransform`，空插槽名回退到 `DefaultAttachSocketName`；生成武器注册到 `WeaponInstances`，默认隐藏未装备武器并关闭碰撞；`EquipWeaponByIndex/EquipNextWeapon/EquipPreviousWeapon` 只在管理实例列表内切换，切换后刷新当前装备索引、绑定 owner、附着角色 Mesh、广播 `OnEquippedWeaponChanged`；组件 EndPlay 可销毁自己生成的武器，不销毁手动引用的关卡武器 | C++ 已编译，资产待配置/验证 |
 | LC-HitDetection | 命中确认如何产生 | Montage `AD Hit Detection` 只给时机、插槽来源、双插槽和盒体截面配置；`UADHitDetectionComponent` 按 `SocketSource` 从 Montage 角色 Mesh 或 `UADWeaponManagerComponent` 当前装备武器的 Weapon Mesh 读取 `StartSocketName/EndSocketName`，生成世界空间盒体 Sweep、去重并构造 `FADCombatHitEventData`；`UADCombatComponent::HandleHitConfirmed()` 从当前攻击 `ActionData` 补全 `DamageEffectClass/DamageScale`，若目标处于 `State.Dodge.Perfect` 则发送极限闪避事件并跳过普通受击，否则广播、发送普通 GAS GameplayEvent 并调用 Hit Receiver 接口；命中检测本身仍不直接扣血 | 已验收 |
 | LC-Dodge | 闪避和极限闪避如何阻止受击 | `Input.Dodge` 可通过直接 Ability 输入入口激活 `UADGameplayAbility_Dodge`；Ability 激活时从 Pawn 当前 `PendingMovementInputVector` 捕获方向并换算为角色本地二维 `DodgeBlendSpaceInput`，无当前移动输入时不做方向兜底；Ability 添加 `Status.Invincible` 和 `State.Dodge.Perfect` 两个窗口并在结束时兜底清理；普通无敌继续由 `ReceiveHit` 忽略伤害，极限窗口内的命中由 `UADCombatComponent` 改发 `Event.Defense.PerfectDodge`，不再发送 `Event.Hit.Confirm`，因此不扣血也不进入受击硬直 | C++ 已编译，待资产配置/编辑器验证 |
-| LC-Damage-ReceiveHit | 命中如何转为扣血和死亡 | 当前攻击 `ActionData` 提供 `DamageEffectClass/DamageScale`；`Event.Hit.Confirm` 使用 `OptionalObject` 携带 GE 类，并通过事件数值传递 `DamageScale`；`UADGameplayAbility_ReceiveHit` 优先使用来源 ASC 创建伤害 Spec；`UADDamageExecutionCalculation` 捕获来源 `AttackPower` 与目标 `Defense`，按 `AttackPower * DamageScale - Defense` 修改 `Health`，不再读取 `DamageAmount/Data.Damage` 作为基础伤害；敌人默认授予受击 Ability；`UADAttributeSet` Clamp 属性；`AADCharacterBase` 在 Health 归零时加 `State.Dead` 并清理运行态 | 已验收 |
+| LC-Damage-ReceiveHit | 命中如何转为扣血和死亡 | 当前攻击 `ActionData` 提供 `DamageEffectClass/DamageScale`；`Event.Hit.Confirm` 使用 `OptionalObject` 携带 GE 类，并通过事件数值传递 `DamageScale`；`UADGameplayAbility_ReceiveHit` 优先使用来源 ASC 创建伤害 Spec；`UADDamageExecutionCalculation` 捕获来源 `AttackPower` 与目标 `Defense`，按 `AttackPower * DamageScale - Defense` 修改 `UADBaseAttributeSet::Health`，不再读取 `DamageAmount/Data.Damage` 作为基础伤害；敌人默认授予受击 Ability；Base/Player 属性集各自 Clamp 所属属性；`AADCharacterBase` 在 Health 归零时加 `State.Dead` 并清理运行态 | 已验收 |
 | LC-HitReact | 受击硬直如何阻断行动 | `UADGameplayAbility_ReceiveHit` 扣血成功后，若目标未死亡且 `HitReactDuration > 0`，添加 Loose Tag `State.Hit.React`，按配置取消当前攻击 Ability、停止 CharacterMovement 和 Controller MoveTo、可播放 `HitReactMontage`，由 `UAbilityTask_WaitDelay` 在持续时间后移除标签；受击 Ability 支持重复命中重触发；攻击 Ability 和 StateTree 攻击任务在死亡/硬直时不可启动；敌人追击任务在硬直期间持续 StopMovement 并保持 Running | 已验收 |
 | LC-TargetLock | 锁敌目标事实在哪里 | `UADGA_Target_Lock` 按 `Input.Target.Lock` 激活；`UADTargetingComponent::CurrentTarget` 是唯一事实；`AcquireBestTarget()` 按半径、视角、距离、方向和可选 LineTrace 评分；重复输入取消 Ability 并清空目标；阶段一锁定标记反馈已验收 | 已实现，反馈已验收 |
 | LC-LockOnFacing | 锁定后玩家如何面向目标 | `UADLockOnControlComponent` 挂在玩家角色上，监听 `OnTargetChanged`；锁定时关闭 `bOrientRotationToMovement` 和 `bUseControllerDesiredRotation`，Tick 中只按 Yaw 插值面向 `CurrentTarget`；解锁、目标无效或死亡时恢复进入锁定前的移动旋转配置 | 已验收 |
@@ -111,8 +111,8 @@
 ## Asset / Editor Database
 | 配置 | 当前约定 | 状态 |
 | --- | --- | --- |
-| 玩家输入 | `UADInputConfigData` 配置 MappingContexts、战斗 AbilityInputBindings、StartupAbilities、StartupAttributeEffects；Move/Look InputAction 改由 `AADPlayerController` 自身配置；启动属性 GE 由 PlayerController 在 Authority 上应用到玩家自身 ASC | C++ 已编译，资产侧需迁移/验证 |
-| 输入分发 | `FADAbilityInputBinding::DispatchMode` 替代旧 `FunctionNameToCall`：轻攻击等连段输入设 `BufferedStateTree`，锁敌/闪避等即时 Ability 设 `DirectAbility` | 资产侧需迁移 |
+| 玩家输入 | `UADInputConfigData` 配置 MappingContexts、战斗 AbilityInputBindings、StartupAbilities、StartupAttributeEffects；Move/Look InputAction 改由 `AADPlayerController` 自身配置；启动属性 GE 由 PlayerController 在 Authority 上应用到玩家自身 ASC | UE 5.8 资产已保存迁移，蓝图编译通过 |
+| 输入分发 | `FADAbilityInputBinding::DispatchMode` 替代旧 `FunctionNameToCall`：轻攻击等连段输入设 `BufferedStateTree`，锁敌/闪避等即时 Ability 设 `DirectAbility` | UE 5.8 资产已保存迁移，蓝图编译通过 |
 | 验证入口 | `DevelopMap_1` 引用 `BP_Gamemode_dev`；`BP_Gamemode_dev` 指向 `BP_PlayerCharacter` 和 `BP_PlayerController`，用于资产侧输入/Ability 验证 | 资产侧配置 |
 | 轻攻击 Ability | 实际资产为 `GA_Player_LightAttack_1`、`GA_Player_LightAttack_2`、`GA_Player_LightAttack_3`；`DA_PlayerConfig` 和 `ST_PlayerCombat` 已引用 | 资产存在，编辑器流程待验证 |
 | 攻击参数 | 攻击 Ability 只配置 `ActionData`；`UADCombatActionData` 配置 `AttackMontage`、`DefaultAttackDuration`、`bAutoPlayMontage`、`bAutoEndAbility`、`CancelMontageBlendOutTime`、`DamageEffectClass`、`DamageScale` 和 Motion Warping 参数；玩家轻攻击 1-3 已迁移到 `DA_ActionData_LightAttack_1/2/3` | 已验收 |
@@ -125,7 +125,8 @@
 | 敌人配置 | `UADEnemyConfigData` 配置 StartupAbilities、StartupAttributeEffects、AttackRange、LoseTargetDistance、SightRadius、LoseSightRadius、PeripheralVisionAngleDegrees；启动属性 GE 由 EnemyCharacter 在 Authority 上应用到自身 ASC | 首版，C++ 已编译 |
 | 连段跳转 | 轻攻击连段跳转由玩家 Combat StateTree 配置；`UADCombatActionData` 只承载当前动作参数，不配置下一段 Ability | 已确认 |
 | 实时数据面板 | `Source/ActionDemoEditor` 注册 `Runtime Data Panel`；只扫描 PIE/SIE 世界中实现 `IAbilitySystemInterface` 且有 ASC 的 Actor；Attribute 页反射 `ASC->GetSpawnedAttributes()` 中所有 `FGameplayAttributeData`；Tag 页使用 `GetOwnedGameplayTags/GetTagCount`；Ability 页使用 `GetActivatableAbilities/Spec.IsActive`；10Hz 刷新，搜索过滤 | C++ 首版已编译，待编辑器场景验证 |
-| 编译验收 | `ActionDemoEditor Win64 Development` 优先使用 `Project Snapshot` 记录的 UE 5.7 路径编译；若路径不存在，先探测本机 UE 5.7 安装或询问。伤害/受击/死亡链路、角色插槽驱动命中窗口、武器插槽来源命中窗口、受击硬直/反馈链路、死亡表现清理链路已完成编辑器场景验收；`PLAN-Attribute-01` 属性底座、GE 伤害计算入口和 InputConfig/EnemyConfig 属性 GE 配置入口已通过 UHT/C++ 编译；`PLAN-Editor-01` 实时数据面板 Attribute/Tag/Ability 三栏已通过 C++ 编译；UBT 提示 VS 2022 编译器非首选版本但未阻断 | 2026-05-30 已通过 |
+| 引擎升级配置 | `.uproject` EngineAssociation 为 `5.8`；Target.cs 使用 `BuildSettingsVersion.V7` 和 `EngineIncludeOrderVersion.Unreal5_8`；`.vsconfig` 更新到 VS 2022 14.50 组件；删除 UE 5.8 废弃的 `r.Mobile.VirtualTextures`；不提交 MCP/Toolsets 实验插件和 MCP 自动启动配置；删除未启用 GameFeatures 时会触发 ensure 的 `GameFeatureData` AssetManager 扫描规则 | 2026-06-01 已迁移 |
+| 编译验收 | `ActionDemoEditor Win64 Development` 优先使用 `Project Snapshot` 记录的 UE 5.8 路径编译；若路径不存在，先探测本机 UE 5.8 安装或询问。迁移后已执行 `ActionDemoEditor Win64 Development` 与 `CompileAllBlueprints -ProjectOnly -Unattended -NullRHI -NoSound -NoSplash -NoLogTimes`；蓝图编译结果为 0 errors、4 个 `ABP_PlayerCharacter` transition warning、0 blueprints failed to load | 2026-06-01 已通过 |
 
 ## Planning Database
 | ID | 规划主题 | 已确认方向 | 关联记录 |
@@ -137,7 +138,7 @@
 | PLAN-Editor-01 | 实时数据面板 | 新增 Editor-only `ActionDemoEditor` 模块和可停靠 Runtime Data Panel；首版支持 PIE/SIE Actor 下拉、数据类型导航、Attribute/Tag/Ability 页、GAS AttributeSet 通用反射、Owned Tag 计数显示、Ability 激活高亮、搜索过滤、滚动和 10Hz 刷新；后续 Combat/Targeting 等页通过页接口扩展 | `MOD-Editor-RuntimeData`、`MOD-Attributes`、`PLAN-Attribute-01` |
 | PLAN-Defense-01 | 闪避与极限闪避 | 弹刀暂缓；首版仅落闪避逻辑闭环：`Input.Dodge` 直接激活 `UADGameplayAbility_Dodge`，Ability 捕获当前移动输入方向给蓝图方向动画使用，并维护 `Status.Invincible` 与 `State.Dodge.Perfect` 窗口；`UADCombatComponent::HandleHitConfirmed()` 在普通受击事件前检查极限闪避窗口，命中时改发 `Event.Defense.PerfectDodge` 并跳过伤害/受击硬直；位移、Montage、特效由蓝图/资产配置 |  `LC-Dodge`、`LC-HitDetection`、`MOD-Ability-Dodge`、`MOD-Combat` |
 | PLAN-Air-01 | 空中状态与空中连段 | 利用现有 `State.Action.Airborne` 与 `UADCombatActionData::bAllowInAir`；玩家落地/起跳维护标签；StateTree 增加空中分支；空中攻击 Ability 通过自定义 RootMotion/Launch 锁定高度，落地或目标距离断裂时结束 |  `MOD-Data-CombatAction`、`MOD-Character-Player` |
-| PLAN-Verify-01 | 阶段验收与编辑器验证 | 每个 PLAN 落地时执行：① 使用 `E:\UE_5.7\Engine\Build\BatchFiles\Build.bat` 执行 `ActionDemoEditor Win64 Development` 编译；若编辑器占用 RiderLink，可临时追加 `-NoHotReloadFromIDE -DisablePlugin=RiderLink` 验证项目模块；② 编辑器场景跑通对应 Logic Chain（命中扣血/弹刀反制/空中三段等）；③ Wiki 把对应规划状态同步到模块/Logic Chain 条目；④ 在 `Decision Ledger` 留决策行 |  `Planning Database`、`Decision Ledger` |
+| PLAN-Verify-01 | 阶段验收与编辑器验证 | 每个 PLAN 落地时执行：① 使用 `E:\UE_5.8\Engine\Build\BatchFiles\Build.bat` 执行 `ActionDemoEditor Win64 Development` 编译；② 使用 `E:\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe` 执行 `CompileAllBlueprints -ProjectOnly -Unattended -NullRHI -NoSound -NoSplash -NoLogTimes`，确认没有 handled ensure、旧类加载、invalid GameplayAttribute 或蓝图加载失败；③ 编辑器场景跑通对应 Logic Chain（命中扣血/弹刀反制/空中三段等）；④ Wiki 把对应规划状态同步到模块/Logic Chain 条目；⑤ 在 `Decision Ledger` 留决策行 |  `Planning Database`、`Decision Ledger` |
 
 ## Decision Ledger
 | 日期 | 决策 | 关联记录 |
@@ -187,6 +188,9 @@
 | 2026-05-30 | `PLAN-Defense-01` 首版收窄为闪避与极限闪避，弹刀暂缓；极限闪避分流放在 Combat 命中确认入口，普通无敌仍由 ReceiveHit 忽略伤害 | `PLAN-Defense-01`、`LC-Dodge`、`MOD-Ability-Dodge`、`MOD-Combat` |
 | 2026-05-30 | 玩家战斗输入绑定从任意 Controller 函数名收敛为 `DispatchMode`，Move/Look 改为 Controller 独立 InputAction 配置，避免数据资产暴露反射函数名 | `LC-Input-Player`、`MOD-Input`、`MOD-PlayerController` |
 | 2026-05-31 | Dodge 方向输入由 Ability 从 Pawn 当前 `PendingMovementInputVector` 捕获；不引入 Controller Payload，不做 LastInput/Velocity/朝向兜底 | `PLAN-Defense-01`、`LC-Dodge`、`MOD-Ability-Dodge` |
+| 2026-06-01 | 项目技术基线升级到 UE 5.8；构建设置同步为 V7/Unreal5_8，验证入口改用 `E:\UE_5.8` | `Project Snapshot`、`PLAN-Verify-01` |
+| 2026-06-01 | 旧 `ADAttributeSet` 资产引用通过编辑器保存迁移到拆分后的 Base/Player/Enemy 属性集；迁移完成后不保留属性集 CoreRedirect 常驻配置 | `MOD-Attributes`、`Asset / Editor Database` |
+| 2026-06-01 | UE 5.8 实验性 MCP/Toolsets 插件不作为项目级依赖提交；相关自动启动配置和未启用 GameFeatures 时触发 ensure 的 `GameFeatureData` 扫描规则不保留 | `Project Snapshot`、`Asset / Editor Database` |
 
 ## Change Ledger
 | 日期 | 摘要 | 详情 |
@@ -230,6 +234,8 @@
 | 2026-05-30 | 落地闪避与极限闪避 C++ 首版并通过 `ActionDemoEditor Win64 Development` 编译 | `PLAN-Defense-01`、`MOD-Ability-Dodge`、`LC-Dodge` |
 | 2026-05-30 | 输入绑定从 `FunctionNameToCall` 改为 `DispatchMode`，Move/Look 从战斗输入配置移至 Controller 配置，并通过 `ActionDemoEditor Win64 Development` 编译 | `MOD-Input`、`MOD-PlayerController`、`LC-Input-Player` |
 | 2026-05-31 | Dodge Ability 增加当前移动输入方向捕获，输出世界方向、本地方向和 BlendSpace 二维参数，并通过 C++ 编译 | `PLAN-Defense-01`、`MOD-Ability-Dodge`、`LC-Dodge` |
+| 2026-06-01 | 升级项目到 UE 5.8 并清理迁移配置 | `Project Snapshot`、`Asset / Editor Database`、`PLAN-Verify-01` |
+| 2026-06-01 | 属性集拆分资产完成保存迁移，蓝图编译不再出现旧 `ADAttributeSet` 或 invalid GameplayAttribute 警告 | `MOD-Attributes`、`Asset / Editor Database` |
 | 2026-05-30 | 落地实时数据面板 Editor 模块 C++ 首版 | `MOD-Editor-RuntimeData`、`PLAN-Editor-01` |
 | 2026-05-30 | 实时数据面板新增 Tag 和 Ability 页 | `MOD-Editor-RuntimeData`、`PLAN-Editor-01` |
 | 2026-04-28 | 动作实例跟踪与 Combat 动作上下文 | `LC-Combo`、`LC-ActionContext` |

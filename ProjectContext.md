@@ -9,10 +9,10 @@
 ## 1. 项目愿景
 * 目标：制作一套对标《鸣潮》手感方向的高机动 ARPG 战斗系统 Demo。
 * 重点体验：高频操作反馈、动画取消、输入缓冲、空中派生、锁敌、近战命中反馈和强表现技能演出。
-* 核心工程挑战：在 UE 5.7 中以 GAS + StateTree + 组件化战斗框架实现逻辑与表现解耦。
+* 核心工程挑战：在 UE 5.8 中以 GAS + StateTree + 组件化战斗框架实现逻辑与表现解耦。
 
 ## 2. 技术基线
-* 引擎：Unreal Engine 5.7。
+* 引擎：Unreal Engine 5.8。
 * 开发：C++ + Blueprint，IDE 以 JetBrains Rider + Codex 为主。
 * 架构：C++ 负责主要逻辑链路；蓝图优先用于继承 C++ 类、配置资产、动画/特效/镜头/UI 表现微调。
 * 核心依赖：
@@ -21,6 +21,7 @@
   * Enhanced Input：输入映射、输入标签、输入缓冲入口。
   * Motion Warping：近战朝向与位移修正的后续接入点。
   * AIModule：敌人 AIController、感知和移动任务。
+* 本机验证基线：优先使用 `E:\UE_5.8\Engine\Build\BatchFiles\Build.bat` 编译 `ActionDemoEditor Win64 Development`，并用 `E:\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe` 跑 `CompileAllBlueprints -ProjectOnly` 做资产加载与蓝图编译验证。
 
 ## 3. 架构边界
 * `Core`：项目级标签、公共类型、日志与全局约定。
@@ -53,7 +54,7 @@
   * 命中检测组件负责 Sweep、同窗口去重和标准命中数据构造。
   * `CombatComponent` 是命中确认统一入口，向表现层广播，并向受击目标发送 GAS GameplayEvent / Hit Receiver 接口事件。
   * 当前命中链路不直接扣血、不播放受击、不施加 GameplayEffect；这些由后续受击 Ability、GameplayEffect 或表现系统消费。
-* 未稳定定义的后续系统：弹刀、极限闪避、空中连段、完整伤害计算与属性公式、处决、Boss 阶段和完整运镜演出。
+* 未稳定定义的后续系统：弹刀、空中连段、完整伤害计算与属性公式、处决、Boss 阶段和完整运镜演出。
 * 伤害、受击、死亡等阶段进度以 `ProjectWiki.md` 为准，不在本文件维护。
 
 ## 6. 编码与 AI 协作规范
