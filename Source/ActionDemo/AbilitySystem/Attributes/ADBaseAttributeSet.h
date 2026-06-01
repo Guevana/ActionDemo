@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "AttributeSet.h"
 #include "AbilitySystemComponent.h"
-#include "ADAttributeSet.generated.h"
+#include "ADBaseAttributeSet.generated.h"
 
 #define AD_ATTRIBUTE_ACCESSORS(ClassName, PropertyName) \
 	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(ClassName, PropertyName) \
@@ -12,15 +12,15 @@
 	GAMEPLAYATTRIBUTE_VALUE_INITTER(PropertyName)
 
 /**
- * 基础属性集。
+ * 玩家和敌人共有的基础属性集。
  */
 UCLASS()
-class ACTIONDEMO_API UADAttributeSet : public UAttributeSet
+class ACTIONDEMO_API UADBaseAttributeSet : public UAttributeSet
 {
 	GENERATED_BODY()
 
 public:
-	UADAttributeSet();
+	UADBaseAttributeSet();
 
 	virtual void PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue) override;
 	virtual void PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data) override;
@@ -28,45 +28,26 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Attributes")
 	FGameplayAttributeData Health;
 
-	AD_ATTRIBUTE_ACCESSORS(UADAttributeSet, Health)
+	AD_ATTRIBUTE_ACCESSORS(UADBaseAttributeSet, Health)
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Attributes")
 	FGameplayAttributeData MaxHealth;
 
-	AD_ATTRIBUTE_ACCESSORS(UADAttributeSet, MaxHealth)
-
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Attributes")
-	FGameplayAttributeData Stamina;
-
-	AD_ATTRIBUTE_ACCESSORS(UADAttributeSet, Stamina)
-
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Attributes")
-	FGameplayAttributeData MaxStamina;
-
-	AD_ATTRIBUTE_ACCESSORS(UADAttributeSet, MaxStamina)
+	AD_ATTRIBUTE_ACCESSORS(UADBaseAttributeSet, MaxHealth)
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Attributes")
 	FGameplayAttributeData AttackPower;
 
-	AD_ATTRIBUTE_ACCESSORS(UADAttributeSet, AttackPower)
+	AD_ATTRIBUTE_ACCESSORS(UADBaseAttributeSet, AttackPower)
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Attributes")
 	FGameplayAttributeData Defense;
 
-	AD_ATTRIBUTE_ACCESSORS(UADAttributeSet, Defense)
+	AD_ATTRIBUTE_ACCESSORS(UADBaseAttributeSet, Defense)
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Attributes")
 	FGameplayAttributeData Toughness;
 
-	AD_ATTRIBUTE_ACCESSORS(UADAttributeSet, Toughness)
+	AD_ATTRIBUTE_ACCESSORS(UADBaseAttributeSet, Toughness)
 
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Attributes")
-	FGameplayAttributeData Energy;
-
-	AD_ATTRIBUTE_ACCESSORS(UADAttributeSet, Energy)
-
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Attributes")
-	FGameplayAttributeData MaxEnergy;
-
-	AD_ATTRIBUTE_ACCESSORS(UADAttributeSet, MaxEnergy)
 };

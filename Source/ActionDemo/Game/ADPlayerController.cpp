@@ -13,23 +13,6 @@
 #include "Math/RotationMatrix.h"
 #include "GameplayEffect.h"
 
-TArray<FString> AADPlayerController::GetRemoteFunctionNames()
-{
-	TArray<FString> FunctionNames;
-
-	for (TFieldIterator<UFunction> It(AADPlayerController::StaticClass(), EFieldIteratorFlags::IncludeSuper); It; ++It)
-	{
-		const FString FunctionName = It->GetName();
-		if (FunctionName.StartsWith(TEXT("Ability_")) && IsValidConfiguredInputFunction(*It))
-		{
-			FunctionNames.Add(FunctionName);
-		}
-	}
-
-	FunctionNames.Sort();
-	return FunctionNames;
-}
-
 AADPlayerController::AADPlayerController()
 {
 	bReplicates = true;
@@ -107,37 +90,51 @@ EADPlayerMovementMode AADPlayerController::GetPlayerMovementMode() const
 void AADPlayerController::BindConfiguredInputActions()
 {
 	UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent);
-	UADInputConfigData* ResolvedInputConfig = GetResolvedInputConfig();
-	if (bInputActionsBound || EnhancedInputComponent == nullptr || ResolvedInputConfig == nullptr)
+	if (bInputActionsBound || EnhancedInputComponent == nullptr)
 	{
 		return;
 	}
 
-	for (const FADAbilityInputBinding& Binding : ResolvedInputConfig->AbilityInputBindings)
+	if (MoveInputAction != nullptr)
 	{
-		if (Binding.InputAction == nullptr || Binding.FunctionNameToCall.IsNone())
-		{
-			continue;
-		}
-
-		UFunction* Function = FindFunction(Binding.FunctionNameToCall);
-		if (!IsValidConfiguredInputFunction(Function))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[ActionDemo] Input binding function signature is invalid, skipped: %s"), *Binding.FunctionNameToCall.ToString());
-			continue;
-		}
-
 		EnhancedInputComponent->BindAction(
-			Binding.InputAction,
-			Binding.TriggerEvent,
+			MoveInputAction.Get(),
+			MoveTriggerEvent,
 			this,
-			Binding.FunctionNameToCall);
+			GET_FUNCTION_NAME_CHECKED(AADPlayerController, Ability_HandleMoveInput));
+	}
+
+	if (LookInputAction != nullptr)
+	{
+		EnhancedInputComponent->BindAction(
+			LookInputAction.Get(),
+			LookTriggerEvent,
+			this,
+			GET_FUNCTION_NAME_CHECKED(AADPlayerController, Ability_HandleLookInput));
+	}
+
+	UADInputConfigData* ResolvedInputConfig = GetResolvedInputConfig();
+	if (ResolvedInputConfig != nullptr)
+	{
+		for (const FADAbilityInputBinding& Binding : ResolvedInputConfig->AbilityInputBindings)
+		{
+			if (Binding.InputAction == nullptr || !Binding.InputTag.IsValid())
+			{
+				continue;
+			}
+
+			EnhancedInputComponent->BindAction(
+				Binding.InputAction.Get(),
+				Binding.TriggerEvent,
+				this,
+				GET_FUNCTION_NAME_CHECKED(AADPlayerController, Ability_HandleConfiguredCombatInput));
+		}
 	}
 
 	bInputActionsBound = true;
 }
 
-void AADPlayerController::Ability_HandleLightAttackAbilityInput(
+void AADPlayerController::Ability_HandleConfiguredCombatInput(
 	FInputActionValue ActionValue,
 	float ElapsedTime,
 	float TriggeredTime,
@@ -155,41 +152,30 @@ void AADPlayerController::Ability_HandleLightAttackAbilityInput(
 		return;
 	}
 
-	if (PlayerCharacter->GetAbilityQueueComponent() != nullptr)
+	switch (Binding->DispatchMode)
 	{
-		PlayerCharacter->GetAbilityQueueComponent()->BufferInputTag(Binding->InputTag);
-	}
-
-	if (UStateTreeComponent* CombatStateTreeComponent = PlayerCharacter->GetCombatStateTreeComponent())
-	{
-		if (CombatStateTreeComponent->IsRunning())
+	case EADInputDispatchMode::BufferedStateTree:
+		if (PlayerCharacter->GetAbilityQueueComponent() != nullptr)
 		{
-			CombatStateTreeComponent->SendStateTreeEvent(Binding->InputTag);
+			PlayerCharacter->GetAbilityQueueComponent()->BufferInputTag(Binding->InputTag);
 		}
-	}
-}
 
-void AADPlayerController::Ability_HandleTargetLockAbilityInput(
-	FInputActionValue ActionValue,
-	float ElapsedTime,
-	float TriggeredTime,
-	const UInputAction* SourceAction)
-{
-	if (SourceAction == nullptr)
-	{
-		return;
-	}
+		if (UStateTreeComponent* CombatStateTreeComponent = PlayerCharacter->GetCombatStateTreeComponent())
+		{
+			if (CombatStateTreeComponent->IsRunning())
+			{
+				CombatStateTreeComponent->SendStateTreeEvent(Binding->InputTag);
+			}
+		}
+		break;
 
-	const FADAbilityInputBinding* Binding = FindInputBindingByAction(SourceAction);
-	AADPlayerCharacter* PlayerCharacter = GetControlledPlayerCharacter();
-	if (Binding == nullptr || !Binding->InputTag.IsValid() || PlayerCharacter == nullptr)
-	{
-		return;
-	}
-
-	if (PlayerCharacter->GetADAbilitySystemComponent() != nullptr)
-	{
-		PlayerCharacter->GetADAbilitySystemComponent()->TryActivateAbilityByInputTag(Binding->InputTag);
+	case EADInputDispatchMode::DirectAbility:
+	default:
+		if (PlayerCharacter->GetADAbilitySystemComponent() != nullptr)
+		{
+			PlayerCharacter->GetADAbilitySystemComponent()->TryActivateAbilityByInputTag(Binding->InputTag);
+		}
+		break;
 	}
 }
 
@@ -417,39 +403,4 @@ const FADAbilityInputBinding* AADPlayerController::FindInputBindingByAction(cons
 AADPlayerCharacter* AADPlayerController::GetControlledPlayerCharacter() const
 {
 	return Cast<AADPlayerCharacter>(GetPawn());
-}
-
-bool AADPlayerController::IsValidConfiguredInputFunction(const UFunction* Function)
-{
-	if (Function == nullptr)
-	{
-		return false;
-	}
-
-	TArray<const FProperty*> Params;
-	for (TFieldIterator<FProperty> It(Function); It && It->HasAnyPropertyFlags(CPF_Parm); ++It)
-	{
-		if (!It->HasAnyPropertyFlags(CPF_ReturnParm))
-		{
-			Params.Add(*It);
-		}
-	}
-
-	if (Params.Num() != 4)
-	{
-		return false;
-	}
-
-	const FStructProperty* ActionValueProperty = CastField<FStructProperty>(Params[0]);
-	const FFloatProperty* ElapsedTimeProperty = CastField<FFloatProperty>(Params[1]);
-	const FFloatProperty* TriggeredTimeProperty = CastField<FFloatProperty>(Params[2]);
-	const FObjectPropertyBase* SourceActionProperty = CastField<FObjectPropertyBase>(Params[3]);
-
-	return ActionValueProperty != nullptr &&
-		ActionValueProperty->Struct == FInputActionValue::StaticStruct() &&
-		ElapsedTimeProperty != nullptr &&
-		TriggeredTimeProperty != nullptr &&
-		SourceActionProperty != nullptr &&
-		SourceActionProperty->PropertyClass != nullptr &&
-		SourceActionProperty->PropertyClass->IsChildOf(UInputAction::StaticClass());
 }

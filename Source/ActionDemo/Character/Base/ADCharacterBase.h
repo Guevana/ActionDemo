@@ -7,7 +7,7 @@
 
 class UADAbilityQueueComponent;
 class UADAbilitySystemComponent;
-class UADAttributeSet;
+class UADBaseAttributeSet;
 class UADCombatComponent;
 class UADHitDetectionComponent;
 class UADTargetingComponent;
@@ -29,7 +29,7 @@ class ACTIONDEMO_API AADCharacterBase : public ACharacter, public IAbilitySystem
 	GENERATED_BODY()
 
 public:
-	AADCharacterBase();
+	AADCharacterBase(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 
@@ -55,7 +55,10 @@ public:
 	UMotionWarpingComponent* GetMotionWarpingComponent() const;
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
-	UADAttributeSet* GetADAttributeSet() const;
+	UADBaseAttributeSet* GetADAttributeSet() const;
+
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
+	UADBaseAttributeSet* GetADBaseAttributeSet() const;
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Equipment")
 	AADWeaponBase* GetEquippedWeapon() const;
@@ -88,7 +91,7 @@ protected:
 
 	/** 角色基础属性集。 */
 	UPROPERTY()
-	TObjectPtr<UADAttributeSet> AttributeSet;
+	TObjectPtr<UADBaseAttributeSet> AttributeSet;
 
 	/** 战斗主控组件。 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")
@@ -121,6 +124,25 @@ protected:
 	void BindAttributeDelegates();
 
 	void HandleHealthChanged(const FOnAttributeChangeData& ChangeData);
+	void HandleMaxHealthChanged(const FOnAttributeChangeData& ChangeData);
+	void HandleAttackPowerChanged(const FOnAttributeChangeData& ChangeData);
+	void HandleDefenseChanged(const FOnAttributeChangeData& ChangeData);
+	void HandleToughnessChanged(const FOnAttributeChangeData& ChangeData);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Attributes", meta = (DisplayName = "On Health Changed"))
+	void K2_OnHealthChanged(float OldValue, float NewValue);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Attributes", meta = (DisplayName = "On Max Health Changed"))
+	void K2_OnMaxHealthChanged(float OldValue, float NewValue);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Attributes", meta = (DisplayName = "On Attack Power Changed"))
+	void K2_OnAttackPowerChanged(float OldValue, float NewValue);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Attributes", meta = (DisplayName = "On Defense Changed"))
+	void K2_OnDefenseChanged(float OldValue, float NewValue);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Attributes", meta = (DisplayName = "On Toughness Changed"))
+	void K2_OnToughnessChanged(float OldValue, float NewValue);
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Character")
 	bool bIsDead = false;

@@ -111,6 +111,10 @@ protected:
 
 	void SendHitGameplayEvent(const FADCombatHitEventData& HitData) const;
 
+	bool TryHandlePerfectDodge(const FADCombatHitEventData& HitData) const;
+
+	void SendPerfectDodgeGameplayEvent(const FADCombatHitEventData& HitData) const;
+
 	/** 当前通知状态层级计数，防止多个通知重叠时误关窗口。 */
 	int32 CancelWindowNotifyCount = 0;
 

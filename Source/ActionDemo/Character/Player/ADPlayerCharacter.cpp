@@ -1,5 +1,6 @@
 #include "Character/Player/ADPlayerCharacter.h"
 
+#include "AbilitySystem/Attributes/ADPlayerAttributeSet.h"
 #include "Camera/CameraComponent.h"
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
@@ -7,7 +8,8 @@
 #include "Components/Target/ADLockOnControlComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 
-AADPlayerCharacter::AADPlayerCharacter()
+AADPlayerCharacter::AADPlayerCharacter(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<UADPlayerAttributeSet>(TEXT("AttributeSet")))
 {
 	AutoPossessPlayer = EAutoReceiveInput::Player0;
 
@@ -48,6 +50,11 @@ void AADPlayerCharacter::PossessedBy(AController* NewController)
 UStateTreeComponent* AADPlayerCharacter::GetCombatStateTreeComponent() const
 {
 	return CombatStateTreeComponent;
+}
+
+UADPlayerAttributeSet* AADPlayerCharacter::GetADPlayerAttributeSet() const
+{
+	return Cast<UADPlayerAttributeSet>(GetADBaseAttributeSet());
 }
 
 void AADPlayerCharacter::HandleCancelWindowOpened()

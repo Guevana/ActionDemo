@@ -137,6 +137,11 @@ void UADCombatComponent::HandleHitConfirmed(const FADCombatHitEventData& HitData
 		return;
 	}
 
+	if (TryHandlePerfectDodge(ResolvedHitData))
+	{
+		return;
+	}
+
 	UE_LOG(
 		LogTemp,
 		Log,
@@ -231,4 +236,58 @@ void UADCombatComponent::SendHitGameplayEvent(const FADCombatHitEventData& HitDa
 	{
 		IADCombatHitReceiverInterface::Execute_ReceiveCombatHit(HitData.TargetCharacter, HitData);
 	}
+}
+
+bool UADCombatComponent::TryHandlePerfectDodge(const FADCombatHitEventData& HitData) const
+{
+	if (HitData.TargetCharacter == nullptr || HitData.TargetCharacter->GetADAbilitySystemComponent() == nullptr)
+	{
+		return false;
+	}
+
+	if (!HitData.TargetCharacter->GetADAbilitySystemComponent()->HasMatchingGameplayTag(ADGameplayTags::State_Dodge_Perfect))
+	{
+		return false;
+	}
+
+	UE_LOG(
+		LogTemp,
+		Log,
+		TEXT("[ActionDemo] Perfect dodge triggered. Source=%s Target=%s Action=%s"),
+		HitData.InstigatorCharacter != nullptr ? *HitData.InstigatorCharacter->GetName() : TEXT("None"),
+		*HitData.TargetCharacter->GetName(),
+		*HitData.SourceActionTag.ToString());
+
+	SendPerfectDodgeGameplayEvent(HitData);
+	return true;
+}
+
+void UADCombatComponent::SendPerfectDodgeGameplayEvent(const FADCombatHitEventData& HitData) const
+{
+	if (HitData.TargetCharacter == nullptr)
+	{
+		return;
+	}
+
+	FGameplayEventData EventData;
+	EventData.EventTag = ADGameplayTags::Event_Defense_PerfectDodge;
+	EventData.Instigator = HitData.InstigatorCharacter;
+	EventData.Target = HitData.TargetCharacter;
+	EventData.EventMagnitude = HitData.DamageScale;
+	if (HitData.SourceActionTag.IsValid())
+	{
+		EventData.InstigatorTags.AddTag(HitData.SourceActionTag);
+	}
+
+	if (HitData.InstigatorCharacter != nullptr && HitData.InstigatorCharacter->GetADAbilitySystemComponent() != nullptr)
+	{
+		EventData.ContextHandle = HitData.InstigatorCharacter->GetADAbilitySystemComponent()->MakeEffectContext();
+		EventData.ContextHandle.AddInstigator(HitData.InstigatorCharacter, HitData.InstigatorCharacter);
+		EventData.ContextHandle.AddHitResult(HitData.HitResult, true);
+	}
+
+	UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(
+		HitData.TargetCharacter,
+		ADGameplayTags::Event_Defense_PerfectDodge,
+		EventData);
 }

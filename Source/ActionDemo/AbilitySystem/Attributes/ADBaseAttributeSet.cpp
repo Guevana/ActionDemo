@@ -1,21 +1,17 @@
-#include "AbilitySystem/Attributes/ADAttributeSet.h"
+#include "AbilitySystem/Attributes/ADBaseAttributeSet.h"
 
 #include "GameplayEffectExtension.h"
 
-UADAttributeSet::UADAttributeSet()
+UADBaseAttributeSet::UADBaseAttributeSet()
 {
 	InitMaxHealth(100.0f);
 	InitHealth(100.0f);
-	InitMaxStamina(100.0f);
-	InitStamina(100.0f);
 	InitAttackPower(0.0f);
 	InitDefense(0.0f);
 	InitToughness(0.0f);
-	InitMaxEnergy(100.0f);
-	InitEnergy(0.0f);
 }
 
-void UADAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue)
+void UADBaseAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue)
 {
 	Super::PreAttributeChange(Attribute, NewValue);
 
@@ -26,14 +22,6 @@ void UADAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute, fl
 	else if (Attribute == GetHealthAttribute())
 	{
 		NewValue = FMath::Clamp(NewValue, 0.0f, GetMaxHealth());
-	}
-	else if (Attribute == GetMaxStaminaAttribute())
-	{
-		NewValue = FMath::Max(0.0f, NewValue);
-	}
-	else if (Attribute == GetStaminaAttribute())
-	{
-		NewValue = FMath::Clamp(NewValue, 0.0f, GetMaxStamina());
 	}
 	else if (Attribute == GetAttackPowerAttribute())
 	{
@@ -47,17 +35,9 @@ void UADAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute, fl
 	{
 		NewValue = FMath::Max(0.0f, NewValue);
 	}
-	else if (Attribute == GetMaxEnergyAttribute())
-	{
-		NewValue = FMath::Max(0.0f, NewValue);
-	}
-	else if (Attribute == GetEnergyAttribute())
-	{
-		NewValue = FMath::Clamp(NewValue, 0.0f, GetMaxEnergy());
-	}
 }
 
-void UADAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data)
+void UADBaseAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data)
 {
 	Super::PostGameplayEffectExecute(Data);
 
@@ -70,15 +50,6 @@ void UADAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallback
 		SetMaxHealth(FMath::Max(1.0f, GetMaxHealth()));
 		SetHealth(FMath::Clamp(GetHealth(), 0.0f, GetMaxHealth()));
 	}
-	else if (Data.EvaluatedData.Attribute == GetStaminaAttribute())
-	{
-		SetStamina(FMath::Clamp(GetStamina(), 0.0f, GetMaxStamina()));
-	}
-	else if (Data.EvaluatedData.Attribute == GetMaxStaminaAttribute())
-	{
-		SetMaxStamina(FMath::Max(0.0f, GetMaxStamina()));
-		SetStamina(FMath::Clamp(GetStamina(), 0.0f, GetMaxStamina()));
-	}
 	else if (Data.EvaluatedData.Attribute == GetAttackPowerAttribute())
 	{
 		SetAttackPower(FMath::Max(0.0f, GetAttackPower()));
@@ -90,14 +61,5 @@ void UADAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallback
 	else if (Data.EvaluatedData.Attribute == GetToughnessAttribute())
 	{
 		SetToughness(FMath::Max(0.0f, GetToughness()));
-	}
-	else if (Data.EvaluatedData.Attribute == GetEnergyAttribute())
-	{
-		SetEnergy(FMath::Clamp(GetEnergy(), 0.0f, GetMaxEnergy()));
-	}
-	else if (Data.EvaluatedData.Attribute == GetMaxEnergyAttribute())
-	{
-		SetMaxEnergy(FMath::Max(0.0f, GetMaxEnergy()));
-		SetEnergy(FMath::Clamp(GetEnergy(), 0.0f, GetMaxEnergy()));
 	}
 }

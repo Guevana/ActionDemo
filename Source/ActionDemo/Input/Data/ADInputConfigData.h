@@ -10,7 +10,13 @@ class UADGameplayAbility;
 class UGameplayEffect;
 class UInputAction;
 class UInputMappingContext;
-class AADPlayerController;
+
+UENUM(BlueprintType)
+enum class EADInputDispatchMode : uint8
+{
+	DirectAbility UMETA(DisplayName = "Direct Ability"),
+	BufferedStateTree UMETA(DisplayName = "Buffered StateTree")
+};
 
 USTRUCT(BlueprintType)
 struct FADInputMappingContextEntry
@@ -38,10 +44,10 @@ struct FADAbilityInputBinding
 	/** 输入动作映射到的 GameplayTag。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input")
 	FGameplayTag InputTag;
-	
-	/** 触发时调用的函数名（在ADPlayerController中）。 */
-	UPROPERTY(EditAnywhere, Category = "ActionDemo|Input", meta = (GetOptions = "ActionDemo.ADPlayerController.GetRemoteFunctionNames"))
-	FName FunctionNameToCall;
+
+	/** 输入触发后的战斗分发方式。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input")
+	EADInputDispatchMode DispatchMode = EADInputDispatchMode::DirectAbility;
 	
 	/** 触发该输入逻辑的 Enhanced Input 事件。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input")

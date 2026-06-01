@@ -6,6 +6,7 @@
 
 class UADInputConfigData;
 class UADLockOnControlComponent;
+class UADPlayerAttributeSet;
 class UCameraComponent;
 class UStateTreeComponent;
 class USpringArmComponent;
@@ -20,10 +21,13 @@ class ACTIONDEMO_API AADPlayerCharacter : public AADCharacterBase
 	GENERATED_BODY()
 
 public:
-	AADPlayerCharacter();
+	AADPlayerCharacter(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|StateTree")
 	UStateTreeComponent* GetCombatStateTreeComponent() const;
+
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
+	UADPlayerAttributeSet* GetADPlayerAttributeSet() const;
 
 protected:
 	virtual void BeginPlay() override;

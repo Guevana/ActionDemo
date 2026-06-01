@@ -6,6 +6,7 @@
 #include "ADEnemyCharacter.generated.h"
 
 class UADEnemyConfigData;
+class UADEnemyAttributeSet;
 class UADGameplayAbility;
 class AADEnemyCharacter;
 
@@ -22,13 +23,16 @@ class ACTIONDEMO_API AADEnemyCharacter : public AADCharacterBase, public IADComb
 	GENERATED_BODY()
 
 public:
-	AADEnemyCharacter();
+	AADEnemyCharacter(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Enemy")
 	UADEnemyConfigData* GetEnemyConfig() const;
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Enemy")
 	AADCharacterBase* GetLastHitInstigator() const;
+
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Enemy")
+	UADEnemyAttributeSet* GetADEnemyAttributeSet() const;
 
 	virtual void ReceiveCombatHit_Implementation(const FADCombatHitEventData& HitData) override;
 	virtual void HandleDeath_Implementation() override;

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
 #include "InputActionValue.h"
+#include "InputTriggers.h"
 #include "ADPlayerController.generated.h"
 
 class UADInputConfigData;
@@ -62,19 +63,28 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Config")
 	TObjectPtr<UADInputConfigData> InputConfig;
 
-	/** 轻攻击 Ability 输入触发。 */
-	UFUNCTION()
-	void Ability_HandleLightAttackAbilityInput(FInputActionValue ActionValue, float ElapsedTime, float TriggeredTime, const UInputAction* SourceAction);
+	/** 移动输入动作。移动不走 ADInputConfigData 的战斗分发。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input")
+	TObjectPtr<UInputAction> MoveInputAction;
 
-	/** 锁定目标 Ability 输入触发。 */
-	UFUNCTION()
-	void Ability_HandleTargetLockAbilityInput(FInputActionValue ActionValue, float ElapsedTime, float TriggeredTime, const UInputAction* SourceAction);
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input")
+	ETriggerEvent MoveTriggerEvent = ETriggerEvent::Triggered;
+
+	/** 视角输入动作。视角不走 ADInputConfigData 的战斗分发。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input")
+	TObjectPtr<UInputAction> LookInputAction;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input")
+	ETriggerEvent LookTriggerEvent = ETriggerEvent::Triggered;
 
 	UFUNCTION()
 	void Ability_HandleMoveInput(FInputActionValue ActionValue, float ElapsedTime, float TriggeredTime, const UInputAction* SourceAction);
 	
 	UFUNCTION()
 	void Ability_HandleLookInput(FInputActionValue ActionValue, float ElapsedTime, float TriggeredTime, const UInputAction* SourceAction);
+
+	UFUNCTION()
+	void Ability_HandleConfiguredCombatInput(FInputActionValue ActionValue, float ElapsedTime, float TriggeredTime, const UInputAction* SourceAction);
 
 	void BindConfiguredInputActions();
 	void InitializeConfiguredInputMappings();
@@ -88,11 +98,6 @@ protected:
 	UADInputConfigData* GetResolvedInputConfig() const;
 	const FADAbilityInputBinding* FindInputBindingByAction(const UInputAction* InputAction) const;
 	class AADPlayerCharacter* GetControlledPlayerCharacter() const;
-	static bool IsValidConfiguredInputFunction(const UFunction* Function);
-
-	/** 供数据资产 GetOptions 使用，收集合法的 Ability_ 输入处理函数。 */
-	UFUNCTION()
-	static TArray<FString> GetRemoteFunctionNames();
 
 	bool bInputActionsBound = false;
 	bool bStartupAbilitiesGranted = false;

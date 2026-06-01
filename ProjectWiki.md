@@ -38,12 +38,13 @@
 | MOD-Character-Player | `Character/Player/ADPlayerCharacter.*` | 玩家 Pawn；相机、玩家 StateTree、取消窗口预输入重发 | 已实现 |
 | MOD-Character-Enemy | `Character/Enemy/ADEnemyCharacter.*` | 敌人 Pawn；敌人配置、启动属性 GE/Ability 授予、默认受击 Ability 授予、受击入口、死亡广播 | 已实现 |
 | MOD-AI-Enemy | `AI/ADEnemyAIController.*` | 感知、CombatTarget、敌人 StateTree、追击和范围判断；目标死亡时清空 CombatTarget，受控敌人死亡时停止移动、StateTree 和感知记忆 | 首版，死亡清理已验收 |
-| MOD-Input | `Input/Data/ADInputConfigData.h` | MappingContext、InputAction -> InputTag -> Controller 函数、StartupAbilities、StartupAttributeEffects | 已实现 |
-| MOD-PlayerController | `Game/ADPlayerController.*` | Enhanced Input 绑定、输入缓冲、ASC 激活、StateTree 事件、玩家 Ability 授予；维护玩家移动模式枚举和锁定移动参数，按 Free/LockOn 模式解释移动输入 | 已实现，锁定移动已验收 |
+| MOD-Input | `Input/Data/ADInputConfigData.h` | MappingContext、战斗 InputAction -> InputTag -> DispatchMode、StartupAbilities、StartupAttributeEffects；DispatchMode 仅区分 DirectAbility 与 BufferedStateTree | C++ 首版已编译，资产待迁移/验证 |
+| MOD-PlayerController | `Game/ADPlayerController.*` | Enhanced Input 绑定；Move/Look InputAction 直接由 Controller 配置；战斗输入统一经 `Ability_HandleConfiguredCombatInput` 按 DispatchMode 分发到输入缓冲/StateTree 或 ASC；维护玩家移动模式枚举和锁定移动参数，按 Free/LockOn 模式解释移动输入 | C++ 首版已编译，资产待迁移/验证 |
 | MOD-ASC | `AbilitySystem/ADAbilitySystemComponent.*` | 按 InputTag / AbilityClass 激活 Ability；攻击连段前取消旧攻击 Ability | 已实现 |
 | MOD-Ability-Base | `AbilitySystem/Abilities/ADGameplayAbility.*` | InputTag、AbilityTag、重复输入取消、蓝图扩展点 | 已实现 |
 | MOD-Ability-Attack | `AbilitySystem/Abilities/ADGameplayAbility_AttackBase.*` | 攻击 Ability 只保留 GAS 身份、激活生命周期和 `ActionData` 引用；Montage、默认时长、伤害 GE、动作伤害系数和 Motion Warping 参数均从 `UADCombatActionData` 读取；缺少 `ActionData` 时攻击直接结束并记录 warning；死亡/受击硬直状态下阻止攻击激活 | 已验收 |
 | MOD-Ability-ReceiveHit | `AbilitySystem/Abilities/ADGameplayAbility_ReceiveHit.*` | 受击 Ability；由 `Event.Hit.Confirm` 触发，目标侧应用伤害 GE，忽略无敌/死亡目标；扣血成功且未死亡时进入 `State.Hit.React` 硬直，停止移动、可取消攻击、可播放受击 Montage，持续时间结束后恢复 | 已验收 |
+| MOD-Ability-Dodge | `AbilitySystem/Abilities/ADGameplayAbility_Dodge.*` | 闪避 Ability；按 `Input.Dodge` 直接激活，激活后只读取当前 `GetPendingMovementInputVector()` 捕获闪避方向，不读取 LastInput/Velocity/朝向兜底；输出世界方向、本地方向和 `DodgeBlendSpaceInput` 给蓝图驱动方向动画；激活后添加 `Status.Invincible` 与 `State.Dodge.Perfect` 窗口，监听 `Event.Defense.PerfectDodge` 触发蓝图成功事件，结束时兜底移除自身 Loose Tag；位移和表现交给蓝图/资产 | C++ 已编译，待资产配置/编辑器验证 |
 | MOD-Effect-Damage | `AbilitySystem/Effects/ADGameplayEffect_Damage.*`、`AbilitySystem/Effects/ADDamageExecutionCalculation.*` | 默认即时伤害 GE；执行计算捕获来源 `AttackPower`、目标 `Defense`，并读取动作 `Data.DamageScale` 修改 `Health`；不再读取 `Data.Damage`/基础伤害回退 | C++ 首版已编译，待编辑器验证 |
 | MOD-Ability-TargetLock | `AbilitySystem/Abilities/ADGA_Target_Lock.*` | 锁敌 Ability；目标事实委托给 TargetingComponent | 已实现 |
 | MOD-Data-CombatAction | `AbilitySystem/Data/ADCombatActionData.*` | 攻击动作主数据源；配置 Montage、默认时长、自动播放/结束、取消淡出、空中允许标记、伤害 GE、动作伤害系数 `DamageScale` 和 Motion Warping Target 参数；连段跳转继续由 StateTree 配置 | 已验收 |
@@ -64,13 +65,14 @@
 ## Logic Chain Database
 | ID | 查询目标 | 当前链路 | 状态 |
 | --- | --- | --- | --- |
-| LC-Input-Player | 玩家输入如何进入战斗 | `AADPlayerController` 读取 `UADInputConfigData`；注入 MappingContext；绑定 `InputAction -> InputTag -> Ability_` 函数；轻攻击写入 `UADAbilityQueueComponent` 并发送 StateTree 事件；锁敌按 `Input.Target.Lock` 直接激活 ASC；`StartupAttributeEffects/StartupAbilities` 只从 Controller 的 `InputConfig` 应用/授予 | 已实现 |
+| LC-Input-Player | 玩家输入如何进入战斗 | `AADPlayerController` 读取 `UADInputConfigData` 并注入 MappingContext；Move/Look InputAction 由 Controller 自身属性绑定；战斗输入绑定只配置 `InputAction/InputTag/DispatchMode/TriggerEvent`，`BufferedStateTree` 写入 `UADAbilityQueueComponent` 并发送 StateTree 事件，`DirectAbility` 按 InputTag 直接激活 ASC；`StartupAttributeEffects/StartupAbilities` 只从 Controller 的 `InputConfig` 应用/授予 | C++ 首版已编译，资产待迁移/验证 |
 | LC-Combo | 轻攻击连段如何跳转 | `Input.Attack.Light` 进入输入缓冲；StateTree 使用 `BufferedInputMatchesTag`、`CombatCurrentAction`、`LastCompletedActionMatches` 判断状态并选择下一段 Ability；`UADStateTreeTask_PlayCombatAbility` 消费输入、激活 Ability、记录 `TrackedActionTag/Serial`；旧动作被新实例替换时当前任务成功退出；`ActionData` 只提供当前动作参数，不负责解析连段跳转 | 已实现 |
 | LC-AttackAbility | 攻击 Ability 生命周期 | `UADGameplayAbility_AttackBase` 要求配置 `ActionData`；Commit 后登记动作上下文；按 `ActionData` 决定是否播放 Montage、是否用默认时长兜底结束、取消旧 Montage 淡出时间；Montage 完成正常结束，中断/取消则取消结束；激活新攻击前 ASC 取消旧攻击 Ability | 已验收 |
 | LC-ActionContext | 如何防旧回调污染当前动作 | `UADCombatComponent` 维护 `CurrentActionTag/Serial/AbilityClass/StartTime` 与 `LastCompletedActionTag/Serial`；动作开始生成递增 Serial；动作结束必须 `NotifyActionEndedByContext(ActionTag, Serial)` 校验，过期回调忽略 | 已实现 |
 | LC-CancelWindow | 取消窗口和预输入 | Montage `AD Cancel Window` 驱动 `Begin/EndCancelWindowFromNotify()`；组件用 `CancelWindowNotifyCount` 处理重叠窗口；同步 Loose Tag `Ability.Cancel.Active`；窗口开启时广播并让玩家角色重发仍有效的缓冲输入 | 已实现 |
 | LC-WeaponManagement | 武器如何生成和切换 | `UADWeaponManagerComponent` 在 BeginPlay 可按 `WeaponSpawnConfigs` 生成 `AADWeaponBase` 子类；生成参数包含 `WeaponClass`、`AttachSocketName`、`AttachRelativeTransform`，空插槽名回退到 `DefaultAttachSocketName`；生成武器注册到 `WeaponInstances`，默认隐藏未装备武器并关闭碰撞；`EquipWeaponByIndex/EquipNextWeapon/EquipPreviousWeapon` 只在管理实例列表内切换，切换后刷新当前装备索引、绑定 owner、附着角色 Mesh、广播 `OnEquippedWeaponChanged`；组件 EndPlay 可销毁自己生成的武器，不销毁手动引用的关卡武器 | C++ 已编译，资产待配置/验证 |
-| LC-HitDetection | 命中确认如何产生 | Montage `AD Hit Detection` 只给时机、插槽来源、双插槽和盒体截面配置；`UADHitDetectionComponent` 按 `SocketSource` 从 Montage 角色 Mesh 或 `UADWeaponManagerComponent` 当前装备武器的 Weapon Mesh 读取 `StartSocketName/EndSocketName`，生成世界空间盒体 Sweep、去重并构造 `FADCombatHitEventData`；`UADCombatComponent::HandleHitConfirmed()` 从当前攻击 `ActionData` 补全 `DamageEffectClass/DamageScale`、广播、发送 GAS GameplayEvent，并调用 Hit Receiver 接口；命中检测本身仍不直接扣血 | 已验收 |
+| LC-HitDetection | 命中确认如何产生 | Montage `AD Hit Detection` 只给时机、插槽来源、双插槽和盒体截面配置；`UADHitDetectionComponent` 按 `SocketSource` 从 Montage 角色 Mesh 或 `UADWeaponManagerComponent` 当前装备武器的 Weapon Mesh 读取 `StartSocketName/EndSocketName`，生成世界空间盒体 Sweep、去重并构造 `FADCombatHitEventData`；`UADCombatComponent::HandleHitConfirmed()` 从当前攻击 `ActionData` 补全 `DamageEffectClass/DamageScale`，若目标处于 `State.Dodge.Perfect` 则发送极限闪避事件并跳过普通受击，否则广播、发送普通 GAS GameplayEvent 并调用 Hit Receiver 接口；命中检测本身仍不直接扣血 | 已验收 |
+| LC-Dodge | 闪避和极限闪避如何阻止受击 | `Input.Dodge` 可通过直接 Ability 输入入口激活 `UADGameplayAbility_Dodge`；Ability 激活时从 Pawn 当前 `PendingMovementInputVector` 捕获方向并换算为角色本地二维 `DodgeBlendSpaceInput`，无当前移动输入时不做方向兜底；Ability 添加 `Status.Invincible` 和 `State.Dodge.Perfect` 两个窗口并在结束时兜底清理；普通无敌继续由 `ReceiveHit` 忽略伤害，极限窗口内的命中由 `UADCombatComponent` 改发 `Event.Defense.PerfectDodge`，不再发送 `Event.Hit.Confirm`，因此不扣血也不进入受击硬直 | C++ 已编译，待资产配置/编辑器验证 |
 | LC-Damage-ReceiveHit | 命中如何转为扣血和死亡 | 当前攻击 `ActionData` 提供 `DamageEffectClass/DamageScale`；`Event.Hit.Confirm` 使用 `OptionalObject` 携带 GE 类，并通过事件数值传递 `DamageScale`；`UADGameplayAbility_ReceiveHit` 优先使用来源 ASC 创建伤害 Spec；`UADDamageExecutionCalculation` 捕获来源 `AttackPower` 与目标 `Defense`，按 `AttackPower * DamageScale - Defense` 修改 `Health`，不再读取 `DamageAmount/Data.Damage` 作为基础伤害；敌人默认授予受击 Ability；`UADAttributeSet` Clamp 属性；`AADCharacterBase` 在 Health 归零时加 `State.Dead` 并清理运行态 | 已验收 |
 | LC-HitReact | 受击硬直如何阻断行动 | `UADGameplayAbility_ReceiveHit` 扣血成功后，若目标未死亡且 `HitReactDuration > 0`，添加 Loose Tag `State.Hit.React`，按配置取消当前攻击 Ability、停止 CharacterMovement 和 Controller MoveTo、可播放 `HitReactMontage`，由 `UAbilityTask_WaitDelay` 在持续时间后移除标签；受击 Ability 支持重复命中重触发；攻击 Ability 和 StateTree 攻击任务在死亡/硬直时不可启动；敌人追击任务在硬直期间持续 StopMovement 并保持 Running | 已验收 |
 | LC-TargetLock | 锁敌目标事实在哪里 | `UADGA_Target_Lock` 按 `Input.Target.Lock` 激活；`UADTargetingComponent::CurrentTarget` 是唯一事实；`AcquireBestTarget()` 按半径、视角、距离、方向和可选 LineTrace 评分；重复输入取消 Ability 并清空目标；阶段一锁定标记反馈已验收 | 已实现，反馈已验收 |
@@ -85,14 +87,17 @@
 | --- | --- | --- |
 | `State.Action.Airborne` | `State_Action_Airborne` | 空中状态 |
 | `State.Dead` | `State_Dead` | 死亡状态 |
+| `State.Dodge.Perfect` | `State_Dodge_Perfect` | 极限闪避判定窗口 |
 | `State.Hit.React` | `State_Hit_React` | 受击硬直状态 |
 | `Ability.Cancel.Active` | `Ability_Cancel_Active` | 可取消窗口 |
 | `Ability.Attack.Light.01` | `Ability_Attack_Light_01` | 轻攻击一段 |
 | `Ability.Attack.Light.02` | `Ability_Attack_Light_02` | 轻攻击二段 |
 | `Ability.Attack.Light.03` | `Ability_Attack_Light_03` | 轻攻击三段 |
+| `Ability.Dodge` | `Ability_Dodge` | 闪避 Ability |
 | `Ability.Target.Lock` | `Ability_Target_Lock` | 锁敌 Ability |
 | `Ability.Hit.React` | `Ability_Hit_React` | 受击 Ability |
 | `Data.DamageScale` | `Data_DamageScale` | 动作伤害系数 SetByCaller |
+| `Event.Defense.PerfectDodge` | `Event_Defense_PerfectDodge` | 极限闪避成功事件 |
 | `Event.Hit.Confirm` | `Event_Hit_Confirm` | 命中确认事件 |
 | `Event.Target.Locked` | `Event_Target_Locked` | 目标锁定事件 |
 | `Event.Target.Unlocked` | `Event_Target_Unlocked` | 目标解锁事件 |
@@ -106,8 +111,8 @@
 ## Asset / Editor Database
 | 配置 | 当前约定 | 状态 |
 | --- | --- | --- |
-| 玩家输入 | `UADInputConfigData` 配置 MappingContexts、AbilityInputBindings、StartupAbilities、StartupAttributeEffects；启动属性 GE 由 PlayerController 在 Authority 上应用到玩家自身 ASC | 资产侧配置，C++ 已编译 |
-| 输入函数 | `FunctionNameToCall` 指向 `AADPlayerController` 的 `Ability_` 前缀函数 | 已实现 |
+| 玩家输入 | `UADInputConfigData` 配置 MappingContexts、战斗 AbilityInputBindings、StartupAbilities、StartupAttributeEffects；Move/Look InputAction 改由 `AADPlayerController` 自身配置；启动属性 GE 由 PlayerController 在 Authority 上应用到玩家自身 ASC | C++ 已编译，资产侧需迁移/验证 |
+| 输入分发 | `FADAbilityInputBinding::DispatchMode` 替代旧 `FunctionNameToCall`：轻攻击等连段输入设 `BufferedStateTree`，锁敌/闪避等即时 Ability 设 `DirectAbility` | 资产侧需迁移 |
 | 验证入口 | `DevelopMap_1` 引用 `BP_Gamemode_dev`；`BP_Gamemode_dev` 指向 `BP_PlayerCharacter` 和 `BP_PlayerController`，用于资产侧输入/Ability 验证 | 资产侧配置 |
 | 轻攻击 Ability | 实际资产为 `GA_Player_LightAttack_1`、`GA_Player_LightAttack_2`、`GA_Player_LightAttack_3`；`DA_PlayerConfig` 和 `ST_PlayerCombat` 已引用 | 资产存在，编辑器流程待验证 |
 | 攻击参数 | 攻击 Ability 只配置 `ActionData`；`UADCombatActionData` 配置 `AttackMontage`、`DefaultAttackDuration`、`bAutoPlayMontage`、`bAutoEndAbility`、`CancelMontageBlendOutTime`、`DamageEffectClass`、`DamageScale` 和 Motion Warping 参数；玩家轻攻击 1-3 已迁移到 `DA_ActionData_LightAttack_1/2/3` | 已验收 |
@@ -130,7 +135,7 @@
 | PLAN-Movement-01 | 锁敌移动链路 | 已验收：阶段一锁定反馈、阶段二 2A 锁定朝向控制、2B 锁定镜头、2C 锁定移动输入、阶段三 3AB 攻击锁定 Motion Warping Target、3C Combo1 Motion Warping、3D Combo2/3/4 Motion Warping 均已完成并通过编辑器场景验收。后续锁定攻击只保留资产参数微调，不再阻塞本计划 |  `LC-TargetLock`、`LC-LockOnFacing`、`LC-LockOnCamera`、`LC-LockOnMovement`、`LC-LockOnWarpTarget`、`MOD-Targeting`、`MOD-LockOnControl`、`MOD-PlayerController`、`MOD-Ability-Attack` |
 | PLAN-Attribute-01 | 属性集与 GE 流水扩展 | 已验收：新增 AttackPower/Defense/Toughness/Energy/MaxEnergy，默认伤害 GE 完全由 `AttackPower` 与动作 `DamageScale` 接管并扣除目标 `Defense`；玩家从 `InputConfig`、敌人从 `EnemyConfig` 应用 `StartupAttributeEffects`；攻击动作配置已迁移到 `ActionData` 主数据源，玩家轻攻击 1-3 已完成资产配置和场景验收 |  `MOD-Attributes`、`MOD-Effect-Damage`、`MOD-Input`、`MOD-Character-Enemy`、`MOD-Ability-ReceiveHit`、`LC-Damage-ReceiveHit`、`PLAN-Combat-01` |
 | PLAN-Editor-01 | 实时数据面板 | 新增 Editor-only `ActionDemoEditor` 模块和可停靠 Runtime Data Panel；首版支持 PIE/SIE Actor 下拉、数据类型导航、Attribute/Tag/Ability 页、GAS AttributeSet 通用反射、Owned Tag 计数显示、Ability 激活高亮、搜索过滤、滚动和 10Hz 刷新；后续 Combat/Targeting 等页通过页接口扩展 | `MOD-Editor-RuntimeData`、`MOD-Attributes`、`PLAN-Attribute-01` |
-| PLAN-Defense-01 | 弹刀与极限闪避 | 新增 `Input.Parry`、`Ability.Parry`、`State.Parry.Window`、`State.Dodge.Perfect` 标签；闪避 Ability 在前若干帧加 `Status.Invincible`；弹刀 Ability 在窗口期内捕获 `Event.Hit.Confirm` 并触发反制；与 `LC-HitDetection` 协作，命中前若目标处于弹刀窗则改走反制分支 |  `LC-HitDetection`、`MOD-Combat` |
+| PLAN-Defense-01 | 闪避与极限闪避 | 弹刀暂缓；首版仅落闪避逻辑闭环：`Input.Dodge` 直接激活 `UADGameplayAbility_Dodge`，Ability 捕获当前移动输入方向给蓝图方向动画使用，并维护 `Status.Invincible` 与 `State.Dodge.Perfect` 窗口；`UADCombatComponent::HandleHitConfirmed()` 在普通受击事件前检查极限闪避窗口，命中时改发 `Event.Defense.PerfectDodge` 并跳过伤害/受击硬直；位移、Montage、特效由蓝图/资产配置 |  `LC-Dodge`、`LC-HitDetection`、`MOD-Ability-Dodge`、`MOD-Combat` |
 | PLAN-Air-01 | 空中状态与空中连段 | 利用现有 `State.Action.Airborne` 与 `UADCombatActionData::bAllowInAir`；玩家落地/起跳维护标签；StateTree 增加空中分支；空中攻击 Ability 通过自定义 RootMotion/Launch 锁定高度，落地或目标距离断裂时结束 |  `MOD-Data-CombatAction`、`MOD-Character-Player` |
 | PLAN-Verify-01 | 阶段验收与编辑器验证 | 每个 PLAN 落地时执行：① 使用 `E:\UE_5.7\Engine\Build\BatchFiles\Build.bat` 执行 `ActionDemoEditor Win64 Development` 编译；若编辑器占用 RiderLink，可临时追加 `-NoHotReloadFromIDE -DisablePlugin=RiderLink` 验证项目模块；② 编辑器场景跑通对应 Logic Chain（命中扣血/弹刀反制/空中三段等）；③ Wiki 把对应规划状态同步到模块/Logic Chain 条目；④ 在 `Decision Ledger` 留决策行 |  `Planning Database`、`Decision Ledger` |
 
@@ -179,6 +184,9 @@
 | 2026-05-30 | 连段跳转继续由 StateTree 负责，`ActionData` 不作为下一段 Ability 决策源 | `LC-Combo`、`MOD-Data-CombatAction` |
 | 2026-05-30 | 实时数据调试工具收口为独立 Editor-only C++ 模块，避免编辑器 UI 依赖进入 Runtime；Attribute 页使用 GAS AttributeSet 通用反射而非硬编码项目属性 | `PLAN-Editor-01`、`MOD-Editor-RuntimeData`、`MOD-Attributes` |
 | 2026-05-30 | Runtime Data Panel 扩展 Tag 与 Ability 页：Tag 显示当前拥有数量，Ability 按 `FGameplayAbilitySpec::IsActive()` 高亮激活中条目 | `PLAN-Editor-01`、`MOD-Editor-RuntimeData` |
+| 2026-05-30 | `PLAN-Defense-01` 首版收窄为闪避与极限闪避，弹刀暂缓；极限闪避分流放在 Combat 命中确认入口，普通无敌仍由 ReceiveHit 忽略伤害 | `PLAN-Defense-01`、`LC-Dodge`、`MOD-Ability-Dodge`、`MOD-Combat` |
+| 2026-05-30 | 玩家战斗输入绑定从任意 Controller 函数名收敛为 `DispatchMode`，Move/Look 改为 Controller 独立 InputAction 配置，避免数据资产暴露反射函数名 | `LC-Input-Player`、`MOD-Input`、`MOD-PlayerController` |
+| 2026-05-31 | Dodge 方向输入由 Ability 从 Pawn 当前 `PendingMovementInputVector` 捕获；不引入 Controller Payload，不做 LastInput/Velocity/朝向兜底 | `PLAN-Defense-01`、`LC-Dodge`、`MOD-Ability-Dodge` |
 
 ## Change Ledger
 | 日期 | 摘要 | 详情 |
@@ -219,6 +227,9 @@
 | 2026-05-30 | 攻击动作配置直接迁移到 ActionData 主数据源 | `MOD-Ability-Attack`、`MOD-Data-CombatAction` |
 | 2026-05-30 | 攻击动作 ActionData 主数据迁移编辑器验收通过 | `PLAN-Attribute-01`、`MOD-Ability-Attack`、`MOD-Data-CombatAction` |
 | 2026-05-30 | 保留 StateTree 连段跳转职责，移除不符合架构的连段规划 | `Planning Database`、`LC-Combo` |
+| 2026-05-30 | 落地闪避与极限闪避 C++ 首版并通过 `ActionDemoEditor Win64 Development` 编译 | `PLAN-Defense-01`、`MOD-Ability-Dodge`、`LC-Dodge` |
+| 2026-05-30 | 输入绑定从 `FunctionNameToCall` 改为 `DispatchMode`，Move/Look 从战斗输入配置移至 Controller 配置，并通过 `ActionDemoEditor Win64 Development` 编译 | `MOD-Input`、`MOD-PlayerController`、`LC-Input-Player` |
+| 2026-05-31 | Dodge Ability 增加当前移动输入方向捕获，输出世界方向、本地方向和 BlendSpace 二维参数，并通过 C++ 编译 | `PLAN-Defense-01`、`MOD-Ability-Dodge`、`LC-Dodge` |
 | 2026-05-30 | 落地实时数据面板 Editor 模块 C++ 首版 | `MOD-Editor-RuntimeData`、`PLAN-Editor-01` |
 | 2026-05-30 | 实时数据面板新增 Tag 和 Ability 页 | `MOD-Editor-RuntimeData`、`PLAN-Editor-01` |
 | 2026-04-28 | 动作实例跟踪与 Combat 动作上下文 | `LC-Combo`、`LC-ActionContext` |

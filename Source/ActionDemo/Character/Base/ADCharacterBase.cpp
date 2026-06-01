@@ -1,7 +1,7 @@
 #include "Character/Base/ADCharacterBase.h"
 
 #include "AbilitySystem/ADAbilitySystemComponent.h"
-#include "AbilitySystem/Attributes/ADAttributeSet.h"
+#include "AbilitySystem/Attributes/ADBaseAttributeSet.h"
 #include "Components/CapsuleComponent.h"
 #include "Core/Tags/ADGameplayTags.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -14,7 +14,8 @@
 #include "Components/Target/ADTargetingComponent.h"
 #include "MotionWarpingComponent.h"
 
-AADCharacterBase::AADCharacterBase()
+AADCharacterBase::AADCharacterBase(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
 {
 	PrimaryActorTick.bCanEverTick = false;
 
@@ -26,7 +27,7 @@ AADCharacterBase::AADCharacterBase()
 	WeaponManagerComponent = CreateDefaultSubobject<UADWeaponManagerComponent>(TEXT("WeaponManagerComponent"));
 	MotionWarpingComponent = CreateDefaultSubobject<UMotionWarpingComponent>(TEXT("MotionWarpingComponent"));
 
-	AttributeSet = CreateDefaultSubobject<UADAttributeSet>(TEXT("AttributeSet"));
+	AttributeSet = CreateDefaultSubobject<UADBaseAttributeSet>(TEXT("AttributeSet"));
 
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 	GetMesh()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
@@ -80,7 +81,12 @@ UMotionWarpingComponent* AADCharacterBase::GetMotionWarpingComponent() const
 	return MotionWarpingComponent;
 }
 
-UADAttributeSet* AADCharacterBase::GetADAttributeSet() const
+UADBaseAttributeSet* AADCharacterBase::GetADAttributeSet() const
+{
+	return AttributeSet;
+}
+
+UADBaseAttributeSet* AADCharacterBase::GetADBaseAttributeSet() const
 {
 	return AttributeSet;
 }
@@ -124,17 +130,51 @@ void AADCharacterBase::BindAttributeDelegates()
 	}
 
 	AbilitySystemComponent
-		->GetGameplayAttributeValueChangeDelegate(UADAttributeSet::GetHealthAttribute())
+		->GetGameplayAttributeValueChangeDelegate(UADBaseAttributeSet::GetHealthAttribute())
 		.AddUObject(this, &AADCharacterBase::HandleHealthChanged);
+	AbilitySystemComponent
+		->GetGameplayAttributeValueChangeDelegate(UADBaseAttributeSet::GetMaxHealthAttribute())
+		.AddUObject(this, &AADCharacterBase::HandleMaxHealthChanged);
+	AbilitySystemComponent
+		->GetGameplayAttributeValueChangeDelegate(UADBaseAttributeSet::GetAttackPowerAttribute())
+		.AddUObject(this, &AADCharacterBase::HandleAttackPowerChanged);
+	AbilitySystemComponent
+		->GetGameplayAttributeValueChangeDelegate(UADBaseAttributeSet::GetDefenseAttribute())
+		.AddUObject(this, &AADCharacterBase::HandleDefenseChanged);
+	AbilitySystemComponent
+		->GetGameplayAttributeValueChangeDelegate(UADBaseAttributeSet::GetToughnessAttribute())
+		.AddUObject(this, &AADCharacterBase::HandleToughnessChanged);
 	bAttributeDelegatesBound = true;
 }
 
 void AADCharacterBase::HandleHealthChanged(const FOnAttributeChangeData& ChangeData)
 {
+	K2_OnHealthChanged(ChangeData.OldValue, ChangeData.NewValue);
+
 	if (!bIsDead && ChangeData.NewValue <= 0.0f)
 	{
 		HandleDeath();
 	}
+}
+
+void AADCharacterBase::HandleMaxHealthChanged(const FOnAttributeChangeData& ChangeData)
+{
+	K2_OnMaxHealthChanged(ChangeData.OldValue, ChangeData.NewValue);
+}
+
+void AADCharacterBase::HandleAttackPowerChanged(const FOnAttributeChangeData& ChangeData)
+{
+	K2_OnAttackPowerChanged(ChangeData.OldValue, ChangeData.NewValue);
+}
+
+void AADCharacterBase::HandleDefenseChanged(const FOnAttributeChangeData& ChangeData)
+{
+	K2_OnDefenseChanged(ChangeData.OldValue, ChangeData.NewValue);
+}
+
+void AADCharacterBase::HandleToughnessChanged(const FOnAttributeChangeData& ChangeData)
+{
+	K2_OnToughnessChanged(ChangeData.OldValue, ChangeData.NewValue);
 }
 
 void AADCharacterBase::HandleDeath_Implementation()

@@ -2,12 +2,14 @@
 
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
+#include "AbilitySystem/Attributes/ADEnemyAttributeSet.h"
 #include "AI/ADEnemyAIController.h"
 #include "Character/Enemy/ADEnemyConfigData.h"
 #include "GameplayAbilitySpec.h"
 #include "GameplayEffect.h"
 
-AADEnemyCharacter::AADEnemyCharacter()
+AADEnemyCharacter::AADEnemyCharacter(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<UADEnemyAttributeSet>(TEXT("AttributeSet")))
 {
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 	AIControllerClass = AADEnemyAIController::StaticClass();
@@ -36,6 +38,11 @@ UADEnemyConfigData* AADEnemyCharacter::GetEnemyConfig() const
 AADCharacterBase* AADEnemyCharacter::GetLastHitInstigator() const
 {
 	return LastHitInstigator;
+}
+
+UADEnemyAttributeSet* AADEnemyCharacter::GetADEnemyAttributeSet() const
+{
+	return Cast<UADEnemyAttributeSet>(GetADBaseAttributeSet());
 }
 
 void AADEnemyCharacter::ReceiveCombatHit_Implementation(const FADCombatHitEventData& HitData)

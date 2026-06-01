@@ -1,6 +1,6 @@
 #include "AbilitySystem/Effects/ADDamageExecutionCalculation.h"
 
-#include "AbilitySystem/Attributes/ADAttributeSet.h"
+#include "AbilitySystem/Attributes/ADBaseAttributeSet.h"
 #include "Core/Tags/ADGameplayTags.h"
 
 struct FADDamageExecutionStatics
@@ -10,8 +10,8 @@ struct FADDamageExecutionStatics
 
 	FADDamageExecutionStatics()
 	{
-		DEFINE_ATTRIBUTE_CAPTUREDEF(UADAttributeSet, AttackPower, Source, false);
-		DEFINE_ATTRIBUTE_CAPTUREDEF(UADAttributeSet, Defense, Target, false);
+		DEFINE_ATTRIBUTE_CAPTUREDEF(UADBaseAttributeSet, AttackPower, Source, false);
+		DEFINE_ATTRIBUTE_CAPTUREDEF(UADBaseAttributeSet, Defense, Target, false);
 	}
 };
 
@@ -66,7 +66,7 @@ void UADDamageExecutionCalculation::Execute_Implementation(
 	const float ScaledAttackPower = ClampedAttackPower * DamageScale;
 	const float FinalDamage = FMath::Max(1.0f, ScaledAttackPower - FMath::Max(0.0f, Defense));
 	OutExecutionOutput.AddOutputModifier(FGameplayModifierEvaluatedData(
-		UADAttributeSet::GetHealthAttribute(),
+		UADBaseAttributeSet::GetHealthAttribute(),
 		EGameplayModOp::Additive,
 		-FinalDamage));
 }
