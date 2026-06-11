@@ -9,10 +9,11 @@
 #include "GameplayEffect.h"
 
 AADEnemyCharacter::AADEnemyCharacter(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer.SetDefaultSubobjectClass<UADEnemyAttributeSet>(TEXT("AttributeSet")))
+	: Super(ObjectInitializer)
 {
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 	AIControllerClass = AADEnemyAIController::StaticClass();
+	AttributeSetClass = UADEnemyAttributeSet::StaticClass();
 }
 
 void AADEnemyCharacter::BeginPlay()

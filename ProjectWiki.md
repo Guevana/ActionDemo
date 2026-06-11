@@ -34,16 +34,16 @@
 | ID | 主要文件 | 查询事实 | 状态 |
 | --- | --- | --- | --- |
 | MOD-Core-Tags | `Core/Tags/ADGameplayTags.*` | Native GameplayTags 唯一集中声明处 | 已实现 |
-| MOD-Character-Base | `Character/Base/ADCharacterBase.*` | 战斗实体基类；组装 ASC、AttributeSet、Combat、AbilityQueue、Targeting、HitDetection、WeaponManager、MotionWarping；`Get/SetEquippedWeapon` 仅委托武器管理组件；监听 Health 归零并进入死亡入口；死亡时清理 Ability、硬直/取消标签、Combat 状态、输入缓冲、命中窗口和锁定目标，并提供 `K2_OnDeath` 表现入口 | 已实现，死亡清理已验收 |
+| MOD-Character-Base | `Character/Base/ADCharacterBase.*` | 战斗实体基类；组装 ASC、AttributeSet、Combat、AbilityQueue、Targeting、HitDetection、WeaponManager、CharacterStateTag、MotionWarping；`Get/SetEquippedWeapon` 仅委托武器管理组件；监听 Health 归零并进入死亡入口；死亡时经 CharacterStateTag 写入 `State.Dead` 并清理移动标签，同时清理 Ability、硬直/取消标签、Combat 状态、输入缓冲、命中窗口和锁定目标，并提供 `K2_OnDeath` 表现入口；`OnDamageDealt(FADDamageDealtResult)` 委托供攻击方监听实际伤害结果（FinalDamage、bKillingBlow、SourceActionTag 等），由目标侧 ReceiveHit 回传 | 已实现，死亡清理与伤害回传均已验收 |
 | MOD-Character-Player | `Character/Player/ADPlayerCharacter.*` | 玩家 Pawn；相机、玩家 StateTree、取消窗口预输入重发 | 已实现 |
 | MOD-Character-Enemy | `Character/Enemy/ADEnemyCharacter.*` | 敌人 Pawn；敌人配置、启动属性 GE/Ability 授予、默认受击 Ability 授予、受击入口、死亡广播 | 已实现 |
 | MOD-AI-Enemy | `AI/ADEnemyAIController.*` | 感知、CombatTarget、敌人 StateTree、追击和范围判断；目标死亡时清空 CombatTarget，受控敌人死亡时停止移动、StateTree 和感知记忆 | 首版，死亡清理已验收 |
 | MOD-Input | `Input/Data/ADInputConfigData.h` | MappingContext、战斗 InputAction -> InputTag -> DispatchMode、StartupAbilities、StartupAttributeEffects；DispatchMode 仅区分 DirectAbility 与 BufferedStateTree | C++ 首版已编译，资产待迁移/验证 |
-| MOD-PlayerController | `Game/ADPlayerController.*` | Enhanced Input 绑定；Move/Look InputAction 直接由 Controller 配置；战斗输入统一经 `Ability_HandleConfiguredCombatInput` 按 DispatchMode 分发到输入缓冲/StateTree 或 ASC；维护玩家移动模式枚举和锁定移动参数，按 Free/LockOn 模式解释移动输入 | C++ 首版已编译，资产待迁移/验证 |
+| MOD-PlayerController | `Game/ADPlayerController.*` | Enhanced Input 绑定；Move/Look InputAction 直接由 Controller 配置；战斗输入统一经 `Ability_HandleConfiguredCombatInput` 按 DispatchMode 分发到输入缓冲/StateTree 或 ASC；维护玩家移动模式枚举和锁定移动参数，按 Free/LockOn 模式解释移动输入；非零移动输入会请求 `CombatComponent::StopResidualActionMontage()` 清理已结束动作的收刀残留表现 | C++ 首版已编译，资产待迁移/验证 |
 | MOD-ASC | `AbilitySystem/ADAbilitySystemComponent.*` | 按 InputTag / AbilityClass 激活 Ability；攻击连段前取消旧攻击 Ability | 已实现 |
 | MOD-Ability-Base | `AbilitySystem/Abilities/ADGameplayAbility.*` | InputTag、AbilityTag、重复输入取消、蓝图扩展点 | 已实现 |
-| MOD-Ability-Attack | `AbilitySystem/Abilities/ADGameplayAbility_AttackBase.*` | 攻击 Ability 只保留 GAS 身份、激活生命周期和 `ActionData` 引用；Montage、默认时长、伤害 GE、动作伤害系数和 Motion Warping 参数均从 `UADCombatActionData` 读取；缺少 `ActionData` 时攻击直接结束并记录 warning；死亡/受击硬直状态下阻止攻击激活 | 已验收 |
-| MOD-Ability-ReceiveHit | `AbilitySystem/Abilities/ADGameplayAbility_ReceiveHit.*` | 受击 Ability；由 `Event.Hit.Confirm` 触发，目标侧应用伤害 GE，忽略无敌/死亡目标；扣血成功且未死亡时进入 `State.Hit.React` 硬直，停止移动、可取消攻击、可播放受击 Montage，持续时间结束后恢复 | 已验收 |
+| MOD-Ability-Attack | `AbilitySystem/Abilities/ADGameplayAbility_AttackBase.*` | 攻击 Ability 只保留 GAS 身份、激活生命周期和 `ActionData` 引用；Montage、默认时长、伤害 GE、动作伤害系数和 Motion Warping 参数均从 `UADCombatActionData` 读取；攻击完成由 `AD Attack Finished` 单帧动画通知发送 `Event.Attack.Finished` 驱动，Montage 自然结束不再释放动作，漏配通知会记录错误并保持 Ability 活跃直到被取消；正常完成不停止 Montage，取消/受击/死亡/新攻击中断仍停止旧攻击 Montage；死亡/受击硬直状态下阻止攻击激活 | C++ 已编译，资产待配/场景待验 |
+| MOD-Ability-ReceiveHit | `AbilitySystem/Abilities/ADGameplayAbility_ReceiveHit.*` | 受击 Ability；由 `Event.Hit.Confirm` 触发，目标侧应用伤害 GE，忽略无敌/死亡目标；`ApplyDamageEffect` 返回实际伤害值（Health Before/After Delta），`ActivateAbility` 回传 `FADDamageDealtResult` 给攻击方 `OnDamageDealt`；`K2_OnHitReceived` 和 `BeginHitReact` 现接收真实伤害值替代旧硬编码 0；扣血成功且未死亡时进入 `State.Hit.React` 硬直，停止移动、可取消攻击、可播放受击 Montage，持续时间结束后恢复 | 已验收 |
 | MOD-Ability-Dodge | `AbilitySystem/Abilities/ADGameplayAbility_Dodge.*` | 闪避 Ability；按 `Input.Dodge` 直接激活，激活后只读取当前 `GetPendingMovementInputVector()` 捕获闪避方向，不读取 LastInput/Velocity/朝向兜底；输出世界方向、本地方向和 `DodgeBlendSpaceInput` 给蓝图驱动方向动画；激活后添加 `Status.Invincible` 与 `State.Dodge.Perfect` 窗口，监听 `Event.Defense.PerfectDodge` 触发蓝图成功事件，结束时兜底移除自身 Loose Tag；位移和表现交给蓝图/资产 | C++ 已编译，待资产配置/编辑器验证 |
 | MOD-Effect-Damage | `AbilitySystem/Effects/ADGameplayEffect_Damage.*`、`AbilitySystem/Effects/ADDamageExecutionCalculation.*` | 默认即时伤害 GE；执行计算捕获来源 `AttackPower`、目标 `Defense`，并读取动作 `Data.DamageScale` 修改 `Health`；不再读取 `Data.Damage`/基础伤害回退 | C++ 首版已编译，待编辑器验证 |
 | MOD-Ability-TargetLock | `AbilitySystem/Abilities/ADGA_Target_Lock.*` | 锁敌 Ability；目标事实委托给 TargetingComponent | 已实现 |
@@ -52,28 +52,31 @@
 | MOD-Equipment-WeaponManager | `Components/Equipment/ADWeaponManagerComponent.*` | 角色武器事实源；按 `FADWeaponSpawnConfig` 生成武器实例、附着到角色 Mesh、维护武器实例列表和当前装备索引；切换时更新当前装备武器、显隐/碰撞状态、owner 绑定和装备变化广播；提供装备武器、武器 Mesh、按索引/前后切换查询函数 | 首版，C++ 已编译 |
 | MOD-Attributes | `AbilitySystem/Attributes/ADBaseAttributeSet.*`、`ADPlayerAttributeSet.*`、`ADEnemyAttributeSet.*` | 属性集已从旧 `ADAttributeSet` 拆分：Base 承载 Health、MaxHealth、AttackPower、Defense、Toughness；Player 承载 Stamina、MaxStamina、Energy、MaxEnergy；Enemy 当前继承 Base 预留敌人专属属性扩展。玩家/敌人角色通过 `FObjectInitializer::SetDefaultSubobjectClass` 替换 `AttributeSet` 子对象类型；旧资产引用已保存迁移，不依赖 CoreRedirect 常驻 | UE 5.8 编译与蓝图编译通过 |
 | MOD-Editor-RuntimeData | `Source/ActionDemoEditor` | Editor-only C++ 模块；通过 `Window > ActionDemo > Runtime Data Panel` 打开可停靠面板，PIE/SIE 中下拉选择带 ASC 的 Actor；Attribute 页反射 AttributeSet 显示 Current/Base；Tag 页显示 ASC 当前拥有 Tag，重复计数以括号追加；Ability 页显示已授予 Ability，激活中 Ability 高亮；后续数据页通过页接口扩展 | C++ 首版已编译，待编辑器场景验证 |
-| MOD-Combat | `Components/Combat/ADCombatComponent.*` | 当前动作上下文、动作实例编号、取消窗口、命中确认入口、命中伤害上下文补全；死亡清理可重置当前/最近动作和取消窗口，死亡双方不再消费命中确认 | 已实现 |
+| MOD-Combat | `Components/Combat/ADCombatComponent.*` | 当前动作上下文、动作实例编号、取消窗口、命中确认入口、命中伤害上下文补全；保存最近完成动作的 AbilityClass 供表现层清理；`StopResidualActionMontage()` 只在无当前动作时停止最近完成攻击的残留 Montage，避免移动输入打断正常攻击；死亡清理可重置当前/最近动作和取消窗口，死亡双方不再消费命中确认 | C++ 首版，待场景验证 |
+| MOD-StateTags | `Components/State/ADCharacterStateTagComponent.*` | 角色稳定事实标签同步组件；首版只维护 `State.Dead`、`State.InAir`、`State.OnGround`，从角色 MovementMode 同步 InAir/OnGround 互斥标签，死亡时写入 Dead 并清理移动标签；不接管受击、闪避、取消窗口等 Ability/Combat 临时标签 | C++ 首版，待编辑器场景验证 |
 | MOD-InputQueue | `Components/Input/ADAbilityQueueComponent.*` | InputTag 缓存、0.35 秒默认有效期、消费输入 | 已实现 |
 | MOD-Targeting | `Components/Target/ADTargetingComponent.*` | 候选目标搜索、评分、切换、目标变更广播；当前目标死亡时自动解锁，候选搜索排除死亡角色 | 已实现 |
 | MOD-LockOnControl | `Components/Target/ADLockOnControlComponent.*` | 消费 TargetingComponent 的 `CurrentTarget`；锁定时缓存并覆盖移动旋转配置，按 Yaw 插值让玩家面向目标；锁定镜头按目标焦点平滑插值更新 Controller ControlRotation；锁定/解锁时切换 PlayerController 的 Free/LockOn 移动模式并传入目标和近距离参数；解锁、目标无效或角色死亡时关闭 Tick 并恢复原配置 | 已验收 |
 | MOD-HitDetection | `Components/Combat/ADHitDetectionComponent.*` | 插槽驱动命中窗口 Sweep、同窗口去重、标准命中事件构造；死亡发起者不能开启/维持命中窗口，死亡目标不再产生命中事件 | 已验收 |
 | MOD-HitTypes | `Components/Combat/ADCombatHitTypes.h`、`ADCombatHitReceiverInterface.h` | 标准命中数据和同步受击接口 | 已实现 |
-| MOD-AnimNotifies | `Animation/Notifies/ADAnimNotifyState_CancelWindow.*`、`ADAnimNotifyState_HitDetection.*` | 取消窗口和命中窗口时机源 | 已实现 |
-| MOD-StateTree-Player | `Tree/StateTree/Conditions/*`、`Evaluators/ADStateTreeEvaluator_CombatSnapshot.*`、`Tasks/ADStateTreeTask_PlayCombatAbility.*` | 玩家战斗条件、快照、Ability 激活和动作实例跟踪 | 已实现 |
+| MOD-AnimNotifies | `Animation/Notifies/ADAnimNotify_AttackFinished.*`、`ADAnimNotifyState_CancelWindow.*`、`ADAnimNotifyState_HitDetection.*` | 攻击完成、取消窗口和命中窗口时机源；`AD Attack Finished` 负责向拥有者发送 `Event.Attack.Finished` | C++ 已编译，攻击完成通知资产待配/场景待验 |
+| MOD-StateTree-Player | `Tree/StateTree/Conditions/*`、`Evaluators/ADStateTreeEvaluator_CombatSnapshot.*`、`Tasks/ADStateTreeTask_PlayCombatAbility.*` | 玩家战斗条件、快照、Ability 激活和动作实例跟踪；`UADStateTreeCondition_OwnedGameplayTags` 可从 StateTree Owner 解析角色并检查 ASC Owned Tags，支持 Any/All/None、精确/层级匹配和结果反转 | 已实现 |
 | MOD-StateTree-Enemy | `Evaluators/ADStateTreeEvaluator_EnemyCombatSnapshot.*`、`Tasks/ADStateTreeTask_MoveToEnemyTarget.*` | 敌人目标快照、硬直/死亡快照和追击任务；受击硬直期间追击任务停止移动并等待 | 首版，硬直链路已验收 |
 
 ## Logic Chain Database
 | ID | 查询目标 | 当前链路 | 状态 |
 | --- | --- | --- | --- |
-| LC-Input-Player | 玩家输入如何进入战斗 | `AADPlayerController` 读取 `UADInputConfigData` 并注入 MappingContext；Move/Look InputAction 由 Controller 自身属性绑定；战斗输入绑定只配置 `InputAction/InputTag/DispatchMode/TriggerEvent`，`BufferedStateTree` 写入 `UADAbilityQueueComponent` 并发送 StateTree 事件，`DirectAbility` 按 InputTag 直接激活 ASC；`StartupAttributeEffects/StartupAbilities` 只从 Controller 的 `InputConfig` 应用/授予 | C++ 首版已编译，资产待迁移/验证 |
+| LC-Input-Player | 玩家输入如何进入战斗 | `AADPlayerController` 读取 `UADInputConfigData` 并注入 MappingContext；Move/Look InputAction 由 Controller 自身属性绑定；非零 Move 输入先请求停止已完成攻击的残留收刀 Montage，再按 Free/LockOn 模式移动，且该清理接口在当前攻击动作仍活跃时不生效；战斗输入绑定只配置 `InputAction/InputTag/DispatchMode/TriggerEvent`，`BufferedStateTree` 写入 `UADAbilityQueueComponent` 并发送 StateTree 事件，`DirectAbility` 按 InputTag 直接激活 ASC；`StartupAttributeEffects/StartupAbilities` 只从 Controller 的 `InputConfig` 应用/授予 | C++ 首版已编译，资产待迁移/验证 |
 | LC-Combo | 轻攻击连段如何跳转 | `Input.Attack.Light` 进入输入缓冲；StateTree 使用 `BufferedInputMatchesTag`、`CombatCurrentAction`、`LastCompletedActionMatches` 判断状态并选择下一段 Ability；`UADStateTreeTask_PlayCombatAbility` 消费输入、激活 Ability、记录 `TrackedActionTag/Serial`；旧动作被新实例替换时当前任务成功退出；`ActionData` 只提供当前动作参数，不负责解析连段跳转 | 已实现 |
-| LC-AttackAbility | 攻击 Ability 生命周期 | `UADGameplayAbility_AttackBase` 要求配置 `ActionData`；Commit 后登记动作上下文；按 `ActionData` 决定是否播放 Montage、是否用默认时长兜底结束、取消旧 Montage 淡出时间；Montage 完成正常结束，中断/取消则取消结束；激活新攻击前 ASC 取消旧攻击 Ability | 已验收 |
+| LC-StateTreeTagCondition | StateTree 如何按角色标签进状态 | `UADStateTreeCondition_OwnedGameplayTags` 在 `TestCondition` 中通过 `ADStateTreeContextHelpers::ResolveCharacter()` 兼容 Character/Controller Owner，再读取角色 `UADAbilitySystemComponent::GetOwnedGameplayTags()`；`Mode=HasAny/HasAll/HasNone` 控制多标签关系，`bExactMatch=false` 时允许父子层级匹配，适合 `State.Combat` 这类上层标签判断 | C++ 首版，待资产接入验证 |
+| LC-CharacterStateTags | 角色稳定事实标签如何同步 | `AADCharacterBase` 挂载 `UADCharacterStateTagComponent`；BeginPlay 在 ASC ActorInfo 初始化后执行首次同步，`OnMovementModeChanged` 转发移动模式变化；组件按 `MOVE_Falling` 写入 `State.InAir` 并移除 `State.OnGround`，按 `MOVE_Walking/MOVE_NavWalking` 写入 `State.OnGround` 并移除 `State.InAir`，其他移动模式清理二者；死亡入口调用 `MarkDead()` 写入 `State.Dead` 并清理移动标签 | C++ 首版，待编辑器场景验证 |
+| LC-AttackAbility | 攻击 Ability 生命周期 | `UADGameplayAbility_AttackBase` 要求配置 `ActionData`；Commit 后登记动作上下文并监听 `Event.Attack.Finished`；`AD Attack Finished` 单帧动画通知在动作逻辑完成点发送该事件，Ability 只接受来源匹配 `ActionData->AttackMontage` 的完成事件并正常结束，收刀段可继续播放；Montage 自然结束不再正常结束 Ability，漏配完成通知时记录错误并保持动作占用直到取消；无 Montage/未自动播放 Montage 的特殊攻击才可继续用 `DefaultAttackDuration` 兜底；动作完成后移动输入可通过 `StopResidualActionMontage()` 打断收刀表现但不能打断仍活跃的攻击动作；激活新攻击前 ASC 取消旧攻击 Ability | C++ 已编译，资产待配/场景待验 |
 | LC-ActionContext | 如何防旧回调污染当前动作 | `UADCombatComponent` 维护 `CurrentActionTag/Serial/AbilityClass/StartTime` 与 `LastCompletedActionTag/Serial`；动作开始生成递增 Serial；动作结束必须 `NotifyActionEndedByContext(ActionTag, Serial)` 校验，过期回调忽略 | 已实现 |
 | LC-CancelWindow | 取消窗口和预输入 | Montage `AD Cancel Window` 驱动 `Begin/EndCancelWindowFromNotify()`；组件用 `CancelWindowNotifyCount` 处理重叠窗口；同步 Loose Tag `Ability.Cancel.Active`；窗口开启时广播并让玩家角色重发仍有效的缓冲输入 | 已实现 |
 | LC-WeaponManagement | 武器如何生成和切换 | `UADWeaponManagerComponent` 在 BeginPlay 可按 `WeaponSpawnConfigs` 生成 `AADWeaponBase` 子类；生成参数包含 `WeaponClass`、`AttachSocketName`、`AttachRelativeTransform`，空插槽名回退到 `DefaultAttachSocketName`；生成武器注册到 `WeaponInstances`，默认隐藏未装备武器并关闭碰撞；`EquipWeaponByIndex/EquipNextWeapon/EquipPreviousWeapon` 只在管理实例列表内切换，切换后刷新当前装备索引、绑定 owner、附着角色 Mesh、广播 `OnEquippedWeaponChanged`；组件 EndPlay 可销毁自己生成的武器，不销毁手动引用的关卡武器 | C++ 已编译，资产待配置/验证 |
 | LC-HitDetection | 命中确认如何产生 | Montage `AD Hit Detection` 只给时机、插槽来源、双插槽和盒体截面配置；`UADHitDetectionComponent` 按 `SocketSource` 从 Montage 角色 Mesh 或 `UADWeaponManagerComponent` 当前装备武器的 Weapon Mesh 读取 `StartSocketName/EndSocketName`，生成世界空间盒体 Sweep、去重并构造 `FADCombatHitEventData`；`UADCombatComponent::HandleHitConfirmed()` 从当前攻击 `ActionData` 补全 `DamageEffectClass/DamageScale`，若目标处于 `State.Dodge.Perfect` 则发送极限闪避事件并跳过普通受击，否则广播、发送普通 GAS GameplayEvent 并调用 Hit Receiver 接口；命中检测本身仍不直接扣血 | 已验收 |
 | LC-Dodge | 闪避和极限闪避如何阻止受击 | `Input.Dodge` 可通过直接 Ability 输入入口激活 `UADGameplayAbility_Dodge`；Ability 激活时从 Pawn 当前 `PendingMovementInputVector` 捕获方向并换算为角色本地二维 `DodgeBlendSpaceInput`，无当前移动输入时不做方向兜底；Ability 添加 `Status.Invincible` 和 `State.Dodge.Perfect` 两个窗口并在结束时兜底清理；普通无敌继续由 `ReceiveHit` 忽略伤害，极限窗口内的命中由 `UADCombatComponent` 改发 `Event.Defense.PerfectDodge`，不再发送 `Event.Hit.Confirm`，因此不扣血也不进入受击硬直 | C++ 已编译，待资产配置/编辑器验证 |
-| LC-Damage-ReceiveHit | 命中如何转为扣血和死亡 | 当前攻击 `ActionData` 提供 `DamageEffectClass/DamageScale`；`Event.Hit.Confirm` 使用 `OptionalObject` 携带 GE 类，并通过事件数值传递 `DamageScale`；`UADGameplayAbility_ReceiveHit` 优先使用来源 ASC 创建伤害 Spec；`UADDamageExecutionCalculation` 捕获来源 `AttackPower` 与目标 `Defense`，按 `AttackPower * DamageScale - Defense` 修改 `UADBaseAttributeSet::Health`，不再读取 `DamageAmount/Data.Damage` 作为基础伤害；敌人默认授予受击 Ability；Base/Player 属性集各自 Clamp 所属属性；`AADCharacterBase` 在 Health 归零时加 `State.Dead` 并清理运行态 | 已验收 |
+| LC-Damage-ReceiveHit | 命中如何转为扣血、回调和死亡 | 当前攻击 `ActionData` 提供 `DamageEffectClass/DamageScale`；`Event.Hit.Confirm` 使用 `OptionalObject` 携带 GE 类，并通过事件数值传递 `DamageScale`；`UADGameplayAbility_ReceiveHit` 优先使用来源 ASC 创建伤害 Spec；`UADDamageExecutionCalculation` 捕获来源 `AttackPower` 与目标 `Defense`，按 `AttackPower * DamageScale - Defense` 修改 `UADBaseAttributeSet::Health`，不再读取 `DamageAmount/Data.Damage` 作为基础伤害；`ApplyDamageEffect` 按 GE 前后 Health 差值返回实际伤害（Instant GE 同步执行保证精度）；攻击方通过 `AADCharacterBase::OnDamageDealt(FADDamageDealtResult)` 获取伤害结果（FinalDamage、bKillingBlow、SourceActionTag、DamageEffectClass）；`K2_OnHitReceived` 和 `BeginHitReact` 现接收真实伤害值；敌人默认授予受击 Ability；Base/Player 属性集各自 Clamp 所属属性；`AADCharacterBase` 在 Health 归零时加 `State.Dead` 并清理运行态 | 已验收 |
 | LC-HitReact | 受击硬直如何阻断行动 | `UADGameplayAbility_ReceiveHit` 扣血成功后，若目标未死亡且 `HitReactDuration > 0`，添加 Loose Tag `State.Hit.React`，按配置取消当前攻击 Ability、停止 CharacterMovement 和 Controller MoveTo、可播放 `HitReactMontage`，由 `UAbilityTask_WaitDelay` 在持续时间后移除标签；受击 Ability 支持重复命中重触发；攻击 Ability 和 StateTree 攻击任务在死亡/硬直时不可启动；敌人追击任务在硬直期间持续 StopMovement 并保持 Running | 已验收 |
 | LC-TargetLock | 锁敌目标事实在哪里 | `UADGA_Target_Lock` 按 `Input.Target.Lock` 激活；`UADTargetingComponent::CurrentTarget` 是唯一事实；`AcquireBestTarget()` 按半径、视角、距离、方向和可选 LineTrace 评分；重复输入取消 Ability 并清空目标；阶段一锁定标记反馈已验收 | 已实现，反馈已验收 |
 | LC-LockOnFacing | 锁定后玩家如何面向目标 | `UADLockOnControlComponent` 挂在玩家角色上，监听 `OnTargetChanged`；锁定时关闭 `bOrientRotationToMovement` 和 `bUseControllerDesiredRotation`，Tick 中只按 Yaw 插值面向 `CurrentTarget`；解锁、目标无效或死亡时恢复进入锁定前的移动旋转配置 | 已验收 |
@@ -85,19 +88,31 @@
 ## GameplayTag Database
 | Tag | Native symbol | 用途 |
 | --- | --- | --- |
-| `State.Action.Airborne` | `State_Action_Airborne` | 空中状态 |
 | `State.Dead` | `State_Dead` | 死亡状态 |
+| `State.Idle` | `State_Idle` | StateTree 根层 Idle 状态 |
+| `State.Combat` | `State_Combat` | StateTree 根层 Combat 状态 |
+| `State.InAir` | `State_InAir` | 空中移动状态，由 `UADCharacterStateTagComponent` 根据 MovementMode 同步 |
+| `State.OnGround` | `State_OnGround` | 地面移动状态，由 `UADCharacterStateTagComponent` 根据 MovementMode 同步 |
+| `State.Combat.CommonStyle` | `State_Combat_CommonStyle` | Combat 下常规风格 |
+| `State.Combat.CommonStyle.Attack` | `State_Combat_CommonStyle_Attack` | 常规风格攻击分支 |
+| `State.Combat.CommonStyle.Attack.Ground` | `State_Combat_CommonStyle_Attack_Ground` | 常规风格地面攻击分支 |
+| `State.Combat.CommonStyle.Attack.Air` | `State_Combat_CommonStyle_Attack_Air` | 常规风格空中攻击分支 |
+| `State.Combat.CommonStyle.Skill` | `State_Combat_CommonStyle_Skill` | 常规风格技能分支 |
+| `State.Combat.CommonStyle.Skill.Ground` | `State_Combat_CommonStyle_Skill_Ground` | 常规风格地面技能分支 |
+| `State.Combat.CommonStyle.Skill.Air` | `State_Combat_CommonStyle_Skill_Air` | 常规风格空中技能分支 |
+| `State.Combat.BurstStyle` | `State_Combat_BurstStyle` | Combat 下爆发风格 |
 | `State.Dodge.Perfect` | `State_Dodge_Perfect` | 极限闪避判定窗口 |
 | `State.Hit.React` | `State_Hit_React` | 受击硬直状态 |
 | `Ability.Cancel.Active` | `Ability_Cancel_Active` | 可取消窗口 |
-| `Ability.Attack.Light.01` | `Ability_Attack_Light_01` | 轻攻击一段 |
-| `Ability.Attack.Light.02` | `Ability_Attack_Light_02` | 轻攻击二段 |
-| `Ability.Attack.Light.03` | `Ability_Attack_Light_03` | 轻攻击三段 |
+| `Ability.Combat.CommonStyle.Attack.Ground.CommonAttack.1` | `Ability_Combat_CommonStyle_Attack_Ground_CommonAttack_1` | CommonStyle 地面普攻一段 |
+| `Ability.Combat.CommonStyle.Attack.Ground.CommonAttack.2` | `Ability_Combat_CommonStyle_Attack_Ground_CommonAttack_2` | CommonStyle 地面普攻二段 |
+| `Ability.Combat.CommonStyle.Attack.Ground.CommonAttack.3` | `Ability_Combat_CommonStyle_Attack_Ground_CommonAttack_3` | CommonStyle 地面普攻三段 |
 | `Ability.Dodge` | `Ability_Dodge` | 闪避 Ability |
 | `Ability.Target.Lock` | `Ability_Target_Lock` | 锁敌 Ability |
 | `Ability.Hit.React` | `Ability_Hit_React` | 受击 Ability |
 | `Data.DamageScale` | `Data_DamageScale` | 动作伤害系数 SetByCaller |
 | `Event.Defense.PerfectDodge` | `Event_Defense_PerfectDodge` | 极限闪避成功事件 |
+| `Event.Attack.Finished` | `Event_Attack_Finished` | 攻击完成动画通知事件 |
 | `Event.Hit.Confirm` | `Event_Hit_Confirm` | 命中确认事件 |
 | `Event.Target.Locked` | `Event_Target_Locked` | 目标锁定事件 |
 | `Event.Target.Unlocked` | `Event_Target_Unlocked` | 目标解锁事件 |
@@ -120,6 +135,8 @@
 | 默认伤害 GE | `UADGameplayEffect_Damage` 为 instant GE；执行计算使用 `Source.AttackPower * Data.DamageScale - Target.Defense`，来源攻击力和动作系数大于 0 时最终至少 1 点伤害，不再需要 `Data.Damage` SetByCaller | 已验收 |
 | 武器生成/切换 | 角色 `WeaponManagerComponent` 配置 `WeaponSpawnConfigs`；每项指定 `AADWeaponBase` 蓝图类、附着 Socket 和相对变换；`InitialWeaponIndex` 指定默认装备；`DefaultAttachSocketName` 用作空 Socket 回退；未装备武器默认隐藏且关闭碰撞；切换函数由蓝图、输入或 Ability 调用 | C++ 已编译，资产待配置/验证 |
 | 取消窗口 | Montage 添加 `AD Cancel Window` | 资产侧配置 |
+| 攻击完成点 | 攻击 Montage 在真正释放动作所有权的位置添加 `AD Attack Finished` 单帧通知；长收刀动画中该通知应放在收刀段之前，漏配时攻击 Ability 会保持活跃并输出错误日志 | C++ 已编译，资产待配/场景待验 |
+| GameplayTag 重构 | 动作标签按 StateTree 分层改为 `Ability.Combat.CommonStyle.Attack.Ground.CommonAttack.1/2/3`；`State.Combat.*` 描述宏观 StateTree 层级；输入标签继续保留 `Input.Attack.Light` 作为按键语义；`Config/DefaultGameplayTags.ini` 将旧 `Ability.Attack.Light.01/02/03` 和 `Ability.Attack.Common01/02/03` 重定向到新动作标签 | C++ 首版，资产待保存迁移/编辑器验证 |
 | 命中窗口 | Montage 添加 `AD Hit Detection`，配置 `SocketSource`、`StartSocketName`、`EndSocketName`、`SocketAxisPadding`、`CrossSectionHalfExtent`、TraceChannel、HitEventTag、Debug；`SocketSource=CharacterMesh` 时从 Montage 角色 Mesh 读取插槽，`SocketSource=EquippedWeapon` 时从角色 `WeaponManagerComponent` 当前装备武器的 Weapon Mesh 读取插槽；推荐插槽名 `Hit_Start` / `Hit_End`，实际名称以每个 Notify 配置为准；插槽缺失、武器未设置或两插槽距离过短时本窗口跳过 | 角色来源与武器来源均已验收 |
 | Motion Warping 窗口 | `Anim_ARPGSamurai_Attack_Combo1_Montage`、`Anim_ARPGSamurai_Attack_Combo2_Montage`、`Anim_ARPGSamurai_Attack_Combo3_Montage`、`Anim_ARPGSamurai_Attack_Combo4_Montage` 均配置 `MotionWarping` Notify State，`RootMotionModifier_SkewWarp` 使用 `AttackTarget`；Combo1 当前窗口为 `0.05s` 起、`0.32s` 时长，Combo2/3/4 窗口以资产配置为准 | Combo1-4 已验收 |
 | 敌人配置 | `UADEnemyConfigData` 配置 StartupAbilities、StartupAttributeEffects、AttackRange、LoseTargetDistance、SightRadius、LoseSightRadius、PeripheralVisionAngleDegrees；启动属性 GE 由 EnemyCharacter 在 Authority 上应用到自身 ASC | 首版，C++ 已编译 |
@@ -137,12 +154,16 @@
 | PLAN-Attribute-01 | 属性集与 GE 流水扩展 | 已验收：新增 AttackPower/Defense/Toughness/Energy/MaxEnergy，默认伤害 GE 完全由 `AttackPower` 与动作 `DamageScale` 接管并扣除目标 `Defense`；玩家从 `InputConfig`、敌人从 `EnemyConfig` 应用 `StartupAttributeEffects`；攻击动作配置已迁移到 `ActionData` 主数据源，玩家轻攻击 1-3 已完成资产配置和场景验收 |  `MOD-Attributes`、`MOD-Effect-Damage`、`MOD-Input`、`MOD-Character-Enemy`、`MOD-Ability-ReceiveHit`、`LC-Damage-ReceiveHit`、`PLAN-Combat-01` |
 | PLAN-Editor-01 | 实时数据面板 | 新增 Editor-only `ActionDemoEditor` 模块和可停靠 Runtime Data Panel；首版支持 PIE/SIE Actor 下拉、数据类型导航、Attribute/Tag/Ability 页、GAS AttributeSet 通用反射、Owned Tag 计数显示、Ability 激活高亮、搜索过滤、滚动和 10Hz 刷新；后续 Combat/Targeting 等页通过页接口扩展 | `MOD-Editor-RuntimeData`、`MOD-Attributes`、`PLAN-Attribute-01` |
 | PLAN-Defense-01 | 闪避与极限闪避 | 弹刀暂缓；首版仅落闪避逻辑闭环：`Input.Dodge` 直接激活 `UADGameplayAbility_Dodge`，Ability 捕获当前移动输入方向给蓝图方向动画使用，并维护 `Status.Invincible` 与 `State.Dodge.Perfect` 窗口；`UADCombatComponent::HandleHitConfirmed()` 在普通受击事件前检查极限闪避窗口，命中时改发 `Event.Defense.PerfectDodge` 并跳过伤害/受击硬直；位移、Montage、特效由蓝图/资产配置 |  `LC-Dodge`、`LC-HitDetection`、`MOD-Ability-Dodge`、`MOD-Combat` |
-| PLAN-Air-01 | 空中状态与空中连段 | 利用现有 `State.Action.Airborne` 与 `UADCombatActionData::bAllowInAir`；玩家落地/起跳维护标签；StateTree 增加空中分支；空中攻击 Ability 通过自定义 RootMotion/Launch 锁定高度，落地或目标距离断裂时结束 |  `MOD-Data-CombatAction`、`MOD-Character-Player` |
+| PLAN-Air-01 | 空中状态与空中连段 | 利用现有 `State.InAir` / `State.OnGround` 与 `UADCombatActionData::bAllowInAir`；移动状态标签由 `UADCharacterStateTagComponent` 统一维护；StateTree 增加空中分支；空中攻击 Ability 通过自定义 RootMotion/Launch 锁定高度，落地或目标距离断裂时结束 |  `MOD-Data-CombatAction`、`MOD-Character-Player`、`MOD-StateTags` |
 | PLAN-Verify-01 | 阶段验收与编辑器验证 | 每个 PLAN 落地时执行：① 使用 `E:\UE_5.8\Engine\Build\BatchFiles\Build.bat` 执行 `ActionDemoEditor Win64 Development` 编译；② 使用 `E:\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe` 执行 `CompileAllBlueprints -ProjectOnly -Unattended -NullRHI -NoSound -NoSplash -NoLogTimes`，确认没有 handled ensure、旧类加载、invalid GameplayAttribute 或蓝图加载失败；③ 编辑器场景跑通对应 Logic Chain（命中扣血/弹刀反制/空中三段等）；④ Wiki 把对应规划状态同步到模块/Logic Chain 条目；⑤ 在 `Decision Ledger` 留决策行 |  `Planning Database`、`Decision Ledger` |
 
 ## Decision Ledger
 | 日期 | 决策 | 关联记录 |
 | --- | --- | --- |
+| 2026-06-08 | 角色稳定事实标签收口到 `UADCharacterStateTagComponent`：首版仅接管 `State.Dead`、`State.InAir`、`State.OnGround`；受击、闪避、取消窗口等临时标签继续由 Ability/Combat 维护，避免 StateTree 事实源和动作窗口职责混杂 | `MOD-StateTags`、`LC-CharacterStateTags`、`MOD-Character-Base` |
+| 2026-06-08 | 玩家动作 GameplayTag 跟随规划的 StateTree 分层：宏观状态使用 `State.Combat.*`，动作身份使用 `Ability.Combat.CommonStyle.Attack.Ground.CommonAttack.*`，输入仍保留 `Input.Attack.Light` 作为按键语义；旧 Light/Common01 标签通过 GameplayTagRedirects 迁移 | `GameplayTag Database`、`Asset / Editor Database`、`LC-Combo` |
+| 2026-06-10 | 移动输入打断收刀表现不回滚攻击状态；通过 `StopResidualActionMontage()` 只清理无当前动作时的最近完成攻击 Montage，避免打断正常攻击 | `LC-Input-Player`、`LC-AttackAbility`、`MOD-Combat`、`MOD-PlayerController` |
+| 2026-06-07 | 攻击动作完成从 Montage 自然结束改为 `AD Attack Finished` 单帧动画通知驱动；收刀段可继续播放，漏配完成通知时不兜底释放动作 | `LC-AttackAbility`、`MOD-Ability-Attack`、`MOD-AnimNotifies` |
 | 2026-04-24 | 取消窗口由 Ability 时间参数改为 Montage `AD Cancel Window` | `LC-CancelWindow` |
 | 2026-04-24 | 输入缓冲增加写入时间和有效期，取消窗口开启时重发预输入 | `LC-Input-Player`、`LC-CancelWindow` |
 | 2026-04-26 | 连段切换前主动取消旧攻击 Ability | `LC-AttackAbility` |
@@ -191,10 +212,17 @@
 | 2026-06-01 | 项目技术基线升级到 UE 5.8；构建设置同步为 V7/Unreal5_8，验证入口改用 `E:\UE_5.8` | `Project Snapshot`、`PLAN-Verify-01` |
 | 2026-06-01 | 旧 `ADAttributeSet` 资产引用通过编辑器保存迁移到拆分后的 Base/Player/Enemy 属性集；迁移完成后不保留属性集 CoreRedirect 常驻配置 | `MOD-Attributes`、`Asset / Editor Database` |
 | 2026-06-01 | UE 5.8 实验性 MCP/Toolsets 插件不作为项目级依赖提交；相关自动启动配置和未启用 GameFeatures 时触发 ensure 的 `GameFeatureData` 扫描规则不保留 | `Project Snapshot`、`Asset / Editor Database` |
+| 2026-06-02 | 伤害结果回传采用 Health Before/After Delta 方案：`ApplyGameplayEffectSpecToSelf` 前后各读一次目标 Health，差值即为实际伤害；Instant GE 的 ExecutionCalculation 同步完成扣血与死亡处理，无需新增 GAS 基础设施 | `LC-Damage-ReceiveHit`、`MOD-Ability-ReceiveHit`、`MOD-Character-Base` |
 
 ## Change Ledger
 | 日期 | 摘要 | 详情 |
 | --- | --- | --- |
+| 2026-06-08 | 新增角色状态标签同步组件 C++ 首版 | `UADCharacterStateTagComponent` 维护 `State.Dead`、`State.InAir`、`State.OnGround`；`AADCharacterBase` 挂载组件并转发 BeginPlay、MovementModeChanged、死亡入口 |
+| 2026-06-08 | 新增 StateTree 通用 Owned GameplayTags 条件 | `UADStateTreeCondition_OwnedGameplayTags` 支持从 StateTree Owner 解析角色 ASC 并按 Any/All/None、精确/层级匹配判断 Owned GameplayTags |
+| 2026-06-08 | GameplayTag 架构按玩家 StateTree 规划重构首版 | 新增 `State.Combat.*` / `State.Idle` 宏观标签；三段普攻动作标签迁移到 `Ability.Combat.CommonStyle.Attack.Ground.CommonAttack.1/2/3`；新增 `DefaultGameplayTags.ini` redirect 兼容旧 `Ability.Attack.Light.*` 与 `Ability.Attack.Common01/02/03` |
+| 2026-06-10 | 移动输入打断残留收刀 Montage C++ 首版 | `UADCombatComponent` 新增 `StopResidualActionMontage()` 并记录最近完成动作 AbilityClass；`AADPlayerController` 非零 Move 输入调用该接口，当前有动作占用时不停止 Montage |
+| 2026-06-07 | 攻击完成通知驱动 C++ 首版并通过编译 | 新增 `AD Attack Finished` 动画通知和 `Event.Attack.Finished`，攻击 Ability 改为通知事件正常结束，Montage 自然结束仅报漏配错误；C++ 编译和蓝图编译通过，攻击 Montage 通知点待资产配置 |
+| 2026-06-02 | 落地伤害应用回调 C++ 首版并通过编译 | `FADDamageDealtResult`、`OnDamageDealt`、`ApplyDamageEffect` 改为 Health Before/After Delta、`ActivateAbility` 回传攻击方 |
 | 2026-05-18 | 文档审计与整理 | `ProjectContext.md`、本 Wiki |
 | 2026-05-19 | 增加后续规划数据库和维护规则 | `Planning Database`、`ProjectContext.md` |
 | 2026-05-19 | 扩充 Planning Database：受击链路、Motion Warping、属性、弹反/闪避、空中连段、阶段验收 | `Planning Database`、`Decision Ledger` |

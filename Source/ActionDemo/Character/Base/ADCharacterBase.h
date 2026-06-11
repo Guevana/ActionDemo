@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "AbilitySystemInterface.h"
 #include "GameFramework/Character.h"
+#include "Components/Combat/ADCombatHitTypes.h"
 #include "ADCharacterBase.generated.h"
 
 class UADAbilityQueueComponent;
@@ -12,12 +13,15 @@ class UADCombatComponent;
 class UADHitDetectionComponent;
 class UADTargetingComponent;
 class UADWeaponManagerComponent;
+class UADCharacterStateTagComponent;
 class UMotionWarpingComponent;
 class AADWeaponBase;
 class AADCharacterBase;
 struct FOnAttributeChangeData;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADCharacterDeathSignature, AADCharacterBase*, DeadCharacter);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FADAttributeChangedSignature, float, OldValue, float, NewValue);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADDamageDealtSignature, const FADDamageDealtResult&, DamageResult);
 
 /**
  * 所有战斗实体的统一角色基类。
@@ -52,6 +56,9 @@ public:
 	UADWeaponManagerComponent* GetWeaponManagerComponent() const;
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
+	UADCharacterStateTagComponent* GetCharacterStateTagComponent() const;
+
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	UMotionWarpingComponent* GetMotionWarpingComponent() const;
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
@@ -82,14 +89,38 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Character")
 	FADCharacterDeathSignature OnCharacterDeath;
 
+	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Attributes")
+	FADAttributeChangedSignature OnHealthChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Attributes")
+	FADAttributeChangedSignature OnMaxHealthChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Attributes")
+	FADAttributeChangedSignature OnAttackPowerChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Attributes")
+	FADAttributeChangedSignature OnDefenseChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Attributes")
+	FADAttributeChangedSignature OnToughnessChanged;
+
+	/** 攻击方造成实际伤害时广播（在目标侧扣血完成后回传）。 */
+	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Combat")
+	FADDamageDealtSignature OnDamageDealt;
+
 protected:
 	virtual void BeginPlay() override;
+	virtual void OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode = 0) override;
 
 	/** 角色的 GAS 组件。 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")
 	TObjectPtr<UADAbilitySystemComponent> AbilitySystemComponent;
 
-	/** 角色基础属性集。 */
+	/** 当前角色运行时使用的 AttributeSet 类型，可在蓝图子类中选择 Player/Enemy/其他派生属性集。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Attributes")
+	TSubclassOf<UADBaseAttributeSet> AttributeSetClass;
+
+	/** 运行时由 ASC 创建并注册的属性集实例。 */
 	UPROPERTY()
 	TObjectPtr<UADBaseAttributeSet> AttributeSet;
 
@@ -113,6 +144,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")
 	TObjectPtr<UADWeaponManagerComponent> WeaponManagerComponent;
 
+	/** 稳定角色状态标签同步组件。 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")
+	TObjectPtr<UADCharacterStateTagComponent> CharacterStateTagComponent;
+
 	/** Motion Warping 目标管理组件。 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")
 	TObjectPtr<UMotionWarpingComponent> MotionWarpingComponent;
@@ -128,21 +163,6 @@ protected:
 	void HandleAttackPowerChanged(const FOnAttributeChangeData& ChangeData);
 	void HandleDefenseChanged(const FOnAttributeChangeData& ChangeData);
 	void HandleToughnessChanged(const FOnAttributeChangeData& ChangeData);
-
-	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Attributes", meta = (DisplayName = "On Health Changed"))
-	void K2_OnHealthChanged(float OldValue, float NewValue);
-
-	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Attributes", meta = (DisplayName = "On Max Health Changed"))
-	void K2_OnMaxHealthChanged(float OldValue, float NewValue);
-
-	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Attributes", meta = (DisplayName = "On Attack Power Changed"))
-	void K2_OnAttackPowerChanged(float OldValue, float NewValue);
-
-	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Attributes", meta = (DisplayName = "On Defense Changed"))
-	void K2_OnDefenseChanged(float OldValue, float NewValue);
-
-	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Attributes", meta = (DisplayName = "On Toughness Changed"))
-	void K2_OnToughnessChanged(float OldValue, float NewValue);
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Character")
 	bool bIsDead = false;

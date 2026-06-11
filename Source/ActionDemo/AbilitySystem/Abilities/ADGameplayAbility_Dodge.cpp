@@ -1,5 +1,6 @@
 #include "AbilitySystem/Abilities/ADGameplayAbility_Dodge.h"
 
+#include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
@@ -54,7 +55,7 @@ void UADGameplayAbility_Dodge::ActivateAbility(
 	}
 
 	K2_OnAbilityActivated();
-	K2_OnDodgeDirectionCaptured(
+	ActiveDodge(
 		bHasDodgeInputDirection,
 		DodgeInputWorldDirection,
 		DodgeInputLocalDirection,
@@ -225,4 +226,24 @@ void UADGameplayAbility_Dodge::HandlePerfectDodgeEvent(FGameplayEventData Payloa
 
 	bPerfectDodgeTriggered = true;
 	K2_OnPerfectDodgeTriggered(Payload);
+}
+
+bool UADGameplayAbility_Dodge::ActiveDodge(bool bHasInputDirection, FVector WorldDirection,
+	FVector LocalDirection, FVector2D BlendSpaceInput)
+{
+
+	TObjectPtr<UAbilityTask_PlayMontageAndWait> AttackMontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
+		this,
+		TEXT("AttackMontage"),
+		DodgeAnimMontage,
+		1.0f,
+		NAME_None,
+		false);
+
+	if (AttackMontageTask == nullptr)
+	{
+		return false;
+	}
+	AttackMontageTask->ReadyForActivation();
+	return true;
 }

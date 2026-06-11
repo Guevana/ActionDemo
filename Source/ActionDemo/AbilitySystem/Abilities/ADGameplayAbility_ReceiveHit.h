@@ -58,7 +58,8 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|HitReact")
 	bool bStopMovementOnHit = true;
 
-	bool ApplyDamageEffect(
+	/** 对自身应用伤害 GE。返回实际扣除的生命值（正值），0 表示未造成伤害。 */
+	float ApplyDamageEffect(
 		const FGameplayAbilitySpecHandle Handle,
 		const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayAbilityActivationInfo ActivationInfo,

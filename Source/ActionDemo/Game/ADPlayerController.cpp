@@ -4,6 +4,7 @@
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Character/Player/ADPlayerCharacter.h"
+#include "Components/Combat/ADCombatComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Components/StateTreeComponent.h"
 #include "EnhancedInputComponent.h"
@@ -195,6 +196,11 @@ void AADPlayerController::Ability_HandleMoveInput(
 	if (MovementInput.IsNearlyZero())
 	{
 		return;
+	}
+
+	if (UADCombatComponent* CombatComponent = PlayerCharacter->GetCombatComponent())
+	{
+		CombatComponent->StopResidualActionMontage();
 	}
 
 	switch (PlayerMovementMode)

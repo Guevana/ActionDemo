@@ -2,6 +2,7 @@
 
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
+#include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "Animation/AnimInstance.h"
 #include "AbilitySystem/Data/ADCombatActionData.h"
 #include "Character/Base/ADCharacterBase.h"
@@ -26,7 +27,9 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 {
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 	bAttackFinishTaskStarted = false;
+	bAttackFinishedReceived = false;
 	AttackMontageTask = nullptr;
+	AttackFinishedEventTask = nullptr;
 
 	if (ActionData == nullptr)
 	{
@@ -44,6 +47,7 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 	TryUpdateLockOnWarpTarget();
 	NotifyAttackStarted();
 
+	StartAttackFinishedEventTask();
 	const bool bMontageTaskStarted = ActionData->bAutoPlayMontage && PlayAttackMontage();
 
 	if (ActionData->bAutoEndAbility && !bMontageTaskStarted)
@@ -70,7 +74,9 @@ void UADGameplayAbility_AttackBase::EndAbility(
 	NotifyAttackEnded();
 	K2_OnAbilityEnded(bWasCancelled);
 	bAttackFinishTaskStarted = false;
+	bAttackFinishedReceived = false;
 	AttackMontageTask = nullptr;
+	AttackFinishedEventTask = nullptr;
 
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
@@ -192,7 +198,7 @@ bool UADGameplayAbility_AttackBase::PlayAttackMontage()
 		ActionData->AttackMontage,
 		1.0f,
 		NAME_None,
-		true);
+		false);
 
 	if (AttackMontageTask == nullptr)
 	{
@@ -204,6 +210,22 @@ bool UADGameplayAbility_AttackBase::PlayAttackMontage()
 	AttackMontageTask->OnCancelled.AddDynamic(this, &UADGameplayAbility_AttackBase::HandleAttackMontageCancelled);
 	AttackMontageTask->ReadyForActivation();
 	return true;
+}
+
+void UADGameplayAbility_AttackBase::StartAttackFinishedEventTask()
+{
+	AttackFinishedEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
+		this,
+		ADGameplayTags::Event_Attack_Finished,
+		nullptr,
+		false,
+		true);
+
+	if (AttackFinishedEventTask != nullptr)
+	{
+		AttackFinishedEventTask->EventReceived.AddDynamic(this, &UADGameplayAbility_AttackBase::HandleAttackFinishedEvent);
+		AttackFinishedEventTask->ReadyForActivation();
+	}
 }
 
 void UADGameplayAbility_AttackBase::StopAttackMontage() const
@@ -233,6 +255,32 @@ void UADGameplayAbility_AttackBase::StartAttackTimelineTasks(float AttackDuratio
 
 void UADGameplayAbility_AttackBase::HandleAttackFinished()
 {
+	bAttackFinishedReceived = true;
+	K2_OnAttackFinished();
+	EndAbility(this->CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, false);
+}
+
+void UADGameplayAbility_AttackBase::HandleAttackFinishedEvent(FGameplayEventData Payload)
+{
+	if (bIsAbilityEnding || ActionData == nullptr || ActionData->AttackMontage == nullptr)
+	{
+		return;
+	}
+
+	const UObject* EventSourceObject = Payload.OptionalObject.Get();
+	if (EventSourceObject != ActionData->AttackMontage)
+	{
+		UE_LOG(
+			LogTemp,
+			Verbose,
+			TEXT("[ActionDemo] Ignore attack finished notify from mismatched animation. Ability=%s ExpectedMontage=%s EventSource=%s"),
+			*GetNameSafe(GetClass()),
+			*GetNameSafe(ActionData->AttackMontage),
+			*GetNameSafe(EventSourceObject));
+		return;
+	}
+
+	bAttackFinishedReceived = true;
 	K2_OnAttackFinished();
 	EndAbility(this->CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, false);
 }
@@ -244,8 +292,16 @@ void UADGameplayAbility_AttackBase::HandleAttackMontageCompleted()
 		return;
 	}
 
-	K2_OnAttackFinished();
-	EndAbility(this->CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, false);
+	if (!bAttackFinishedReceived)
+	{
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("[ActionDemo] Attack montage completed without AD Attack Finished notify. Ability=%s Montage=%s ActionTag=%s. Ability will remain active until cancelled."),
+			*GetNameSafe(GetClass()),
+			*GetNameSafe(ActionData != nullptr ? ActionData->AttackMontage : nullptr),
+			*AbilityTag.ToString());
+	}
 }
 
 void UADGameplayAbility_AttackBase::HandleAttackMontageInterrupted()

@@ -47,6 +47,10 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
 	int32 LastCompletedActionSerial = INDEX_NONE;
 
+	/** 最近一次完成动作对应的 Ability 类，供表现层清理残留 Montage。 */
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
+	TSubclassOf<UGameplayAbility> LastCompletedActionAbilityClass;
+
 	/** 当前是否处于可取消窗口。 */
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
 	bool bInCancelWindow = false;
@@ -94,6 +98,10 @@ public:
 	/** 当前是否存在正在执行的动作。 */
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Combat")
 	bool HasActiveAction() const;
+
+	/** 停止已经结束逻辑但仍在播放的动作 Montage；当前有动作占用时不会停止，避免打断正常攻击。 */
+	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
+	bool StopResidualActionMontage();
 
 	/** 命中检测统一入口。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")

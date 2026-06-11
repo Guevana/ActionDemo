@@ -3,8 +3,10 @@
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
 #include "AbilitySystem/Data/ADCombatActionData.h"
+#include "Animation/AnimInstance.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Components/Combat/ADCombatHitReceiverInterface.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Core/Tags/ADGameplayTags.h"
 #include "GameFramework/Actor.h"
 #include "AbilitySystemBlueprintLibrary.h"
@@ -22,6 +24,7 @@ int32 UADCombatComponent::NotifyActionStartedWithContext(const FGameplayTag& Act
 	CurrentActionStartTime = GetWorld() != nullptr ? GetWorld()->GetTimeSeconds() : -1.0f;
 	LastCompletedActionTag = FGameplayTag();
 	LastCompletedActionSerial = INDEX_NONE;
+	LastCompletedActionAbilityClass = nullptr;
 	ResetCancelWindowState();
 
 	return CurrentActionSerial;
@@ -49,6 +52,7 @@ void UADCombatComponent::NotifyActionEndedByContext(const FGameplayTag& ActionTa
 
 	LastCompletedActionTag = CurrentActionTag;
 	LastCompletedActionSerial = CurrentActionSerial;
+	LastCompletedActionAbilityClass = CurrentActionAbilityClass;
 	CurrentActionTag = FGameplayTag();
 	CurrentActionSerial = INDEX_NONE;
 	CurrentActionAbilityClass = nullptr;
@@ -114,12 +118,44 @@ void UADCombatComponent::ResetCombatState()
 	CurrentActionStartTime = -1.0f;
 	LastCompletedActionTag = FGameplayTag();
 	LastCompletedActionSerial = INDEX_NONE;
+	LastCompletedActionAbilityClass = nullptr;
 	ResetCancelWindowState();
 }
 
 bool UADCombatComponent::HasActiveAction() const
 {
 	return CurrentActionTag.IsValid();
+}
+
+bool UADCombatComponent::StopResidualActionMontage()
+{
+	if (HasActiveAction() || LastCompletedActionAbilityClass == nullptr)
+	{
+		return false;
+	}
+
+	const UADGameplayAbility_AttackBase* AttackCDO = Cast<UADGameplayAbility_AttackBase>(LastCompletedActionAbilityClass->GetDefaultObject());
+	if (AttackCDO == nullptr || AttackCDO->ActionData == nullptr || AttackCDO->ActionData->AttackMontage == nullptr)
+	{
+		return false;
+	}
+
+	const AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner());
+	if (Character == nullptr || Character->GetMesh() == nullptr)
+	{
+		return false;
+	}
+
+	UAnimInstance* AnimInstance = Character->GetMesh()->GetAnimInstance();
+	if (AnimInstance == nullptr || !AnimInstance->Montage_IsActive(AttackCDO->ActionData->AttackMontage))
+	{
+		return false;
+	}
+
+	AnimInstance->Montage_Stop(
+		AttackCDO->ActionData->CancelMontageBlendOutTime,
+		AttackCDO->ActionData->AttackMontage);
+	return true;
 }
 
 void UADCombatComponent::HandleHitConfirmed(const FADCombatHitEventData& HitData)

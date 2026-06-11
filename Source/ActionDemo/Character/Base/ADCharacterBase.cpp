@@ -11,6 +11,7 @@
 #include "Components/Combat/ADHitDetectionComponent.h"
 #include "Components/Equipment/ADWeaponManagerComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
+#include "Components/State/ADCharacterStateTagComponent.h"
 #include "Components/Target/ADTargetingComponent.h"
 #include "MotionWarpingComponent.h"
 
@@ -25,9 +26,10 @@ AADCharacterBase::AADCharacterBase(const FObjectInitializer& ObjectInitializer)
 	TargetingComponent = CreateDefaultSubobject<UADTargetingComponent>(TEXT("TargetingComponent"));
 	HitDetectionComponent = CreateDefaultSubobject<UADHitDetectionComponent>(TEXT("HitDetectionComponent"));
 	WeaponManagerComponent = CreateDefaultSubobject<UADWeaponManagerComponent>(TEXT("WeaponManagerComponent"));
+	CharacterStateTagComponent = CreateDefaultSubobject<UADCharacterStateTagComponent>(TEXT("CharacterStateTagComponent"));
 	MotionWarpingComponent = CreateDefaultSubobject<UMotionWarpingComponent>(TEXT("MotionWarpingComponent"));
 
-	AttributeSet = CreateDefaultSubobject<UADBaseAttributeSet>(TEXT("AttributeSet"));
+	AttributeSetClass = UADBaseAttributeSet::StaticClass();
 
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 	GetMesh()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
@@ -38,7 +40,21 @@ void AADCharacterBase::BeginPlay()
 	Super::BeginPlay();
 
 	InitializeAbilityActorInfo();
+	if (CharacterStateTagComponent != nullptr)
+	{
+		CharacterStateTagComponent->InitializeStateTags();
+	}
 	BindAttributeDelegates();
+}
+
+void AADCharacterBase::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode)
+{
+	Super::OnMovementModeChanged(PrevMovementMode, PreviousCustomMode);
+
+	if (CharacterStateTagComponent != nullptr)
+	{
+		CharacterStateTagComponent->HandleMovementModeChanged(PrevMovementMode, PreviousCustomMode);
+	}
 }
 
 UAbilitySystemComponent* AADCharacterBase::GetAbilitySystemComponent() const
@@ -74,6 +90,11 @@ UADHitDetectionComponent* AADCharacterBase::GetHitDetectionComponent() const
 UADWeaponManagerComponent* AADCharacterBase::GetWeaponManagerComponent() const
 {
 	return WeaponManagerComponent;
+}
+
+UADCharacterStateTagComponent* AADCharacterBase::GetCharacterStateTagComponent() const
+{
+	return CharacterStateTagComponent;
 }
 
 UMotionWarpingComponent* AADCharacterBase::GetMotionWarpingComponent() const
@@ -118,6 +139,18 @@ void AADCharacterBase::InitializeAbilityActorInfo()
 {
 	if (AbilitySystemComponent != nullptr)
 	{
+		TSubclassOf<UADBaseAttributeSet> ResolvedAttributeSetClass = AttributeSetClass;
+		if (ResolvedAttributeSetClass == nullptr)
+		{
+			ResolvedAttributeSetClass = UADBaseAttributeSet::StaticClass();
+		}
+
+		const UAttributeSet* RegisteredAttributeSet = AbilitySystemComponent->InitStats(ResolvedAttributeSetClass, nullptr);
+		if (UADBaseAttributeSet* RegisteredBaseAttributeSet = const_cast<UADBaseAttributeSet*>(Cast<UADBaseAttributeSet>(RegisteredAttributeSet)))
+		{
+			AttributeSet = RegisteredBaseAttributeSet;
+		}
+
 		AbilitySystemComponent->InitAbilityActorInfo(this, this);
 	}
 }
@@ -149,7 +182,7 @@ void AADCharacterBase::BindAttributeDelegates()
 
 void AADCharacterBase::HandleHealthChanged(const FOnAttributeChangeData& ChangeData)
 {
-	K2_OnHealthChanged(ChangeData.OldValue, ChangeData.NewValue);
+	OnHealthChanged.Broadcast(ChangeData.OldValue, ChangeData.NewValue);
 
 	if (!bIsDead && ChangeData.NewValue <= 0.0f)
 	{
@@ -159,22 +192,22 @@ void AADCharacterBase::HandleHealthChanged(const FOnAttributeChangeData& ChangeD
 
 void AADCharacterBase::HandleMaxHealthChanged(const FOnAttributeChangeData& ChangeData)
 {
-	K2_OnMaxHealthChanged(ChangeData.OldValue, ChangeData.NewValue);
+	OnMaxHealthChanged.Broadcast(ChangeData.OldValue, ChangeData.NewValue);
 }
 
 void AADCharacterBase::HandleAttackPowerChanged(const FOnAttributeChangeData& ChangeData)
 {
-	K2_OnAttackPowerChanged(ChangeData.OldValue, ChangeData.NewValue);
+	OnAttackPowerChanged.Broadcast(ChangeData.OldValue, ChangeData.NewValue);
 }
 
 void AADCharacterBase::HandleDefenseChanged(const FOnAttributeChangeData& ChangeData)
 {
-	K2_OnDefenseChanged(ChangeData.OldValue, ChangeData.NewValue);
+	OnDefenseChanged.Broadcast(ChangeData.OldValue, ChangeData.NewValue);
 }
 
 void AADCharacterBase::HandleToughnessChanged(const FOnAttributeChangeData& ChangeData)
 {
-	K2_OnToughnessChanged(ChangeData.OldValue, ChangeData.NewValue);
+	OnToughnessChanged.Broadcast(ChangeData.OldValue, ChangeData.NewValue);
 }
 
 void AADCharacterBase::HandleDeath_Implementation()
@@ -188,7 +221,14 @@ void AADCharacterBase::HandleDeath_Implementation()
 
 	if (AbilitySystemComponent != nullptr)
 	{
-		AbilitySystemComponent->AddLooseGameplayTag(ADGameplayTags::State_Dead);
+		if (CharacterStateTagComponent != nullptr)
+		{
+			CharacterStateTagComponent->MarkDead();
+		}
+		else
+		{
+			AbilitySystemComponent->AddLooseGameplayTag(ADGameplayTags::State_Dead);
+		}
 		AbilitySystemComponent->CancelAllAbilities();
 		AbilitySystemComponent->RemoveLooseGameplayTag(ADGameplayTags::State_Hit_React);
 		AbilitySystemComponent->RemoveLooseGameplayTag(ADGameplayTags::Ability_Cancel_Active);

@@ -10,6 +10,8 @@
 #include "GameFramework/Controller.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameplayEffect.h"
+#include "AbilitySystem/Attributes/ADBaseAttributeSet.h"
+#include "Components/Combat/ADCombatComponent.h"
 
 UADGameplayAbility_ReceiveHit::UADGameplayAbility_ReceiveHit()
 {
@@ -38,20 +40,49 @@ void UADGameplayAbility_ReceiveHit::ActivateAbility(
 		return;
 	}
 
-	const bool bAppliedDamage = ApplyDamageEffect(Handle, ActorInfo, ActivationInfo, TriggerEventData);
+	const float FinalDamage = ApplyDamageEffect(Handle, ActorInfo, ActivationInfo, TriggerEventData);
+
+	// 回传伤害结果给攻击方。
+	if (FinalDamage > 0.0f && TriggerEventData != nullptr)
+	{
+		AADCharacterBase* InstigatorCharacter = const_cast<AADCharacterBase*>(Cast<AADCharacterBase>(TriggerEventData->Instigator.Get()));
+		AADCharacterBase* TargetCharacter = Cast<AADCharacterBase>(ActorInfo->AvatarActor.Get());
+		if (InstigatorCharacter != nullptr && TargetCharacter != nullptr)
+		{
+			FADDamageDealtResult DamageResult;
+			DamageResult.InstigatorCharacter = InstigatorCharacter;
+			DamageResult.TargetCharacter = TargetCharacter;
+			DamageResult.FinalDamage = FinalDamage;
+			DamageResult.DamageScale = FMath::Max(0.0f, TriggerEventData->EventMagnitude);
+			DamageResult.bKillingBlow = TargetCharacter->IsDead();
+
+			if (const UADCombatComponent* InstigatorCombat = InstigatorCharacter->GetCombatComponent())
+			{
+				DamageResult.SourceActionTag = InstigatorCombat->CurrentActionTag;
+			}
+
+			if (TriggerEventData->OptionalObject != nullptr)
+			{
+				DamageResult.DamageEffectClass = const_cast<UClass*>(Cast<UClass>(TriggerEventData->OptionalObject.Get()));
+			}
+
+			InstigatorCharacter->OnDamageDealt.Broadcast(DamageResult);
+		}
+	}
 
 	if (TriggerEventData != nullptr)
 	{
-		K2_OnHitReceived(*TriggerEventData, 0.0f);
+		K2_OnHitReceived(*TriggerEventData, FinalDamage);
 	}
 
+	const bool bAppliedDamage = FinalDamage > 0.0f;
 	if (!bAppliedDamage || !ShouldEnterHitReact(ActorInfo))
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 		return;
 	}
 
-	BeginHitReact(ActorInfo, TriggerEventData, 0.0f);
+	BeginHitReact(ActorInfo, TriggerEventData, FinalDamage);
 }
 
 void UADGameplayAbility_ReceiveHit::EndAbility(
@@ -79,7 +110,7 @@ void UADGameplayAbility_ReceiveHit::EndAbility(
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
 
-bool UADGameplayAbility_ReceiveHit::ApplyDamageEffect(
+float UADGameplayAbility_ReceiveHit::ApplyDamageEffect(
 	const FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo,
 	const FGameplayAbilityActivationInfo ActivationInfo,
@@ -87,21 +118,21 @@ bool UADGameplayAbility_ReceiveHit::ApplyDamageEffect(
 {
 	if (ActorInfo == nullptr || ActorInfo->AbilitySystemComponent == nullptr)
 	{
-		return false;
+		return 0.0f;
 	}
 
 	UAbilitySystemComponent* TargetASC = ActorInfo->AbilitySystemComponent.Get();
 	if (TargetASC->HasMatchingGameplayTag(ADGameplayTags::Status_Invincible) ||
 		TargetASC->HasMatchingGameplayTag(ADGameplayTags::State_Dead))
 	{
-		return false;
+		return 0.0f;
 	}
 
 	const TSubclassOf<UGameplayEffect> DamageEffectClass = ResolveDamageEffectClass(TriggerEventData);
 	if (DamageEffectClass == nullptr)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[ActionDemo] ReceiveHit has no damage effect class."));
-		return false;
+		return 0.0f;
 	}
 
 	UAbilitySystemComponent* SourceASC = nullptr;
@@ -128,7 +159,7 @@ bool UADGameplayAbility_ReceiveHit::ApplyDamageEffect(
 		EffectContext);
 	if (!SpecHandle.IsValid() || !SpecHandle.Data.IsValid())
 	{
-		return false;
+		return 0.0f;
 	}
 
 	const float DamageScale = TriggerEventData != nullptr
@@ -136,16 +167,24 @@ bool UADGameplayAbility_ReceiveHit::ApplyDamageEffect(
 		: 1.0f;
 	SpecHandle.Data->SetSetByCallerMagnitude(ADGameplayTags::Data_DamageScale, DamageScale);
 
+	// Instant GE 的 ExecutionCalculation 在 ApplyGameplayEffectSpecToSelf 内同步执行完毕，
+	// 因此前后 Health 差值即为本次实际伤害。
+	const float HealthBefore = TargetASC->GetNumericAttribute(UADBaseAttributeSet::GetHealthAttribute());
+
 	TargetASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+
+	const float HealthAfter = TargetASC->GetNumericAttribute(UADBaseAttributeSet::GetHealthAttribute());
+	const float ActualDamage = FMath::Max(0.0f, HealthBefore - HealthAfter);
 
 	UE_LOG(
 		LogTemp,
 		Log,
-		TEXT("[ActionDemo] ReceiveHit applied damage effect. Target=%s Effect=%s"),
+		TEXT("[ActionDemo] ReceiveHit applied damage effect. Target=%s Effect=%s Damage=%.1f"),
 		ActorInfo->AvatarActor.IsValid() ? *ActorInfo->AvatarActor->GetName() : TEXT("None"),
-		*GetNameSafe(DamageEffectClass.Get()));
+		*GetNameSafe(DamageEffectClass.Get()),
+		ActualDamage);
 
-	return true;
+	return ActualDamage;
 }
 
 bool UADGameplayAbility_ReceiveHit::ShouldEnterHitReact(const FGameplayAbilityActorInfo* ActorInfo) const

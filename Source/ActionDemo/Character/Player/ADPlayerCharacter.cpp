@@ -9,9 +9,10 @@
 #include "GameFramework/SpringArmComponent.h"
 
 AADPlayerCharacter::AADPlayerCharacter(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer.SetDefaultSubobjectClass<UADPlayerAttributeSet>(TEXT("AttributeSet")))
+	: Super(ObjectInitializer)
 {
 	AutoPossessPlayer = EAutoReceiveInput::Player0;
+	AttributeSetClass = UADPlayerAttributeSet::StaticClass();
 
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(GetRootComponent());

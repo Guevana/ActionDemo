@@ -12,4 +12,7 @@ UCLASS()
 class ACTIONDEMO_API UADEnemyAttributeSet : public UADBaseAttributeSet
 {
 	GENERATED_BODY()
+
+public:
+	UADEnemyAttributeSet();
 };

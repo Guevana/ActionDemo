@@ -45,8 +45,12 @@ protected:
 	/** 闪避开始时是否打断当前攻击。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge")
 	bool bCancelActiveAttackOnDodge = true;
+	
+	/** 闪避动画资产。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge")
+	TObjectPtr<UAnimMontage> DodgeAnimMontage;
 
-	/** 本次闪避是否捕获到当前移动输入方向。无输入时不做方向兜底。 */
+	/** 本次闪避是否捕获到当前移动输入方向。 */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Direction")
 	bool bHasDodgeInputDirection = false;
 
@@ -77,8 +81,7 @@ protected:
 	UFUNCTION()
 	void HandlePerfectDodgeEvent(FGameplayEventData Payload);
 
-	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Dodge", meta = (DisplayName = "On Dodge Direction Captured"))
-	void K2_OnDodgeDirectionCaptured(
+	bool ActiveDodge(
 		bool bHasInputDirection,
 		FVector WorldDirection,
 		FVector LocalDirection,

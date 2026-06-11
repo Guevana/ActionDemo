@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-ActionDemo (Project WutheringStyle) is a high-mobility ARPG combat system demo built in Unreal Engine 5.7.
+ActionDemo (Project WutheringStyle) is a high-mobility ARPG combat system demo built in Unreal Engine 5.8.
 
 This file is only a quick entry point for Claude Code. The authoritative project rules and current facts live in `ProjectContext.md` and `ProjectWiki.md`; avoid duplicating detailed module or logic-chain facts here.
 
@@ -25,22 +25,22 @@ Wiki update threshold:
 
 ## Build Commands
 
-UE 5.7 project. The `.uproject` is at repo root. Local UE 5.7 engine path is `E:\UE_5.7`. Standard UE build workflow:
+UE 5.8 project. The `.uproject` is at repo root. Local UE 5.8 engine path is `E:\UE_5.8`. Standard UE build workflow:
 
 ```powershell
 # Editor build (Development)
-# From repo root, using UE 5.7 engine:
-& "E:\UE_5.7\Engine\Build\BatchFiles\Build.bat" ActionDemoEditor Win64 Development "D:\AAA_UEProjects\ActionDemo\ActionDemo.uproject" -WaitMutex
+# From repo root, using UE 5.8 engine:
+& "E:\UE_5.8\Engine\Build\BatchFiles\Build.bat" ActionDemoEditor Win64 Development "D:\AAA_UEProjects\ActionDemo\ActionDemo.uproject" -WaitMutex
 
 # Or via UBT directly:
-& "E:\UE_5.7\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.exe" ActionDemoEditor Win64 Development -Project="D:\AAA_UEProjects\ActionDemo\ActionDemo.uproject"
+& "E:\UE_5.8\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.exe" ActionDemoEditor Win64 Development -Project="D:\AAA_UEProjects\ActionDemo\ActionDemo.uproject"
 ```
 
 Editor can also be launched via Rider/VS by opening `ActionDemo.sln`.
 
 The project uses **Rider** as the primary IDE (the `.idea/` directory is present).
 
-If `E:\UE_5.7` does not exist on the current machine, detect the local UE 5.7 installation path or ask before inventing a replacement path.
+If `E:\UE_5.8` does not exist on the current machine, detect the local UE 5.8 installation path or ask before inventing a replacement path.
 
 ## Architecture and Coding
 

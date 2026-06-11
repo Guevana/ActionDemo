@@ -42,4 +42,13 @@ Thumbs.db
 Desktop.ini
 .DS_Store
 
+# Claude Code internal directory
+.claude/
+
+# UE per-user editor settings
+Config/DefaultEditorPerProjectUserSettings.ini
+
+# Personal notes
+UE_MCP_Notes.md
+
 # Keep project source, config, content assets, docs, and the uproject tracked.

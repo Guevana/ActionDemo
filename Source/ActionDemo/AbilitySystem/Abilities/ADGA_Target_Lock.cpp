@@ -6,8 +6,8 @@
 
 UADGA_Target_Lock::UADGA_Target_Lock()
 {
-	InputTag = ADGameplayTags::Input_Target_Lock;
-	AbilityTag = ADGameplayTags::Ability_Target_Lock;
+	InputTag = ADGameplayTags::Input_LockTarget;
+	AbilityTag = ADGameplayTags::Ability_LockTarget;
 	bCancelAbilityOnRepeatedInput = true;
 }
 

@@ -2,24 +2,48 @@
 
 namespace ADGameplayTags
 {
-	UE_DEFINE_GAMEPLAY_TAG(State_Action_Airborne, "State.Action.Airborne");
 	UE_DEFINE_GAMEPLAY_TAG(State_Dead, "State.Dead");
+	UE_DEFINE_GAMEPLAY_TAG(State_Idle, "State.Idle");
+	UE_DEFINE_GAMEPLAY_TAG(State_Combat, "State.Combat");
+	UE_DEFINE_GAMEPLAY_TAG(State_InAir, "State.InAir");
+	UE_DEFINE_GAMEPLAY_TAG(State_OnGround, "State.OnGround");
+	UE_DEFINE_GAMEPLAY_TAG(State_Combat_CommonStyle, "State.Combat.CommonStyle");
+	UE_DEFINE_GAMEPLAY_TAG(State_Combat_BurstStyle, "State.Combat.BurstStyle");
 	UE_DEFINE_GAMEPLAY_TAG(State_Dodge_Perfect, "State.Dodge.Perfect");
 	UE_DEFINE_GAMEPLAY_TAG(State_Hit_React, "State.Hit.React");
+	UE_DEFINE_GAMEPLAY_TAG(Status_Invincible, "Status.Invincible");
+	
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Cancel_Active, "Ability.Cancel.Active");
-	UE_DEFINE_GAMEPLAY_TAG(Ability_Attack_Light_01, "Ability.Attack.Light.01");
-	UE_DEFINE_GAMEPLAY_TAG(Ability_Attack_Light_02, "Ability.Attack.Light.02");
-	UE_DEFINE_GAMEPLAY_TAG(Ability_Attack_Light_03, "Ability.Attack.Light.03");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_CommonAttack_1, "Ability.CommonAttack.1");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_CommonAttack_2, "Ability.CommonAttack.2");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_CommonAttack_3, "Ability.CommonAttack.3");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_1, "Ability.BurstAttack.1");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_2, "Ability.BurstAttack.2");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_3, "Ability.BurstAttack.3");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_4, "Ability.BurstAttack.4");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_5, "Ability.BurstAttack.5");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAirAttack_1, "Ability.BurstAirAttack.1");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAirAttack_2, "Ability.BurstAirAttack.2");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAirAttack_3, "Ability.BurstAirAttack.3");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstSpAttack_1, "Ability.BurstSpAttack.1");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstSpAttack_2, "Ability.BurstSpAttack.2");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstSpAttack_3, "Ability.BurstSpAttack.3");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_CommonSkill, "Ability.CommonSkill");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstSkill_1, "Ability.BurstSkill.1");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstSkill_2, "Ability.BurstSkill.2");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Dodge, "Ability.Dodge");
-	UE_DEFINE_GAMEPLAY_TAG(Ability_Target_Lock, "Ability.Target.Lock");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_LockTarget, "Ability.LockTarget");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Hit_React, "Ability.Hit.React");
+	
 	UE_DEFINE_GAMEPLAY_TAG(Data_DamageScale, "Data.DamageScale");
+	
 	UE_DEFINE_GAMEPLAY_TAG(Event_Defense_PerfectDodge, "Event.Defense.PerfectDodge");
+	UE_DEFINE_GAMEPLAY_TAG(Event_Attack_Finished, "Event.Attack.Finished");
 	UE_DEFINE_GAMEPLAY_TAG(Event_Hit_Confirm, "Event.Hit.Confirm");
 	UE_DEFINE_GAMEPLAY_TAG(Event_Target_Locked, "Event.Target.Locked");
 	UE_DEFINE_GAMEPLAY_TAG(Event_Target_Unlocked, "Event.Target.Unlocked");
-	UE_DEFINE_GAMEPLAY_TAG(Status_Invincible, "Status.Invincible");
 	UE_DEFINE_GAMEPLAY_TAG(Input_Attack_Light, "Input.Attack.Light");
 	UE_DEFINE_GAMEPLAY_TAG(Input_Dodge, "Input.Dodge");
-	UE_DEFINE_GAMEPLAY_TAG(Input_Target_Lock, "Input.Target.Lock");
+	UE_DEFINE_GAMEPLAY_TAG(Input_Skill, "Input.Skill");
+	UE_DEFINE_GAMEPLAY_TAG(Input_LockTarget, "Input.LockTarget");
 }

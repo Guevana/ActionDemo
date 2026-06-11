@@ -6,6 +6,7 @@
 
 class UAbilityTask_PlayMontageAndWait;
 class UAbilityTask_WaitDelay;
+class UAbilityTask_WaitGameplayEvent;
 class UADCombatActionData;
 
 /**
@@ -54,6 +55,9 @@ protected:
 	/** 若配置了 Montage，则通过 AbilityTask 播放并等待生命周期事件。 */
 	bool PlayAttackMontage();
 
+	/** 等待攻击完成动画通知事件。 */
+	void StartAttackFinishedEventTask();
+
 	/** 取消 Ability 时停止当前攻击 Montage，避免状态已切换但旧动画仍播放。 */
 	void StopAttackMontage() const;
 
@@ -64,7 +68,11 @@ protected:
 	UFUNCTION()
 	void HandleAttackFinished();
 
-	/** Montage 正常播放完成时结束 Ability。 */
+	/** 攻击完成动画通知回调。 */
+	UFUNCTION()
+	void HandleAttackFinishedEvent(FGameplayEventData Payload);
+
+	/** Montage 播放到末尾但未收到攻击完成通知时只报错，不释放动作。 */
 	UFUNCTION()
 	void HandleAttackMontageCompleted();
 
@@ -93,7 +101,14 @@ protected:
 	/** 防止 Montage 时长和默认时长同时启动两个自动结束任务。 */
 	bool bAttackFinishTaskStarted = false;
 
+	/** 是否已收到攻击完成动画通知。 */
+	bool bAttackFinishedReceived = false;
+
 	/** 当前攻击 Montage 播放任务。 */
 	UPROPERTY()
 	TObjectPtr<UAbilityTask_PlayMontageAndWait> AttackMontageTask;
+
+	/** 攻击完成事件等待任务。 */
+	UPROPERTY()
+	TObjectPtr<UAbilityTask_WaitGameplayEvent> AttackFinishedEventTask;
 };
