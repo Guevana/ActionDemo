@@ -15,6 +15,7 @@
 UADGameplayAbility_AttackBase::UADGameplayAbility_AttackBase()
 {
 	InputTag = ADGameplayTags::Input_Attack_Light;
+	bRequiresActionCancelRule = true;
 	ActivationBlockedTags.AddTag(ADGameplayTags::State_Dead);
 	ActivationBlockedTags.AddTag(ADGameplayTags::State_Hit_React);
 }
@@ -238,7 +239,16 @@ void UADGameplayAbility_AttackBase::StopAttackMontage() const
 
 	if (UAnimInstance* AnimInstance = Character->GetMesh()->GetAnimInstance())
 	{
-		AnimInstance->Montage_Stop(ActionData->CancelMontageBlendOutTime, ActionData->AttackMontage);
+		float BlendOutTime = ActionData->CancelMontageBlendOutTime;
+		if (const AADCharacterBase* ADCharacter = Cast<AADCharacterBase>(Character))
+		{
+			if (ADCharacter->GetCombatComponent() != nullptr)
+			{
+				BlendOutTime = ADCharacter->GetCombatComponent()->ResolveCancelMontageBlendOutTime(BlendOutTime);
+			}
+		}
+
+		AnimInstance->Montage_Stop(BlendOutTime, ActionData->AttackMontage);
 	}
 }
 

@@ -63,14 +63,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Config")
 	TObjectPtr<UADInputConfigData> InputConfig;
 
-	/** 移动输入动作。移动不走 ADInputConfigData 的战斗分发。 */
+	/** 移动输入动作。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input")
 	TObjectPtr<UInputAction> MoveInputAction;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input")
 	ETriggerEvent MoveTriggerEvent = ETriggerEvent::Triggered;
 
-	/** 视角输入动作。视角不走 ADInputConfigData 的战斗分发。 */
+	/** 视角输入动作。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input")
 	TObjectPtr<UInputAction> LookInputAction;
 
@@ -83,13 +83,12 @@ protected:
 	UFUNCTION()
 	void Ability_HandleLookInput(FInputActionValue ActionValue, float ElapsedTime, float TriggeredTime, const UInputAction* SourceAction);
 
+	/** 按DataAsset分发输入。 */
 	UFUNCTION()
 	void Ability_HandleConfiguredCombatInput(FInputActionValue ActionValue, float ElapsedTime, float TriggeredTime, const UInputAction* SourceAction);
 
 	void BindConfiguredInputActions();
 	void InitializeConfiguredInputMappings();
-	void GrantStartupAbilitiesFromConfig();
-	void ApplyStartupAttributeEffectsFromConfig(class AADPlayerCharacter* PlayerCharacter, const UADInputConfigData* ResolvedInputConfig);
 
 	void HandleFreeMoveInput(class AADPlayerCharacter* PlayerCharacter, const FVector2D& MovementInput);
 	bool TryHandleLockOnMoveInput(class AADPlayerCharacter* PlayerCharacter, const FVector2D& MovementInput);

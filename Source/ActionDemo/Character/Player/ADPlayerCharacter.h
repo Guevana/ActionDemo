@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Character/Base/ADCharacterBase.h"
+#include "GameplayTagContainer.h"
 #include "ADPlayerCharacter.generated.h"
 
 class UADInputConfigData;
@@ -33,9 +34,13 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void PossessedBy(AController* NewController) override;
 
-	/** 取消窗口开启时，将仍然有效的预输入重新发送给 StateTree。 */
+	/** 连段窗口开启时，将仍然有效的预输入重新发送给 StateTree。 */
 	UFUNCTION()
-	void HandleCancelWindowOpened();
+	void HandleComboWindowOpened();
+
+	/** 任意取消窗口开启时，重试仍然有效的 DirectAbility 预输入。 */
+	UFUNCTION()
+	void HandleTaggedCancelWindowOpened(FGameplayTag WindowTag);
 
 	/** 默认相机弹簧臂。 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Camera")

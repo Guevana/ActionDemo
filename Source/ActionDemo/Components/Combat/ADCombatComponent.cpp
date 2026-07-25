@@ -1,6 +1,7 @@
 #include "Components/Combat/ADCombatComponent.h"
 
 #include "AbilitySystem/ADAbilitySystemComponent.h"
+#include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
 #include "AbilitySystem/Data/ADCombatActionData.h"
 #include "Animation/AnimInstance.h"
@@ -74,40 +75,78 @@ bool UADCombatComponent::IsCurrentActionContext(const FGameplayTag& ActionTag, i
 	return ActionSerial == INDEX_NONE || CurrentActionSerial == ActionSerial;
 }
 
-void UADCombatComponent::SetCancelWindowEnabled(bool bEnabled)
+void UADCombatComponent::BeginComboWindowFromNotify()
 {
-	const bool bWasInCancelWindow = bInCancelWindow;
-	bInCancelWindow = bEnabled;
-	if (!bEnabled)
+	BeginCancelWindowByTag(ADGameplayTags::Window_Combo);
+}
+
+void UADCombatComponent::EndComboWindowFromNotify()
+{
+	EndCancelWindowByTag(ADGameplayTags::Window_Combo);
+}
+
+void UADCombatComponent::BeginActionCancelWindowFromNotify()
+{
+	BeginCancelWindowByTag(ADGameplayTags::Window_Cancel_Action);
+}
+
+void UADCombatComponent::EndActionCancelWindowFromNotify()
+{
+	EndCancelWindowByTag(ADGameplayTags::Window_Cancel_Action);
+}
+
+void UADCombatComponent::BeginCancelWindowByTag(FGameplayTag WindowTag)
+{
+	if (!WindowTag.IsValid())
 	{
-		CancelWindowNotifyCount = 0;
+		return;
 	}
 
+	const bool bWasWindowActive = IsCancelWindowActive(WindowTag);
+	int32& WindowCount = CancelWindowNotifyCounts.FindOrAdd(WindowTag);
+	++WindowCount;
+	ActiveCancelWindowTags.AddTag(WindowTag);
+	RefreshWindowBooleans();
 	SyncCancelWindowTag();
-	BroadcastCancelWindowOpenedIfNeeded(bWasInCancelWindow);
+	BroadcastCancelWindowOpenedIfNeeded(WindowTag, bWasWindowActive);
 }
 
-void UADCombatComponent::BeginCancelWindowFromNotify()
+void UADCombatComponent::EndCancelWindowByTag(FGameplayTag WindowTag)
 {
-	const bool bWasInCancelWindow = bInCancelWindow;
-	++CancelWindowNotifyCount;
-	bInCancelWindow = true;
+	if (!WindowTag.IsValid())
+	{
+		return;
+	}
+
+	int32* WindowCount = CancelWindowNotifyCounts.Find(WindowTag);
+	if (WindowCount == nullptr)
+	{
+		return;
+	}
+
+	*WindowCount = FMath::Max(0, *WindowCount - 1);
+	if (*WindowCount <= 0)
+	{
+		CancelWindowNotifyCounts.Remove(WindowTag);
+		ActiveCancelWindowTags.RemoveTag(WindowTag);
+	}
+
+	RefreshWindowBooleans();
 	SyncCancelWindowTag();
-	BroadcastCancelWindowOpenedIfNeeded(bWasInCancelWindow);
 }
 
-void UADCombatComponent::EndCancelWindowFromNotify()
+bool UADCombatComponent::IsCancelWindowActive(FGameplayTag WindowTag) const
 {
-	CancelWindowNotifyCount = FMath::Max(0, CancelWindowNotifyCount - 1);
-	bInCancelWindow = CancelWindowNotifyCount > 0;
-	SyncCancelWindowTag();
+	return WindowTag.IsValid() && ActiveCancelWindowTags.HasTagExact(WindowTag);
 }
 
 void UADCombatComponent::ResetCancelWindowState()
 {
-	CancelWindowNotifyCount = 0;
-	bInCancelWindow = false;
+	CancelWindowNotifyCounts.Reset();
+	ActiveCancelWindowTags.Reset();
+	RefreshWindowBooleans();
 	SyncCancelWindowTag();
+	PendingCancelBlendOutOverride = -1.0f;
 }
 
 void UADCombatComponent::ResetCombatState()
@@ -125,6 +164,86 @@ void UADCombatComponent::ResetCombatState()
 bool UADCombatComponent::HasActiveAction() const
 {
 	return CurrentActionTag.IsValid();
+}
+
+FADCombatCancelDecision UADCombatComponent::EvaluateCancelRequest(const FADCombatCancelRequest& Request) const
+{
+	FADCombatCancelDecision Decision;
+
+	if (!HasActiveAction())
+	{
+		Decision.bCanActivateTarget = true;
+		Decision.FailureReason = EADCancelFailureReason::NoActiveAction;
+		return Decision;
+	}
+
+	if (Request.bForceCancel)
+	{
+		Decision.bCanActivateTarget = true;
+		Decision.bShouldCancelCurrentAction = true;
+		return Decision;
+	}
+
+	const UADGameplayAbility_AttackBase* AttackCDO = nullptr;
+	if (CurrentActionAbilityClass != nullptr)
+	{
+		AttackCDO = Cast<UADGameplayAbility_AttackBase>(CurrentActionAbilityClass->GetDefaultObject());
+	}
+
+	if (AttackCDO == nullptr || AttackCDO->ActionData == nullptr)
+	{
+		Decision.FailureReason = EADCancelFailureReason::NoCurrentActionData;
+		return Decision;
+	}
+
+	const float CurrentTime = GetWorld() != nullptr ? GetWorld()->GetTimeSeconds() : -1.0f;
+	const float ElapsedTime = CurrentActionStartTime >= 0.0f && CurrentTime >= 0.0f ? CurrentTime - CurrentActionStartTime : 0.0f;
+	bool bFoundMatchingRule = false;
+	bool bFoundRuleInTimeRange = false;
+
+	for (const FADCombatCancelRule& Rule : AttackCDO->ActionData->CancelRules)
+	{
+		if (!DoesCancelRuleMatchRequest(Rule, Request))
+		{
+			continue;
+		}
+
+		bFoundMatchingRule = true;
+		if (ElapsedTime < Rule.MinActionElapsedTime || (Rule.MaxActionElapsedTime >= 0.0f && ElapsedTime > Rule.MaxActionElapsedTime))
+		{
+			continue;
+		}
+
+		bFoundRuleInTimeRange = true;
+		const bool bWindowSatisfied = !Rule.bRequiresWindow ||
+			(Rule.RequiredWindowTag.IsValid() ? IsCancelWindowActive(Rule.RequiredWindowTag) : IsAnyCancelWindowActive());
+		const bool bBypassWindow = Request.bHighPriority && Rule.bAllowHighPriorityBypassWindow;
+		if (!bWindowSatisfied && !bBypassWindow)
+		{
+			continue;
+		}
+
+		Decision.bCanActivateTarget = true;
+		Decision.bShouldCancelCurrentAction = true;
+		Decision.FailureReason = EADCancelFailureReason::None;
+		Decision.MatchedRule = Rule;
+		return Decision;
+	}
+
+	Decision.FailureReason = bFoundMatchingRule
+		? (bFoundRuleInTimeRange ? EADCancelFailureReason::WindowNotOpen : EADCancelFailureReason::OutsideActionTimeRange)
+		: EADCancelFailureReason::NoMatchingRule;
+	return Decision;
+}
+
+void UADCombatComponent::SetPendingCancelBlendOutOverride(float BlendOutTime)
+{
+	PendingCancelBlendOutOverride = BlendOutTime;
+}
+
+float UADCombatComponent::ResolveCancelMontageBlendOutTime(float DefaultBlendOutTime) const
+{
+	return PendingCancelBlendOutOverride >= 0.0f ? PendingCancelBlendOutOverride : DefaultBlendOutTime;
 }
 
 bool UADCombatComponent::StopResidualActionMontage()
@@ -223,22 +342,80 @@ void UADCombatComponent::SyncCancelWindowTag()
 		return;
 	}
 
-	if (bInCancelWindow)
+	if (bInComboWindow)
 	{
-		Character->GetADAbilitySystemComponent()->AddLooseGameplayTag(ADGameplayTags::Ability_Cancel_Active);
+		Character->GetADAbilitySystemComponent()->AddLooseGameplayTag(ADGameplayTags::Window_Combo);
 	}
 	else
 	{
-		Character->GetADAbilitySystemComponent()->RemoveLooseGameplayTag(ADGameplayTags::Ability_Cancel_Active);
+		Character->GetADAbilitySystemComponent()->RemoveLooseGameplayTag(ADGameplayTags::Window_Combo);
+	}
+
+	if (bInActionCancelWindow)
+	{
+		Character->GetADAbilitySystemComponent()->AddLooseGameplayTag(ADGameplayTags::Window_Cancel_Action);
+	}
+	else
+	{
+		Character->GetADAbilitySystemComponent()->RemoveLooseGameplayTag(ADGameplayTags::Window_Cancel_Action);
 	}
 }
 
-void UADCombatComponent::BroadcastCancelWindowOpenedIfNeeded(bool bWasInCancelWindow)
+void UADCombatComponent::BroadcastCancelWindowOpenedIfNeeded(FGameplayTag WindowTag, bool bWasWindowActive)
 {
-	if (!bWasInCancelWindow && bInCancelWindow)
+	if (!bWasWindowActive && IsCancelWindowActive(WindowTag))
 	{
-		OnCancelWindowOpened.Broadcast();
+		OnTaggedCancelWindowOpened.Broadcast(WindowTag);
+		if (WindowTag.MatchesTagExact(ADGameplayTags::Window_Combo))
+		{
+			OnComboWindowOpened.Broadcast();
+		}
 	}
+}
+
+bool UADCombatComponent::DoesCancelRuleMatchRequest(const FADCombatCancelRule& Rule, const FADCombatCancelRequest& Request) const
+{
+	bool bHasAnyMatchField = false;
+
+	if (Rule.InputTag.IsValid())
+	{
+		bHasAnyMatchField = true;
+		if (!Request.InputTag.MatchesTagExact(Rule.InputTag))
+		{
+			return false;
+		}
+	}
+
+	if (Rule.TargetAbilityTag.IsValid())
+	{
+		bHasAnyMatchField = true;
+		if (!Request.TargetAbilityTag.MatchesTagExact(Rule.TargetAbilityTag))
+		{
+			return false;
+		}
+	}
+
+	if (Rule.TargetAbilityClass != nullptr)
+	{
+		bHasAnyMatchField = true;
+		if (Request.TargetAbilityClass == nullptr || !Request.TargetAbilityClass->IsChildOf(Rule.TargetAbilityClass))
+		{
+			return false;
+		}
+	}
+
+	return bHasAnyMatchField;
+}
+
+bool UADCombatComponent::IsAnyCancelWindowActive() const
+{
+	return !ActiveCancelWindowTags.IsEmpty();
+}
+
+void UADCombatComponent::RefreshWindowBooleans()
+{
+	bInComboWindow = IsCancelWindowActive(ADGameplayTags::Window_Combo);
+	bInActionCancelWindow = IsCancelWindowActive(ADGameplayTags::Window_Cancel_Action);
 }
 
 void UADCombatComponent::SendHitGameplayEvent(const FADCombatHitEventData& HitData) const

@@ -11,8 +11,10 @@ enum class EADCombatCurrentActionConditionMode : uint8
 	HasAnyAction,
 	HasNoAction,
 	MatchesExpectedTag,
-	InCancelWindow,
-	NotInCancelWindow
+	InCancelWindow UMETA(DisplayName = "In Combo Window"),
+	NotInCancelWindow UMETA(DisplayName = "Not In Combo Window"),
+	InComboWindow UMETA(Hidden),
+	NotInComboWindow UMETA(Hidden)
 };
 
 /**

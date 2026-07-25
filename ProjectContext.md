@@ -48,7 +48,7 @@
   * 攻击动作的开始、结束和 StateTree 跟踪必须使用动作实例编号，避免旧 Ability、旧 Notify 或旧 Task 的迟到回调污染当前动作。
 * 动画时机：
   * 攻击 Ability 生命周期优先由 Montage AbilityTask 驱动。
-  * 取消窗口由 `AD Cancel Window` 动画通知状态驱动。
+  * 连段衔接窗口由 `AD Combo Window` 动画通知状态驱动，技能/闪避等动作取消窗口由 `AD Action Cancel Window` 动画通知状态驱动。
   * 命中窗口由 `AD Hit Detection` 动画通知状态驱动。
 * 命中链路：
   * 命中检测组件负责 Sweep、同窗口去重和标准命中数据构造。

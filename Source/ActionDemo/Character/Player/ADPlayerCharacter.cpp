@@ -1,5 +1,6 @@
 #include "Character/Player/ADPlayerCharacter.h"
 
+#include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "AbilitySystem/Attributes/ADPlayerAttributeSet.h"
 #include "Camera/CameraComponent.h"
 #include "Components/Combat/ADCombatComponent.h"
@@ -37,7 +38,8 @@ void AADPlayerCharacter::BeginPlay()
 
 	if (GetCombatComponent() != nullptr)
 	{
-		GetCombatComponent()->OnCancelWindowOpened.AddDynamic(this, &AADPlayerCharacter::HandleCancelWindowOpened);
+		GetCombatComponent()->OnComboWindowOpened.AddDynamic(this, &AADPlayerCharacter::HandleComboWindowOpened);
+		GetCombatComponent()->OnTaggedCancelWindowOpened.AddDynamic(this, &AADPlayerCharacter::HandleTaggedCancelWindowOpened);
 	}
 }
 
@@ -58,10 +60,15 @@ UADPlayerAttributeSet* AADPlayerCharacter::GetADPlayerAttributeSet() const
 	return Cast<UADPlayerAttributeSet>(GetADBaseAttributeSet());
 }
 
-void AADPlayerCharacter::HandleCancelWindowOpened()
+void AADPlayerCharacter::HandleComboWindowOpened()
 {
 	UADAbilityQueueComponent* QueueComponent = GetAbilityQueueComponent();
 	if (QueueComponent == nullptr || CombatStateTreeComponent == nullptr || !CombatStateTreeComponent->IsRunning())
+	{
+		return;
+	}
+
+	if (QueueComponent->IsBufferedInputForDirectAbility())
 	{
 		return;
 	}
@@ -70,5 +77,25 @@ void AADPlayerCharacter::HandleCancelWindowOpened()
 	if (QueueComponent->HasBufferedInput() && BufferedInputTag.IsValid())
 	{
 		CombatStateTreeComponent->SendStateTreeEvent(BufferedInputTag);
+	}
+}
+
+void AADPlayerCharacter::HandleTaggedCancelWindowOpened(FGameplayTag WindowTag)
+{
+	UADAbilityQueueComponent* QueueComponent = GetAbilityQueueComponent();
+	if (QueueComponent == nullptr || GetADAbilitySystemComponent() == nullptr || !QueueComponent->IsBufferedInputForDirectAbility())
+	{
+		return;
+	}
+
+	const FGameplayTag BufferedInputTag = QueueComponent->GetBufferedInputTag();
+	if (!BufferedInputTag.IsValid())
+	{
+		return;
+	}
+
+	if (GetADAbilitySystemComponent()->TryActivateAbilityByInputTag(BufferedInputTag, QueueComponent->IsBufferedInputHighPriority()))
+	{
+		QueueComponent->ClearBufferedInput();
 	}
 }

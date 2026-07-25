@@ -2,9 +2,11 @@
 
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
+#include "Character/Base/ADCharacterBase.h"
+#include "Components/Combat/ADCombatComponent.h"
 #include "GameplayAbilitySpec.h"
 
-bool UADAbilitySystemComponent::TryActivateAbilityByInputTag(const FGameplayTag& InputTag)
+bool UADAbilitySystemComponent::TryActivateAbilityByInputTag(const FGameplayTag& InputTag, bool bHighPriorityCancelInput)
 {
 	if (!InputTag.IsValid())
 	{
@@ -25,7 +27,7 @@ bool UADAbilitySystemComponent::TryActivateAbilityByInputTag(const FGameplayTag&
 			return true;
 		}
 
-		if (TryActivateAbility(AbilitySpec.Handle))
+		if (TryActivateAbilitySpecWithCancelCheck(AbilitySpec, InputTag, bHighPriorityCancelInput))
 		{
 			return true;
 		}
@@ -34,16 +36,14 @@ bool UADAbilitySystemComponent::TryActivateAbilityByInputTag(const FGameplayTag&
 	return false;
 }
 
-bool UADAbilitySystemComponent::TryActivateGrantedAbilityByClass(TSubclassOf<UGameplayAbility> AbilityClass)
+bool UADAbilitySystemComponent::TryActivateGrantedAbilityByClass(
+	TSubclassOf<UGameplayAbility> AbilityClass,
+	const FGameplayTag& SourceInputTag,
+	bool bHighPriorityCancelInput)
 {
 	if (!AbilityClass)
 	{
 		return false;
-	}
-
-	if (AbilityClass->IsChildOf(UADGameplayAbility_AttackBase::StaticClass()))
-	{
-		CancelActiveAttackAbilities();
 	}
 
 	for (FGameplayAbilitySpec& AbilitySpec : GetActivatableAbilities())
@@ -53,13 +53,80 @@ bool UADAbilitySystemComponent::TryActivateGrantedAbilityByClass(TSubclassOf<UGa
 			continue;
 		}
 
-		if (TryActivateAbility(AbilitySpec.Handle))
+		if (TryActivateAbilitySpecWithCancelCheck(AbilitySpec, SourceInputTag, bHighPriorityCancelInput))
 		{
 			return true;
 		}
 	}
 
 	return false;
+}
+
+bool UADAbilitySystemComponent::TryActivateGrantedAbilityByActionTag(
+	const FGameplayTag& ActionTag,
+	const FGameplayTag& SourceInputTag,
+	bool bHighPriorityCancelInput)
+{
+	if (!ActionTag.IsValid())
+	{
+		return false;
+	}
+
+	for (FGameplayAbilitySpec& AbilitySpec : GetActivatableAbilities())
+	{
+		const UADGameplayAbility* AbilityCDO = Cast<UADGameplayAbility>(AbilitySpec.Ability);
+		if (AbilityCDO == nullptr || !AbilityCDO->AbilityTag.MatchesTagExact(ActionTag))
+		{
+			continue;
+		}
+
+		if (TryActivateAbilitySpecWithCancelCheck(AbilitySpec, SourceInputTag, bHighPriorityCancelInput))
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+bool UADAbilitySystemComponent::TryActivateAbilitySpecWithCancelCheck(
+	FGameplayAbilitySpec& AbilitySpec,
+	const FGameplayTag& SourceInputTag,
+	bool bHighPriorityCancelInput)
+{
+	const UADGameplayAbility* AbilityCDO = Cast<UADGameplayAbility>(AbilitySpec.Ability);
+	const AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActor());
+	UADCombatComponent* CombatComponent = Character != nullptr ? Character->GetCombatComponent() : nullptr;
+
+	if (CombatComponent != nullptr && CombatComponent->HasActiveAction() && AbilityCDO != nullptr && AbilityCDO->bRequiresActionCancelRule)
+	{
+		FADCombatCancelRequest CancelRequest;
+		CancelRequest.InputTag = SourceInputTag;
+		CancelRequest.TargetAbilityClass = AbilitySpec.Ability != nullptr ? AbilitySpec.Ability->GetClass() : nullptr;
+		CancelRequest.TargetAbilityTag = AbilityCDO != nullptr ? AbilityCDO->AbilityTag : FGameplayTag();
+		CancelRequest.bHighPriority = bHighPriorityCancelInput;
+
+		const FADCombatCancelDecision CancelDecision = CombatComponent->EvaluateCancelRequest(CancelRequest);
+		if (!CancelDecision.bCanActivateTarget)
+		{
+			UE_LOG(
+				LogTemp,
+				Verbose,
+				TEXT("[ActionDemo] Ability activation rejected by cancel rule. SourceInput=%s TargetAbility=%s Failure=%d"),
+				*SourceInputTag.ToString(),
+				*GetNameSafe(AbilitySpec.Ability),
+				static_cast<int32>(CancelDecision.FailureReason));
+			return false;
+		}
+
+		if (CancelDecision.bShouldCancelCurrentAction)
+		{
+			CombatComponent->SetPendingCancelBlendOutOverride(CancelDecision.MatchedRule.OverrideCancelMontageBlendOutTime);
+			CancelActiveAttackAbilities();
+		}
+	}
+
+	return TryActivateAbility(AbilitySpec.Handle);
 }
 
 bool UADAbilitySystemComponent::CancelActiveAttackAbilities()

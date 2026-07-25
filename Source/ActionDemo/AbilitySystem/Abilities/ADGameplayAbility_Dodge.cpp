@@ -1,7 +1,7 @@
 #include "AbilitySystem/Abilities/ADGameplayAbility_Dodge.h"
 
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
-#include "AbilitySystem/ADAbilitySystemComponent.h"
+#include "AbilitySystemComponent.h"
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "Core/Tags/ADGameplayTags.h"
@@ -11,6 +11,7 @@ UADGameplayAbility_Dodge::UADGameplayAbility_Dodge()
 {
 	InputTag = ADGameplayTags::Input_Dodge;
 	AbilityTag = ADGameplayTags::Ability_Dodge;
+	bRequiresActionCancelRule = true;
 	ActivationBlockedTags.AddTag(ADGameplayTags::State_Dead);
 	ActivationBlockedTags.AddTag(ADGameplayTags::State_Hit_React);
 }
@@ -27,14 +28,6 @@ void UADGameplayAbility_Dodge::ActivateAbility(
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
-	}
-
-	if (bCancelActiveAttackOnDodge && ActorInfo != nullptr)
-	{
-		if (UADAbilitySystemComponent* ADASC = Cast<UADAbilitySystemComponent>(ActorInfo->AbilitySystemComponent.Get()))
-		{
-			ADASC->CancelActiveAttackAbilities();
-		}
 	}
 
 	CaptureDodgeInputDirection(ActorInfo);

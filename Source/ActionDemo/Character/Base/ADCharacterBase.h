@@ -6,6 +6,7 @@
 #include "Components/Combat/ADCombatHitTypes.h"
 #include "ADCharacterBase.generated.h"
 
+class UADGameplayAbility;
 class UADAbilityQueueComponent;
 class UADAbilitySystemComponent;
 class UADBaseAttributeSet;
@@ -66,12 +67,6 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	UADBaseAttributeSet* GetADBaseAttributeSet() const;
-
-	UFUNCTION(BlueprintPure, Category = "ActionDemo|Equipment")
-	AADWeaponBase* GetEquippedWeapon() const;
-
-	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Equipment")
-	void SetEquippedWeapon(AADWeaponBase* InWeapon);
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	bool IsDead() const;
@@ -151,10 +146,24 @@ protected:
 	/** Motion Warping 目标管理组件。 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")
 	TObjectPtr<UMotionWarpingComponent> MotionWarpingComponent;
+	
+	/** 角色启动时授予的 Ability 列表。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Ability")
+	TArray<TSubclassOf<UADGameplayAbility>> StartupAbilities;
+	
+	/** 角色启动时应用到自身的属性 GameplayEffect。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Attributes")
+	TArray<TSubclassOf<UGameplayEffect>> StartupAttributeEffects;
 
 	/** 初始化 GAS ActorInfo。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Character")
 	virtual void InitializeAbilityActorInfo();
+	
+	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Character")
+	virtual void GrantStartupAbilities();
+	
+	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Character")
+	virtual void ApplyStartupAttributeEffects();
 
 	void BindAttributeDelegates();
 
@@ -168,4 +177,6 @@ protected:
 	bool bIsDead = false;
 
 	bool bAttributeDelegatesBound = false;
+	
+	bool bStartupAbilitiesGranted = false;
 };

@@ -12,8 +12,10 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(State_Dodge_Perfect, "State.Dodge.Perfect");
 	UE_DEFINE_GAMEPLAY_TAG(State_Hit_React, "State.Hit.React");
 	UE_DEFINE_GAMEPLAY_TAG(Status_Invincible, "Status.Invincible");
-	
-	UE_DEFINE_GAMEPLAY_TAG(Ability_Cancel_Active, "Ability.Cancel.Active");
+
+	UE_DEFINE_GAMEPLAY_TAG(Window_Combo, "Window.Combo");
+	UE_DEFINE_GAMEPLAY_TAG(Window_Cancel_Action, "Window.Cancel.Action");
+
 	UE_DEFINE_GAMEPLAY_TAG(Ability_CommonAttack_1, "Ability.CommonAttack.1");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_CommonAttack_2, "Ability.CommonAttack.2");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_CommonAttack_3, "Ability.CommonAttack.3");

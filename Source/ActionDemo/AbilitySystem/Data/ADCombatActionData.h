@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Components/Combat/ADCombatCancelTypes.h"
 #include "Engine/DataAsset.h"
 #include "ADCombatActionData.generated.h"
 
@@ -38,6 +39,10 @@ public:
 	/** 连段取消旧 Ability 时 Montage 的淡出时间。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Animation", meta = (ClampMin = "0.0"))
 	float CancelMontageBlendOutTime = 0.08f;
+
+	/** 当前动作允许被哪些输入或 Ability 取消。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Cancel")
+	TArray<FADCombatCancelRule> CancelRules;
 
 	/** 命中后由目标侧受击 Ability 应用的伤害 GameplayEffect。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Damage")

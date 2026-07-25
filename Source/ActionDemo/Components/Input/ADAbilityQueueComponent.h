@@ -29,6 +29,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Input")
 	void BufferInputTag(const FGameplayTag& InputTag);
 
+	/** 缓存当前输入，并记录是否应作为 DirectAbility 重试。 */
+	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Input")
+	void BufferInputTagWithDispatch(const FGameplayTag& InputTag, bool bDirectAbility, bool bHighPriorityCancelInput);
+
 	/** 清空当前输入缓存。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Input")
 	void ClearBufferedInput();
@@ -36,6 +40,14 @@ public:
 	/** 读取当前缓存输入。 */
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Input")
 	FGameplayTag GetBufferedInputTag() const;
+
+	/** 当前缓存是否应通过 DirectAbility 入口重试。 */
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Input")
+	bool IsBufferedInputForDirectAbility() const;
+
+	/** 当前缓存是否以高优先级取消输入重试。 */
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Input")
+	bool IsBufferedInputHighPriority() const;
 
 	/** 是否存在可消费的输入缓存。 */
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Input")
@@ -53,4 +65,10 @@ protected:
 	/** 最近一次写入输入缓存的世界时间。 */
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Input")
 	float BufferedInputTime = -1.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Input")
+	bool bBufferedInputDirectAbility = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Input")
+	bool bBufferedInputHighPriority = false;
 };

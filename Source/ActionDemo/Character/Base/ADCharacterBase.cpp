@@ -14,6 +14,7 @@
 #include "Components/State/ADCharacterStateTagComponent.h"
 #include "Components/Target/ADTargetingComponent.h"
 #include "MotionWarpingComponent.h"
+#include "AbilitySystem/Abilities/ADGameplayAbility.h"
 
 AADCharacterBase::AADCharacterBase(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -40,6 +41,9 @@ void AADCharacterBase::BeginPlay()
 	Super::BeginPlay();
 
 	InitializeAbilityActorInfo();
+	
+	GrantStartupAbilities();
+	ApplyStartupAttributeEffects();
 	if (CharacterStateTagComponent != nullptr)
 	{
 		CharacterStateTagComponent->InitializeStateTags();
@@ -112,19 +116,6 @@ UADBaseAttributeSet* AADCharacterBase::GetADBaseAttributeSet() const
 	return AttributeSet;
 }
 
-AADWeaponBase* AADCharacterBase::GetEquippedWeapon() const
-{
-	return WeaponManagerComponent != nullptr ? WeaponManagerComponent->GetEquippedWeapon() : nullptr;
-}
-
-void AADCharacterBase::SetEquippedWeapon(AADWeaponBase* InWeapon)
-{
-	if (WeaponManagerComponent != nullptr)
-	{
-		WeaponManagerComponent->SetEquippedWeapon(InWeapon);
-	}
-}
-
 bool AADCharacterBase::IsDead() const
 {
 	return bIsDead;
@@ -152,6 +143,52 @@ void AADCharacterBase::InitializeAbilityActorInfo()
 		}
 
 		AbilitySystemComponent->InitAbilityActorInfo(this, this);
+	}
+}
+
+void AADCharacterBase::GrantStartupAbilities()
+{
+	if (bStartupAbilitiesGranted || !HasAuthority()  || GetADAbilitySystemComponent() == nullptr)
+	{
+		return;
+	}
+
+	for (const TSubclassOf<UADGameplayAbility>& AbilityClass : StartupAbilities)
+	{
+		if (!AbilityClass)
+		{
+			continue;
+		}
+
+		FGameplayAbilitySpec AbilitySpec(AbilityClass, 1, INDEX_NONE, this);
+		GetADAbilitySystemComponent()->GiveAbility(AbilitySpec);
+	}
+
+	bStartupAbilitiesGranted = true;
+}
+
+void AADCharacterBase::ApplyStartupAttributeEffects()
+{
+	if (GetADAbilitySystemComponent() == nullptr)
+	{
+		return;
+	}
+
+	UADAbilitySystemComponent* ASC = GetADAbilitySystemComponent();
+	for (const TSubclassOf<UGameplayEffect>& EffectClass : StartupAttributeEffects)
+	{
+		if (EffectClass == nullptr)
+		{
+			continue;
+		}
+
+		FGameplayEffectContextHandle EffectContext = ASC->MakeEffectContext();
+		EffectContext.AddSourceObject(this);
+		FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(EffectClass, 1.0f, EffectContext);
+		if (SpecHandle.IsValid() && SpecHandle.Data.IsValid())
+		{
+			ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+		}
 	}
 }
 
@@ -231,7 +268,8 @@ void AADCharacterBase::HandleDeath_Implementation()
 		}
 		AbilitySystemComponent->CancelAllAbilities();
 		AbilitySystemComponent->RemoveLooseGameplayTag(ADGameplayTags::State_Hit_React);
-		AbilitySystemComponent->RemoveLooseGameplayTag(ADGameplayTags::Ability_Cancel_Active);
+		AbilitySystemComponent->RemoveLooseGameplayTag(ADGameplayTags::Window_Combo);
+		AbilitySystemComponent->RemoveLooseGameplayTag(ADGameplayTags::Window_Cancel_Action);
 	}
 
 	if (CombatComponent != nullptr)

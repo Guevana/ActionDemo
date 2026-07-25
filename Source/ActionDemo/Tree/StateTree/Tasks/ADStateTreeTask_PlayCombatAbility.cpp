@@ -31,6 +31,11 @@ EStateTreeRunStatus UADStateTreeTask_PlayCombatAbility::EnterState(FStateTreeExe
 		return EStateTreeRunStatus::Failed;
 	}
 
+	if (!ActionTag.IsValid())
+	{
+		return EStateTreeRunStatus::Failed;
+	}
+
 	if (ConsumedInputTag.IsValid())
 	{
 		FGameplayTag BufferedInputTag;
@@ -40,13 +45,13 @@ EStateTreeRunStatus UADStateTreeTask_PlayCombatAbility::EnterState(FStateTreeExe
 		}
 	}
 
-	if (!AbilityClass || !Character->GetADAbilitySystemComponent()->TryActivateGrantedAbilityByClass(AbilityClass))
+	if (!Character->GetADAbilitySystemComponent()->TryActivateGrantedAbilityByActionTag(ActionTag, ConsumedInputTag))
 	{
 		return EStateTreeRunStatus::Failed;
 	}
 
 	const UADCombatComponent* CombatComponent = Character->GetCombatComponent();
-	if (!ExpectedActionTag.IsValid() || !CombatComponent->CurrentActionTag.MatchesTagExact(ExpectedActionTag))
+	if (!CombatComponent->CurrentActionTag.MatchesTagExact(ActionTag))
 	{
 		return EStateTreeRunStatus::Failed;
 	}
@@ -98,15 +103,13 @@ void UADStateTreeTask_PlayCombatAbility::ExitState(FStateTreeExecutionContext& C
 	if (RunStatus == EStateTreeRunStatus::Failed)
 	{
 		const AActor* OwnerActor = GetOwnerActor(Context);
-		const UObject* AbilityCDO = AbilityClass != nullptr ? AbilityClass.GetDefaultObject() : nullptr;
 
 		UE_LOG(
 			LogTemp,
 			Warning,
-			TEXT("[ActionDemo] PlayCombatAbility Task failed. Owner=%s AbilityClass=%s ExpectedActionTag=%s"),
+			TEXT("[ActionDemo] PlayCombatAbility Task failed. Owner=%s ActionTag=%s"),
 			*GetNameSafe(OwnerActor),
-			*GetNameSafe(AbilityCDO),
-			*ExpectedActionTag.ToString());
+			*ActionTag.ToString());
 	}
 	
 	TrackedActionSerial = INDEX_NONE;

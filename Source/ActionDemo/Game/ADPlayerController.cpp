@@ -32,7 +32,6 @@ void AADPlayerController::BeginPlay()
 
 	BindConfiguredInputActions();
 	InitializeConfiguredInputMappings();
-	GrantStartupAbilitiesFromConfig();
 }
 
 void AADPlayerController::SetPawn(APawn* InPawn)
@@ -158,7 +157,7 @@ void AADPlayerController::Ability_HandleConfiguredCombatInput(
 	case EADInputDispatchMode::BufferedStateTree:
 		if (PlayerCharacter->GetAbilityQueueComponent() != nullptr)
 		{
-			PlayerCharacter->GetAbilityQueueComponent()->BufferInputTag(Binding->InputTag);
+			PlayerCharacter->GetAbilityQueueComponent()->BufferInputTagWithDispatch(Binding->InputTag, false, Binding->bHighPriorityCancelInput);
 		}
 
 		if (UStateTreeComponent* CombatStateTreeComponent = PlayerCharacter->GetCombatStateTreeComponent())
@@ -174,7 +173,16 @@ void AADPlayerController::Ability_HandleConfiguredCombatInput(
 	default:
 		if (PlayerCharacter->GetADAbilitySystemComponent() != nullptr)
 		{
-			PlayerCharacter->GetADAbilitySystemComponent()->TryActivateAbilityByInputTag(Binding->InputTag);
+			const bool bActivated = PlayerCharacter->GetADAbilitySystemComponent()->TryActivateAbilityByInputTag(
+				Binding->InputTag,
+				Binding->bHighPriorityCancelInput);
+			if (!bActivated && Binding->bBufferIfCancelRejected && PlayerCharacter->GetAbilityQueueComponent() != nullptr)
+			{
+				PlayerCharacter->GetAbilityQueueComponent()->BufferInputTagWithDispatch(
+					Binding->InputTag,
+					true,
+					Binding->bHighPriorityCancelInput);
+			}
 		}
 		break;
 	}
@@ -325,56 +333,6 @@ void AADPlayerController::InitializeConfiguredInputMappings()
 	}
 
 	bInputMappingsInitialized = true;
-}
-
-void AADPlayerController::GrantStartupAbilitiesFromConfig()
-{
-	AADPlayerCharacter* PlayerCharacter = GetControlledPlayerCharacter();
-	UADInputConfigData* ResolvedInputConfig = GetResolvedInputConfig();
-	if (bStartupAbilitiesGranted || !HasAuthority() || ResolvedInputConfig == nullptr || PlayerCharacter == nullptr || PlayerCharacter->GetADAbilitySystemComponent() == nullptr)
-	{
-		return;
-	}
-
-	ApplyStartupAttributeEffectsFromConfig(PlayerCharacter, ResolvedInputConfig);
-
-	for (const TSubclassOf<UADGameplayAbility>& AbilityClass : ResolvedInputConfig->StartupAbilities)
-	{
-		if (!AbilityClass)
-		{
-			continue;
-		}
-
-		FGameplayAbilitySpec AbilitySpec(AbilityClass, 1, INDEX_NONE, this);
-		PlayerCharacter->GetADAbilitySystemComponent()->GiveAbility(AbilitySpec);
-	}
-
-	bStartupAbilitiesGranted = true;
-}
-
-void AADPlayerController::ApplyStartupAttributeEffectsFromConfig(AADPlayerCharacter* PlayerCharacter, const UADInputConfigData* ResolvedInputConfig)
-{
-	if (PlayerCharacter == nullptr || ResolvedInputConfig == nullptr || PlayerCharacter->GetADAbilitySystemComponent() == nullptr)
-	{
-		return;
-	}
-
-	UADAbilitySystemComponent* ASC = PlayerCharacter->GetADAbilitySystemComponent();
-	for (const TSubclassOf<UGameplayEffect>& EffectClass : ResolvedInputConfig->StartupAttributeEffects)
-	{
-		if (EffectClass == nullptr)
-		{
-			continue;
-		}
-
-		FGameplayEffectContextHandle EffectContext = ASC->MakeEffectContext();
-		EffectContext.AddSourceObject(this);
-		FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(EffectClass, 1.0f, EffectContext);
-		if (SpecHandle.IsValid() && SpecHandle.Data.IsValid())
-		{
-			ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
-		}
-	}
 }
 
 UADInputConfigData* AADPlayerController::GetResolvedInputConfig() const

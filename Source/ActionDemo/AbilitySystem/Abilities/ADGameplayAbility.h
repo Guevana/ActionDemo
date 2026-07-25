@@ -28,6 +28,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Ability")
 	bool bCancelAbilityOnRepeatedInput = false;
 
+	/** 当前已有动作占用时，激活本 Ability 是否需要通过动作取消规则。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Ability|Cancel")
+	bool bRequiresActionCancelRule = false;
+
 protected:
 	/** Ability 提交成功后的蓝图扩展点。 */
 	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Ability", meta = (DisplayName = "On Ability Activated"))

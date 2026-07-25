@@ -7,19 +7,38 @@ UADAbilityQueueComponent::UADAbilityQueueComponent()
 
 void UADAbilityQueueComponent::BufferInputTag(const FGameplayTag& InputTag)
 {
+	BufferInputTagWithDispatch(InputTag, false, false);
+}
+
+void UADAbilityQueueComponent::BufferInputTagWithDispatch(const FGameplayTag& InputTag, bool bDirectAbility, bool bHighPriorityCancelInput)
+{
 	BufferedInputTag = InputTag;
 	BufferedInputTime = GetWorld() != nullptr ? GetWorld()->GetTimeSeconds() : -1.0f;
+	bBufferedInputDirectAbility = bDirectAbility;
+	bBufferedInputHighPriority = bHighPriorityCancelInput;
 }
 
 void UADAbilityQueueComponent::ClearBufferedInput()
 {
 	BufferedInputTag = FGameplayTag();
 	BufferedInputTime = -1.0f;
+	bBufferedInputDirectAbility = false;
+	bBufferedInputHighPriority = false;
 }
 
 FGameplayTag UADAbilityQueueComponent::GetBufferedInputTag() const
 {
 	return IsBufferedInputFresh() ? BufferedInputTag : FGameplayTag();
+}
+
+bool UADAbilityQueueComponent::IsBufferedInputForDirectAbility() const
+{
+	return HasBufferedInput() && bBufferedInputDirectAbility;
+}
+
+bool UADAbilityQueueComponent::IsBufferedInputHighPriority() const
+{
+	return HasBufferedInput() && bBufferedInputHighPriority;
 }
 
 bool UADAbilityQueueComponent::HasBufferedInput() const

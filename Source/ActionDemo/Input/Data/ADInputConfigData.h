@@ -52,6 +52,14 @@ struct FADAbilityInputBinding
 	/** 触发该输入逻辑的 Enhanced Input 事件。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input")
 	ETriggerEvent TriggerEvent = ETriggerEvent::Triggered;
+
+	/** 是否作为高优先级取消输入参与判定。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input|Cancel")
+	bool bHighPriorityCancelInput = false;
+
+	/** 取消规则暂时拒绝时，是否把该输入缓冲到下一次相关窗口开启。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input|Cancel")
+	bool bBufferIfCancelRejected = false;
 };
 
 /**
@@ -72,13 +80,4 @@ public:
 	/** 需要绑定的输入动作。所有战斗操作都应通过 InputTag 触发 Ability 或 StateTree 决策。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input")
 	TArray<FADAbilityInputBinding> AbilityInputBindings;
-
-	/** 角色启动时授予的 Ability 列表。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Ability")
-	TArray<TSubclassOf<UADGameplayAbility>> StartupAbilities;
-
-	/** 角色启动时应用到自身的属性 GameplayEffect。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Attributes")
-	TArray<TSubclassOf<UGameplayEffect>> StartupAttributeEffects;
-	
 };
