@@ -34,4 +34,4 @@ ActionDemo：UE 5.8 高机动 ARPG 战斗 Demo，GAS 执行动作、StateTree �
 
 ## Unreal Engine MCP（可用时）
 
-涉及编辑器状态、关卡、Actor、蓝图、资产注册表、日志或自动化测试时，优先使用已配置的 UE MCP 服务器 `ue58`：先 `list_toolsets` 确认可用性，按需 `load_toolset`（SceneTools/ActorTools/AssetTools/BlueprintTools/ObjectTools/LogsToolset）。MCP 不可用时明确说明并回退到本地文件。
+涉及编辑器状态、关卡、Actor、蓝图、资产注册表、日志或自动化测试时，优先使用 UE MCP 服务器 `ue-editor`（仓库根 `.mcp.json`，`http://localhost:8000/mcp`，需编辑器打开本项目并启动 MCP 服务）：先 `list_toolsets` 确认可用性，按需 `load_toolset`（SceneTools/ActorTools/AssetTools/BlueprintTools/ObjectTools/LogsToolset）。MCP 不可用时明确说明并回退到本地文件；**做资产操作前先确认编辑器打开的是本仓库的 uproject**。
