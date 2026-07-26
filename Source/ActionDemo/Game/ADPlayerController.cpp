@@ -42,7 +42,6 @@ void AADPlayerController::SetPawn(APawn* InPawn)
 	if (PreviousPawn != InPawn)
 	{
 		SetFreeMovementMode();
-		bStartupAbilitiesGranted = false;
 
 		if (InputConfig == nullptr)
 		{
@@ -58,8 +57,6 @@ void AADPlayerController::SetPawn(APawn* InPawn)
 void AADPlayerController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
-
-	bStartupAbilitiesGranted = false;
 }
 
 void AADPlayerController::SetFreeMovementMode()

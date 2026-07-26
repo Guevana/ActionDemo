@@ -106,11 +106,6 @@ UMotionWarpingComponent* AADCharacterBase::GetMotionWarpingComponent() const
 	return MotionWarpingComponent;
 }
 
-UADBaseAttributeSet* AADCharacterBase::GetADAttributeSet() const
-{
-	return AttributeSet;
-}
-
 UADBaseAttributeSet* AADCharacterBase::GetADBaseAttributeSet() const
 {
 	return AttributeSet;

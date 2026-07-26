@@ -14,29 +14,22 @@ public class ActionDemo : ModuleRules
 			ModuleDirectory
 		});
 	
-		PublicDependencyModuleNames.AddRange(new string[] { 
-			"Core", 
+		PublicDependencyModuleNames.AddRange(new string[] {
+			"Core",
 			"CoreUObject",
-			"Engine", 
-			"InputCore", 
+			"Engine",
 			"EnhancedInput",
 			"GameplayAbilities",
 			"GameplayTasks",
 			"GameplayTags",
 			"GameplayStateTreeModule",
 			"StateTreeModule",
-			"MotionWarping",
 			"AIModule"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] {  });
-
-		// Uncomment if you are using Slate UI
-		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
-		
-		// Uncomment if you are using online features
-		// PrivateDependencyModuleNames.Add("OnlineSubsystem");
-
-		// To include OnlineSubsystemSteam, add it to the plugins section in your uproject file with the Enabled attribute set to true
+		// MotionWarping 只在 .cpp 实现中使用，不进入公共头文件。
+		PrivateDependencyModuleNames.AddRange(new string[] {
+			"MotionWarping"
+		});
 	}
 }

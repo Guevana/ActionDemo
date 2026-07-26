@@ -56,8 +56,5 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Enemy")
 	TObjectPtr<AADCharacterBase> LastHitInstigator = nullptr;
 
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Enemy")
-	FADCombatHitEventData LastReceivedHit;
-
 	bool bStartupAbilitiesGranted = false;
 };

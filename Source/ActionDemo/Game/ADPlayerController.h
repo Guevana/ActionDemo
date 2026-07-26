@@ -99,7 +99,6 @@ protected:
 	class AADPlayerCharacter* GetControlledPlayerCharacter() const;
 
 	bool bInputActionsBound = false;
-	bool bStartupAbilitiesGranted = false;
 	bool bInputMappingsInitialized = false;
 
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "ActionDemo|Movement")

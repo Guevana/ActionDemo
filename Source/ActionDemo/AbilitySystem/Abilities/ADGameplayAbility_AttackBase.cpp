@@ -166,11 +166,6 @@ void UADGameplayAbility_AttackBase::NotifyAttackEnded()
 {
 	if (!bCombatStateRegistered)
 	{
-		
-		UE_LOG(
-			LogTemp,
-			Verbose,
-			TEXT("[ActionDemo] bCombatStateRegistered=false"));
 		return;
 	}
 

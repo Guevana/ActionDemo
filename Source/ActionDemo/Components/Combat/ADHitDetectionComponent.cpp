@@ -17,14 +17,6 @@ namespace
 UADHitDetectionComponent::UADHitDetectionComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
-	ActiveConfig.HitEventTag = ADGameplayTags::Event_Hit_Confirm;
-}
-
-void UADHitDetectionComponent::BeginHitWindow(const FADHitDetectionWindowConfig& InConfig)
-{
-	ActiveConfig = InConfig;
-	UE_LOG(LogTemp, Warning, TEXT("[ActionDemo] Hit window skipped: socket-driven hit detection requires BeginHitWindowFromMesh."));
-	ResetHitWindowState();
 }
 
 void UADHitDetectionComponent::BeginHitWindowFromMesh(const FADHitDetectionWindowConfig& InConfig, USkeletalMeshComponent* SourceMeshComp)
@@ -162,11 +154,6 @@ void UADHitDetectionComponent::EndHitWindow()
 	ResetHitWindowState();
 
 	UE_LOG(LogTemp, Log, TEXT("[ActionDemo] Hit window end."));
-}
-
-bool UADHitDetectionComponent::IsHitWindowActive() const
-{
-	return bHitWindowActive;
 }
 
 USkeletalMeshComponent* UADHitDetectionComponent::ResolveSocketSourceMesh(USkeletalMeshComponent* NotifySourceMeshComp) const

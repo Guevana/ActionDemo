@@ -36,32 +36,6 @@ bool UADAbilitySystemComponent::TryActivateAbilityByInputTag(const FGameplayTag&
 	return false;
 }
 
-bool UADAbilitySystemComponent::TryActivateGrantedAbilityByClass(
-	TSubclassOf<UGameplayAbility> AbilityClass,
-	const FGameplayTag& SourceInputTag,
-	bool bHighPriorityCancelInput)
-{
-	if (!AbilityClass)
-	{
-		return false;
-	}
-
-	for (FGameplayAbilitySpec& AbilitySpec : GetActivatableAbilities())
-	{
-		if (AbilitySpec.Ability == nullptr || AbilitySpec.Ability->GetClass() != AbilityClass)
-		{
-			continue;
-		}
-
-		if (TryActivateAbilitySpecWithCancelCheck(AbilitySpec, SourceInputTag, bHighPriorityCancelInput))
-		{
-			return true;
-		}
-	}
-
-	return false;
-}
-
 bool UADAbilitySystemComponent::TryActivateGrantedAbilityByActionTag(
 	const FGameplayTag& ActionTag,
 	const FGameplayTag& SourceInputTag,

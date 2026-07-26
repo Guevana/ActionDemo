@@ -5,11 +5,6 @@ UADAbilityQueueComponent::UADAbilityQueueComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
-void UADAbilityQueueComponent::BufferInputTag(const FGameplayTag& InputTag)
-{
-	BufferInputTagWithDispatch(InputTag, false, false);
-}
-
 void UADAbilityQueueComponent::BufferInputTagWithDispatch(const FGameplayTag& InputTag, bool bDirectAbility, bool bHighPriorityCancelInput)
 {
 	BufferedInputTag = InputTag;

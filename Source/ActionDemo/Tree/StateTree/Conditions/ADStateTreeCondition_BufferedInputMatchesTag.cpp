@@ -19,6 +19,5 @@ bool UADStateTreeCondition_BufferedInputMatchesTag::TestCondition(FStateTreeExec
 		return false;
 	}
 
-	UE_LOG(LogTemp, Log, TEXT("[ActionDemo] BufferedInputTag = %s "), *Character->GetAbilityQueueComponent()->GetBufferedInputTag().ToString());
 	return Character->GetAbilityQueueComponent()->GetBufferedInputTag().MatchesTagExact(ExpectedInputTag);
 }

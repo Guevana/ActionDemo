@@ -25,10 +25,6 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input", meta = (ClampMin = "0.0"))
 	float BufferedInputLifetime = 0.35f;
 
-	/** 缓存当前输入。 */
-	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Input")
-	void BufferInputTag(const FGameplayTag& InputTag);
-
 	/** 缓存当前输入，并记录是否应作为 DirectAbility 重试。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Input")
 	void BufferInputTagWithDispatch(const FGameplayTag& InputTag, bool bDirectAbility, bool bHighPriorityCancelInput);

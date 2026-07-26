@@ -48,7 +48,6 @@ UADEnemyAttributeSet* AADEnemyCharacter::GetADEnemyAttributeSet() const
 
 void AADEnemyCharacter::ReceiveCombatHit_Implementation(const FADCombatHitEventData& HitData)
 {
-	LastReceivedHit = HitData;
 	LastHitInstigator = HitData.InstigatorCharacter;
 
 	UE_LOG(

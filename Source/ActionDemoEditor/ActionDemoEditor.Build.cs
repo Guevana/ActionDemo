@@ -15,7 +15,6 @@ public class ActionDemoEditor : ModuleRules
 			"GameplayAbilities",
 			"GameplayTags",
 			"InputCore",
-			"LevelEditor",
 			"Slate",
 			"SlateCore",
 			"ToolMenus",

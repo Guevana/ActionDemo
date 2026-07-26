@@ -36,6 +36,7 @@ _ReSharper*/
 # Third-party/source asset packs kept outside Git. Commit curated project copies under Content/ActionDemo/.
 Content/ARPG_Samurai/
 Content/Model/
+Content/Wuwa/
 
 # OS files
 Thumbs.db

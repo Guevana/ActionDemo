@@ -42,10 +42,6 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge", meta = (ClampMin = "0.0"))
 	float PerfectDodgeDuration = 0.16f;
 
-	/** 废弃：闪避是否能打断当前攻击改由当前动作 ActionData 的 CancelRules 决定。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge", meta = (DeprecatedProperty, DeprecationMessage = "Use current action CancelRules instead."))
-	bool bCancelActiveAttackOnDodge = true;
-	
 	/** 闪避动画资产。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge")
 	TObjectPtr<UAnimMontage> DodgeAnimMontage;

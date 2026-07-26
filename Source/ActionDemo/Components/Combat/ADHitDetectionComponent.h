@@ -65,9 +65,6 @@ public:
 	FADHitConfirmedSignature OnHitConfirmed;
 
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Hit")
-	void BeginHitWindow(const FADHitDetectionWindowConfig& InConfig);
-
-	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Hit")
 	void BeginHitWindowFromMesh(const FADHitDetectionWindowConfig& InConfig, USkeletalMeshComponent* SourceMeshComp);
 
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Hit")
@@ -75,9 +72,6 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Hit")
 	void EndHitWindow();
-
-	UFUNCTION(BlueprintPure, Category = "ActionDemo|Hit")
-	bool IsHitWindowActive() const;
 
 protected:
 	USkeletalMeshComponent* ResolveSocketSourceMesh(USkeletalMeshComponent* NotifySourceMeshComp) const;

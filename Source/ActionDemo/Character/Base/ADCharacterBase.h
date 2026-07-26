@@ -63,9 +63,6 @@ public:
 	UMotionWarpingComponent* GetMotionWarpingComponent() const;
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
-	UADBaseAttributeSet* GetADAttributeSet() const;
-
-	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	UADBaseAttributeSet* GetADBaseAttributeSet() const;
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")

@@ -59,10 +59,6 @@ void UADCombatComponent::NotifyActionEndedByContext(const FGameplayTag& ActionTa
 	CurrentActionAbilityClass = nullptr;
 	CurrentActionStartTime = -1.0f;
 	ResetCancelWindowState();
-	UE_LOG(
-			LogTemp,
-			Verbose,
-			TEXT("[ActionDemo] LastCompletedActionTag=%s"),*LastCompletedActionTag.ToString());
 }
 
 bool UADCombatComponent::IsCurrentActionContext(const FGameplayTag& ActionTag, int32 ActionSerial) const

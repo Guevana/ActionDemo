@@ -18,13 +18,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Ability")
 	bool TryActivateAbilityByInputTag(const FGameplayTag& InputTag, bool bHighPriorityCancelInput = false);
 
-	/** 尝试激活指定 Ability 类对应的已授予实例。 */
-	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Ability")
-	bool TryActivateGrantedAbilityByClass(
-		TSubclassOf<UGameplayAbility> AbilityClass,
-		const FGameplayTag& SourceInputTag = FGameplayTag(),
-		bool bHighPriorityCancelInput = false);
-
 	/** 按动作标签尝试激活对应的已授予 Ability；动作标签由 UADGameplayAbility::AbilityTag 提供。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Ability")
 	bool TryActivateGrantedAbilityByActionTag(
