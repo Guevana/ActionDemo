@@ -40,15 +40,15 @@ void AADCharacterBase::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// InitializeAbilityActorInfo 内部完成属性集注册与属性监听绑定，
+	// 必须先于启动 GE 应用，否则启动数值变化（包括直接归零）无人监听。
 	InitializeAbilityActorInfo();
-	
 	GrantStartupAbilities();
 	ApplyStartupAttributeEffects();
 	if (CharacterStateTagComponent != nullptr)
 	{
 		CharacterStateTagComponent->InitializeStateTags();
 	}
-	BindAttributeDelegates();
 }
 
 void AADCharacterBase::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode)
@@ -123,7 +123,14 @@ bool AADCharacterBase::IsHitReacting() const
 
 void AADCharacterBase::InitializeAbilityActorInfo()
 {
-	if (AbilitySystemComponent != nullptr)
+	if (AbilitySystemComponent == nullptr)
+	{
+		return;
+	}
+
+	// InitStats 只执行一次：PossessedBy 与 BeginPlay 双入口都会调用本函数，
+	// 重复 InitStats 会重复注册/初始化属性集。
+	if (AttributeSet == nullptr)
 	{
 		TSubclassOf<UADBaseAttributeSet> ResolvedAttributeSetClass = AttributeSetClass;
 		if (ResolvedAttributeSetClass == nullptr)
@@ -136,9 +143,13 @@ void AADCharacterBase::InitializeAbilityActorInfo()
 		{
 			AttributeSet = RegisteredBaseAttributeSet;
 		}
-
-		AbilitySystemComponent->InitAbilityActorInfo(this, this);
 	}
+
+	// ActorInfo 允许重复刷新：Possess 之后 Controller 变化需要同步进 ActorInfo。
+	AbilitySystemComponent->InitAbilityActorInfo(this, this);
+
+	// 属性监听在属性集就绪后立即绑定（幂等），保证任何入口后续应用的启动 GE 都能被观察到。
+	BindAttributeDelegates();
 }
 
 void AADCharacterBase::GrantStartupAbilities()

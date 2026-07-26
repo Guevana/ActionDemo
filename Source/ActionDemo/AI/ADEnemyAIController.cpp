@@ -70,6 +70,8 @@ void AADEnemyAIController::OnPossess(APawn* InPawn)
 
 void AADEnemyAIController::OnUnPossess()
 {
+	// 死亡停机闩锁随占有关系一起复位，避免绕过 OnPossess 的重占有路径让 AI 永久停机。
+	bCombatLogicStoppedForDeath = false;
 	ClearCombatTarget();
 
 	if (CombatStateTreeComponent != nullptr)
