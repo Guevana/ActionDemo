@@ -1,6 +1,7 @@
 # ActionDemo 重构总体计划
 
-> 文档状态：重构提案（待用户确认优先级与 §4 决策项后执行）
+> **执行状态（2026-07-26）**：R0-R5 已在本副本 `refactor` 分支完成（每阶段独立提交，编译/蓝图/自动化测试通过）；R2 编辑器部分见 [r2-editor-asset-checklist.md](r2-editor-asset-checklist.md)；R6-R9 未开始，进度看 [roadmap.md](roadmap.md)。
+> **阅读须知**：本文写于旧文档体系时期。文中对 `ProjectContext.md` / `ProjectWiki.md` 的引用是审计证据（两文件已随文档体系重建删除，见 [ADR-0009](../decisions/0009-refactor-in-copy-and-docs-rebuild.md)，内容在 git 历史）；阶段工作项里"更新 Wiki 条目"应理解为"更新 `docs/` 对应文件"。
 > 生成日期：2026-07-26
 > 证据基线：当前 main 分支（HEAD `c9b20ea`，工作树干净）。全量 C++ 源码逐文件审计（约 10,000 行 / 103 个文件）、Content 与 Config 目录清查、`ProjectContext.md` / `ProjectWiki.md` / `README.md` 与源码交叉核对。文中所有问题均附 `文件:行号` 或路径证据；执行到具体条目时以当时源码为准复核。
 
