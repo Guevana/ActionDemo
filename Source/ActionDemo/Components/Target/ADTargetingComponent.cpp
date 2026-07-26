@@ -84,7 +84,9 @@ AActor* UADTargetingComponent::SwitchTarget(int32 Direction)
 
 		const FVector ToCandidate = (Candidate->GetActorLocation() - ViewOrigin).GetSafeNormal();
 		const float Side = FVector::DotProduct(ToCandidate, ViewRight);
-		if (FMath::Sign(Side) != FMath::Sign(DesiredSign))
+		// Side 为 0（候选在正前方）时对左右切换都可达；只跳过明确位于反方向的候选。
+		// 旧写法 FMath::Sign(Side) != FMath::Sign(DesiredSign) 会让正前方候选永远无法切换到。
+		if (Side * DesiredSign < 0.0f)
 		{
 			continue;
 		}
@@ -149,6 +151,23 @@ void UADTargetingComponent::SetCurrentTarget(AActor* NewTarget)
 	}
 
 	OnTargetChanged.Broadcast(OldTarget, CurrentTarget);
+}
+
+void UADTargetingComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// 组件销毁时静默解除绑在目标身上的委托，避免目标持有指向本组件的悬挂绑定；
+	// 不走 SetCurrentTarget(nullptr)，避免在拆解阶段广播目标变更。
+	if (IsValid(CurrentTarget))
+	{
+		CurrentTarget->OnDestroyed.RemoveDynamic(this, &UADTargetingComponent::HandleCurrentTargetDestroyed);
+		if (AADCharacterBase* CurrentTargetCharacter = Cast<AADCharacterBase>(CurrentTarget))
+		{
+			CurrentTargetCharacter->OnCharacterDeath.RemoveDynamic(this, &UADTargetingComponent::HandleCurrentTargetDeath);
+		}
+		CurrentTarget = nullptr;
+	}
+
+	Super::EndPlay(EndPlayReason);
 }
 
 void UADTargetingComponent::ClearCurrentTarget()
