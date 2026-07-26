@@ -149,7 +149,7 @@
 | 连段跳转 | 轻攻击连段跳转由玩家 Combat StateTree 配置；`UADCombatActionData` 只承载当前动作参数，不配置下一段 Ability | 已确认 |
 | 实时数据面板 | `Source/ActionDemoEditor` 注册 `Runtime Data Panel`；只扫描 PIE/SIE 世界中实现 `IAbilitySystemInterface` 且有 ASC 的 Actor；Attribute 页反射 `ASC->GetSpawnedAttributes()` 中所有 `FGameplayAttributeData`；Tag 页使用 `GetOwnedGameplayTags/GetTagCount`；Ability 页使用 `GetActivatableAbilities/Spec.IsActive`；10Hz 刷新，搜索过滤 | C++ 首版已编译，待编辑器场景验证 |
 | 引擎升级配置 | `.uproject` EngineAssociation 为 `5.8`；Target.cs 使用 `BuildSettingsVersion.V7` 和 `EngineIncludeOrderVersion.Unreal5_8`；`.vsconfig` 更新到 VS 2022 14.50 组件；删除 UE 5.8 废弃的 `r.Mobile.VirtualTextures`；不提交 MCP/Toolsets 实验插件和 MCP 自动启动配置；删除未启用 GameFeatures 时会触发 ensure 的 `GameFeatureData` AssetManager 扫描规则 | 2026-06-01 已迁移 |
-| 编译验收 | `ActionDemoEditor Win64 Development` 优先使用 `Project Snapshot` 记录的 UE 5.8 路径编译；若路径不存在，先探测本机 UE 5.8 安装或询问。迁移后已执行 `ActionDemoEditor Win64 Development` 与 `CompileAllBlueprints -ProjectOnly -Unattended -NullRHI -NoSound -NoSplash -NoLogTimes`；蓝图编译结果为 0 errors、4 个 `ABP_PlayerCharacter` transition warning、0 blueprints failed to load | 2026-06-01 已通过 |
+| 编译验收 | `ActionDemoEditor Win64 Development` 优先使用 `Project Snapshot` 记录的 UE 5.8 路径编译；若路径不存在，先探测本机 UE 5.8 安装或询问。重构 R0-R5 后最近一次验收（2026-07-26，副本 `refactor` 分支）：C++ 编译通过；自动化测试 `Automation RunTests ActionDemo` 4 项全部通过；`CompileAllBlueprints -ProjectOnly` 结果 0 errors、10 warnings、0 blueprints failed to load。10 个警告均为遗留资产问题：`ABP_BaseMan`/`ABP_Feixue` 状态机转换未连接（8+2 条）与资产内旧 GameplayTag（`GA_Enemy_NormalAttack`/`GA_Player_LightAttack_1` 的 `Ability.Attack.Light.01`、`DA_BaseManConfig` 的 `Input.Target.Lock`，均为失效数据），迁移清单见 `Docs/R2-EditorAssetChecklist.md` §8-§9 | 2026-07-26 已通过（遗留警告待 R2 编辑器阶段清理） |
 
 ## Planning Database
 | ID | 规划主题 | 已确认方向 | 关联记录 |

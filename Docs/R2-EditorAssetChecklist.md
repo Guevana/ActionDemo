@@ -50,3 +50,13 @@
 
 ## 7. 验证地图
 - [ ] 按 RefactoringPlan.md §7 场景清单重建 `CombatTestMap`（原 `MCP_CombatTestArena` 从未提交），放入 `Maps/`
+
+## 8. 资产内旧 GameplayTag 迁移（2026-07-26 CompileAllBlueprints 实证，属于失效数据）
+- [ ] `GA_Enemy_NormalAttack`：`AbilityTag` 与 `ActivationOwnedTags` 仍是旧标签 `Ability.Attack.Light.01`（已不存在）——敌人攻击动作标签当前无效，改为敌人专属动作标签后重存
+- [ ] `GA_Player_LightAttack_1`：`AbilityTag` 仍是 `Ability.Attack.Light.01`，改为 `Ability.CommonAttack.1` 后重存（2/3 段同查）
+- [ ] `DA_BaseManConfig`：锁敌绑定 `InputTag` 仍是旧 `Input.Target.Lock`（已不存在）——BaseMan 锁敌输入当前为死配置，改为 `Input.LockTarget` 后重存
+- [ ] 修复后 `CompileAllBlueprints` 不应再出现 Invalid GameplayTag 警告
+
+## 9. 动画蓝图遗留警告（非重构引入，顺带清理）
+- [ ] `ABP_BaseMan` / `ABP_Feixue`：Idle/Run/Walk 状态机转换条件未连接（每个 ABP 4 条 "will never be taken"）
+- [ ] `ABP_Feixue`：`MainStateMachine` 入口节点未连接任何状态
