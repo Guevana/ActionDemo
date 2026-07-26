@@ -5,8 +5,10 @@
 #include "Components/Combat/ADCombatCancelTypes.h"
 #include "Components/Combat/ADCombatHitTypes.h"
 #include "GameplayTagContainer.h"
+#include "UObject/ObjectKey.h"
 #include "ADCombatComponent.generated.h"
 
+class UAnimSequenceBase;
 class UGameplayAbility;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADCombatHitConfirmedSignature, const FADCombatHitEventData&, HitData);
@@ -89,21 +91,21 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Combat")
 	bool IsCurrentActionContext(const FGameplayTag& ActionTag, int32 ActionSerial) const;
 
-	/** 由 AD Combo Window 动画通知状态驱动连段窗口开启。 */
+	/** 由 AD Combo Window 动画通知状态驱动连段窗口开启；SourceAnimation 用于隔离不同 Montage 的窗口计数。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
-	void BeginComboWindowFromNotify();
+	void BeginComboWindowFromNotify(UAnimSequenceBase* SourceAnimation = nullptr);
 
 	/** 由 AD Combo Window 动画通知状态驱动连段窗口关闭。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
-	void EndComboWindowFromNotify();
+	void EndComboWindowFromNotify(UAnimSequenceBase* SourceAnimation = nullptr);
 
 	/** 由 AD Action Cancel Window 动画通知状态驱动动作取消窗口开启。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
-	void BeginActionCancelWindowFromNotify();
+	void BeginActionCancelWindowFromNotify(UAnimSequenceBase* SourceAnimation = nullptr);
 
 	/** 由 AD Action Cancel Window 动画通知状态驱动动作取消窗口关闭。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
-	void EndActionCancelWindowFromNotify();
+	void EndActionCancelWindowFromNotify(UAnimSequenceBase* SourceAnimation = nullptr);
 
 	/** 开启指定窗口。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
@@ -151,6 +153,10 @@ public:
 	void FillHitDataFromCurrentAction(FADCombatHitEventData& HitData) const;
 
 protected:
+	void BeginCancelWindowInternal(FGameplayTag WindowTag, UAnimSequenceBase* SourceAnimation);
+
+	void EndCancelWindowInternal(FGameplayTag WindowTag, UAnimSequenceBase* SourceAnimation);
+
 	bool DoesCancelRuleMatchRequest(const FADCombatCancelRule& Rule, const FADCombatCancelRequest& Request) const;
 
 	bool IsAnyCancelWindowActive() const;
@@ -169,8 +175,8 @@ protected:
 
 	void SendPerfectDodgeGameplayEvent(const FADCombatHitEventData& HitData) const;
 
-	/** 当前通知状态层级计数，防止多个通知重叠时误关窗口。 */
-	TMap<FGameplayTag, int32> CancelWindowNotifyCounts;
+	/** 当前通知状态层级计数：按窗口标签 + 来源动画分别计数，重叠通知不会误关窗口，被打断旧 Montage 的迟到 NotifyEnd 也不会误减当前动作的窗口计数。 */
+	TMap<FGameplayTag, TMap<TObjectKey<UAnimSequenceBase>, int32>> CancelWindowNotifyCounts;
 
 	/** 下一次取消当前动作时使用的 Montage 淡出覆盖值。 */
 	float PendingCancelBlendOutOverride = -1.0f;

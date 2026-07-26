@@ -71,27 +71,37 @@ bool UADCombatComponent::IsCurrentActionContext(const FGameplayTag& ActionTag, i
 	return ActionSerial == INDEX_NONE || CurrentActionSerial == ActionSerial;
 }
 
-void UADCombatComponent::BeginComboWindowFromNotify()
+void UADCombatComponent::BeginComboWindowFromNotify(UAnimSequenceBase* SourceAnimation)
 {
-	BeginCancelWindowByTag(ADGameplayTags::Window_Combo);
+	BeginCancelWindowInternal(ADGameplayTags::Window_Combo, SourceAnimation);
 }
 
-void UADCombatComponent::EndComboWindowFromNotify()
+void UADCombatComponent::EndComboWindowFromNotify(UAnimSequenceBase* SourceAnimation)
 {
-	EndCancelWindowByTag(ADGameplayTags::Window_Combo);
+	EndCancelWindowInternal(ADGameplayTags::Window_Combo, SourceAnimation);
 }
 
-void UADCombatComponent::BeginActionCancelWindowFromNotify()
+void UADCombatComponent::BeginActionCancelWindowFromNotify(UAnimSequenceBase* SourceAnimation)
 {
-	BeginCancelWindowByTag(ADGameplayTags::Window_Cancel_Action);
+	BeginCancelWindowInternal(ADGameplayTags::Window_Cancel_Action, SourceAnimation);
 }
 
-void UADCombatComponent::EndActionCancelWindowFromNotify()
+void UADCombatComponent::EndActionCancelWindowFromNotify(UAnimSequenceBase* SourceAnimation)
 {
-	EndCancelWindowByTag(ADGameplayTags::Window_Cancel_Action);
+	EndCancelWindowInternal(ADGameplayTags::Window_Cancel_Action, SourceAnimation);
 }
 
 void UADCombatComponent::BeginCancelWindowByTag(FGameplayTag WindowTag)
+{
+	BeginCancelWindowInternal(WindowTag, nullptr);
+}
+
+void UADCombatComponent::EndCancelWindowByTag(FGameplayTag WindowTag)
+{
+	EndCancelWindowInternal(WindowTag, nullptr);
+}
+
+void UADCombatComponent::BeginCancelWindowInternal(FGameplayTag WindowTag, UAnimSequenceBase* SourceAnimation)
 {
 	if (!WindowTag.IsValid())
 	{
@@ -99,22 +109,31 @@ void UADCombatComponent::BeginCancelWindowByTag(FGameplayTag WindowTag)
 	}
 
 	const bool bWasWindowActive = IsCancelWindowActive(WindowTag);
-	int32& WindowCount = CancelWindowNotifyCounts.FindOrAdd(WindowTag);
-	++WindowCount;
+	TMap<TObjectKey<UAnimSequenceBase>, int32>& CountsByAnim = CancelWindowNotifyCounts.FindOrAdd(WindowTag);
+	++CountsByAnim.FindOrAdd(TObjectKey<UAnimSequenceBase>(SourceAnimation));
 	ActiveCancelWindowTags.AddTag(WindowTag);
 	RefreshWindowBooleans();
 	SyncCancelWindowTag();
 	BroadcastCancelWindowOpenedIfNeeded(WindowTag, bWasWindowActive);
 }
 
-void UADCombatComponent::EndCancelWindowByTag(FGameplayTag WindowTag)
+void UADCombatComponent::EndCancelWindowInternal(FGameplayTag WindowTag, UAnimSequenceBase* SourceAnimation)
 {
 	if (!WindowTag.IsValid())
 	{
 		return;
 	}
 
-	int32* WindowCount = CancelWindowNotifyCounts.Find(WindowTag);
+	TMap<TObjectKey<UAnimSequenceBase>, int32>* CountsByAnim = CancelWindowNotifyCounts.Find(WindowTag);
+	if (CountsByAnim == nullptr)
+	{
+		return;
+	}
+
+	// 迟到的 NotifyEnd 若来自未在本窗口登记过的动画（例如被打断的旧 Montage），直接忽略，
+	// 不允许它递减当前动作动画的窗口计数。
+	const TObjectKey<UAnimSequenceBase> AnimKey(SourceAnimation);
+	int32* WindowCount = CountsByAnim->Find(AnimKey);
 	if (WindowCount == nullptr)
 	{
 		return;
@@ -122,6 +141,11 @@ void UADCombatComponent::EndCancelWindowByTag(FGameplayTag WindowTag)
 
 	*WindowCount = FMath::Max(0, *WindowCount - 1);
 	if (*WindowCount <= 0)
+	{
+		CountsByAnim->Remove(AnimKey);
+	}
+
+	if (CountsByAnim->Num() == 0)
 	{
 		CancelWindowNotifyCounts.Remove(WindowTag);
 		ActiveCancelWindowTags.RemoveTag(WindowTag);

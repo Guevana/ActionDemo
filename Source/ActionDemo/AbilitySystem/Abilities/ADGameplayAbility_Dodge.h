@@ -5,6 +5,7 @@
 #include "Abilities/GameplayAbilityTypes.h"
 #include "ADGameplayAbility_Dodge.generated.h"
 
+class UAbilityTask_PlayMontageAndWait;
 class UAbilityTask_WaitDelay;
 class UAbilityTask_WaitGameplayEvent;
 
@@ -101,4 +102,7 @@ protected:
 
 	UPROPERTY()
 	TObjectPtr<UAbilityTask_WaitGameplayEvent> PerfectDodgeEventTask;
+
+	UPROPERTY()
+	TObjectPtr<UAbilityTask_PlayMontageAndWait> DodgeMontageTask;
 };

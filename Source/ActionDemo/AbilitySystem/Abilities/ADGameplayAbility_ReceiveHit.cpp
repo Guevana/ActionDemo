@@ -211,6 +211,19 @@ void UADGameplayAbility_ReceiveHit::BeginHitReact(const FGameplayAbilityActorInf
 		return;
 	}
 
+	// 重复受击重触发（bRetriggerInstancedAbility）时，先终止上一次的硬直计时与受击
+	// Montage 任务，防止旧任务的迟到回调提前结束本次硬直。
+	if (HitReactDelayTask != nullptr)
+	{
+		HitReactDelayTask->EndTask();
+		HitReactDelayTask = nullptr;
+	}
+	if (HitReactMontageTask != nullptr)
+	{
+		HitReactMontageTask->EndTask();
+		HitReactMontageTask = nullptr;
+	}
+
 	if (bCancelActiveAttackOnHit)
 	{
 		if (UADAbilitySystemComponent* ADASC = Cast<UADAbilitySystemComponent>(ActorInfo->AbilitySystemComponent.Get()))

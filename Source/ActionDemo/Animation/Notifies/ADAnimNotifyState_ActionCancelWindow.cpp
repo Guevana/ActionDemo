@@ -25,7 +25,7 @@ void UADAnimNotifyState_ActionCancelWindow::NotifyBegin(
 	AADCharacterBase* Character = Cast<AADCharacterBase>(MeshComp->GetOwner());
 	if (Character != nullptr && Character->GetCombatComponent() != nullptr)
 	{
-		Character->GetCombatComponent()->BeginActionCancelWindowFromNotify();
+		Character->GetCombatComponent()->BeginActionCancelWindowFromNotify(Animation);
 	}
 }
 
@@ -44,6 +44,6 @@ void UADAnimNotifyState_ActionCancelWindow::NotifyEnd(
 	AADCharacterBase* Character = Cast<AADCharacterBase>(MeshComp->GetOwner());
 	if (Character != nullptr && Character->GetCombatComponent() != nullptr)
 	{
-		Character->GetCombatComponent()->EndActionCancelWindowFromNotify();
+		Character->GetCombatComponent()->EndActionCancelWindowFromNotify(Animation);
 	}
 }

@@ -251,8 +251,13 @@ void UADGameplayAbility_AttackBase::StartAttackTimelineTasks(float AttackDuratio
 {
 	if (!bIsAbilityEnding && !bAttackFinishTaskStarted && AttackDuration > 0.0f)
 	{
-		bAttackFinishTaskStarted = true;
 		UAbilityTask_WaitDelay* FinishTask = UAbilityTask_WaitDelay::WaitDelay(this, AttackDuration);
+		if (FinishTask == nullptr)
+		{
+			return;
+		}
+
+		bAttackFinishTaskStarted = true;
 		FinishTask->OnFinish.AddDynamic(this, &UADGameplayAbility_AttackBase::HandleAttackFinished);
 		FinishTask->ReadyForActivation();
 	}
@@ -260,6 +265,12 @@ void UADGameplayAbility_AttackBase::StartAttackTimelineTasks(float AttackDuratio
 
 void UADGameplayAbility_AttackBase::HandleAttackFinished()
 {
+	// 与其余迟到回调处理器保持一致：结束中的 Ability 不允许被兜底任务再次结束。
+	if (bIsAbilityEnding)
+	{
+		return;
+	}
+
 	bAttackFinishedReceived = true;
 	K2_OnAttackFinished();
 	EndAbility(this->CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, false);

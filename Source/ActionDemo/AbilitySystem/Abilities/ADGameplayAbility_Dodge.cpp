@@ -32,6 +32,29 @@ void UADGameplayAbility_Dodge::ActivateAbility(
 
 	CaptureDodgeInputDirection(ActorInfo);
 
+	// 终止上一激活周期可能残留的窗口/事件/Montage 任务，
+	// 避免迟到回调摘掉本次激活刚加上的无敌与极限闪避标签。
+	if (InvincibleDelayTask != nullptr)
+	{
+		InvincibleDelayTask->EndTask();
+		InvincibleDelayTask = nullptr;
+	}
+	if (PerfectDodgeDelayTask != nullptr)
+	{
+		PerfectDodgeDelayTask->EndTask();
+		PerfectDodgeDelayTask = nullptr;
+	}
+	if (PerfectDodgeEventTask != nullptr)
+	{
+		PerfectDodgeEventTask->EndTask();
+		PerfectDodgeEventTask = nullptr;
+	}
+	if (DodgeMontageTask != nullptr)
+	{
+		DodgeMontageTask->EndTask();
+		DodgeMontageTask = nullptr;
+	}
+
 	bPerfectDodgeTriggered = false;
 	BeginDodgeWindows(ActorInfo);
 
@@ -70,6 +93,7 @@ void UADGameplayAbility_Dodge::EndAbility(
 	InvincibleDelayTask = nullptr;
 	PerfectDodgeDelayTask = nullptr;
 	PerfectDodgeEventTask = nullptr;
+	DodgeMontageTask = nullptr;
 
 	K2_OnDodgeFinished(bWasCancelled);
 	K2_OnAbilityEnded(bWasCancelled);
@@ -225,18 +249,18 @@ bool UADGameplayAbility_Dodge::ActiveDodge(bool bHasInputDirection, FVector Worl
 	FVector LocalDirection, FVector2D BlendSpaceInput)
 {
 
-	TObjectPtr<UAbilityTask_PlayMontageAndWait> AttackMontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
+	DodgeMontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
 		this,
-		TEXT("AttackMontage"),
+		TEXT("DodgeMontage"),
 		DodgeAnimMontage,
 		1.0f,
 		NAME_None,
 		false);
 
-	if (AttackMontageTask == nullptr)
+	if (DodgeMontageTask == nullptr)
 	{
 		return false;
 	}
-	AttackMontageTask->ReadyForActivation();
+	DodgeMontageTask->ReadyForActivation();
 	return true;
 }
