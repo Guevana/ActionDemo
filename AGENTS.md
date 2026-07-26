@@ -2,7 +2,7 @@
 
 ## Project Context
 
-All project constraints, conventions, and design decisions are governed by `ProjectContext.md`. Read and follow `ProjectContext.md` before making project changes.
+All project constraints, conventions, and design decisions are governed by `ProjectContext.md`. Current facts (modules, logic chains, tags, assets, plans) live in `ProjectWiki.md`. Read in this order before making project changes: `ProjectContext.md` -> `ProjectWiki.md` -> relevant source files. The ongoing refactor is tracked in `RefactoringPlan.md`.
 
 ## Unreal Engine MCP
 

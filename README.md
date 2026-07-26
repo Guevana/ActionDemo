@@ -1,16 +1,16 @@
 # ActionDemo
 
-基于 Unreal Engine 5.7 的高机动 ARPG 战斗系统 Demo，重点验证高频操作反馈、动画取消、输入缓冲、锁敌与近战命中反馈等核心战斗体验。
+基于 Unreal Engine 5.8 的高机动 ARPG 战斗系统 Demo，重点验证高频操作反馈、动画取消、输入缓冲、锁敌与近战命中反馈等核心战斗体验。
 
 ## 项目目标
 
-- 在 UE 5.7 中以 GAS + StateTree + 组件化战斗框架实现逻辑与表现解耦
+- 在 UE 5.8 中以 GAS + StateTree + 组件化战斗框架实现逻辑与表现解耦
 - 体验重点：连段、取消窗口、输入缓冲、空中派生、锁敌、命中反馈、强表现技能演出
 - 工程目标：保持原子化 Ability、标签驱动、数据驱动连段，避免把战斗逻辑回流到角色类
 
 ## 技术基线
 
-- 引擎：Unreal Engine 5.7
+- 引擎：Unreal Engine 5.8
 - 语言：C++ 主导核心逻辑链路，蓝图负责资产配置、动画/特效/镜头/UI 表现微调
 - 主 IDE：JetBrains Rider
 - 版本控制：Git + Git LFS（`.uasset` / `.umap` 走 LFS）
@@ -34,7 +34,7 @@ Source/ActionDemo/           Runtime 主模块（C++）
   Character/                 角色基类、玩家角色、敌人角色
   Components/                战斗、输入缓冲、锁敌、命中检测、武器管理等组件
   AbilitySystem/             ASC、AttributeSet、Ability 基类、攻击/受击 Ability、GE、数据资产
-  Animation/Notifies/        AD Cancel Window、AD Hit Detection 等动画通知状态
+  Animation/Notifies/        AD Combo Window、AD Action Cancel Window、AD Hit Detection、AD Attack Finished 动画通知
   Equipment/                 武器 Actor 基类
   Tree/StateTree/            玩家与敌人的 Conditions / Evaluators / Tasks
   Game/                      PlayerController 输入分发与 Ability 授予
@@ -59,11 +59,11 @@ CLAUDE.md                    Claude Code 入口提示
 来自 `ProjectWiki.md` 的当前事实，详见 Wiki 内的 Logic Chain Database：
 
 - 输入缓冲与轻攻击连段（`LC-Input-Player`、`LC-Combo`）
-- 攻击 Ability 生命周期与取消窗口（`LC-AttackAbility`、`LC-CancelWindow`、`LC-ActionContext`）
+- 攻击 Ability 生命周期、连段/取消窗口（`LC-AttackAbility`、`LC-ComboWindow`、`LC-ActionCancel`、`LC-ActionContext`）
 - 命中检测、命中确认与 GAS GameplayEvent 投递（`LC-HitDetection`）
 - 命中到伤害、受击硬直、死亡清理闭环（`LC-Damage-ReceiveHit`、`LC-HitReact`）
 - 锁敌目标事实、锁定朝向、锁定镜头、锁定移动模式（`LC-TargetLock`、`LC-LockOnFacing`、`LC-LockOnCamera`、`LC-LockOnMovement`）
-- 攻击锁定 Motion Warping 写入（Combo1 已验收，`LC-LockOnWarpTarget`）
+- 攻击锁定 Motion Warping 写入（Combo1-4 已验收，`LC-LockOnWarpTarget`）
 - 武器生成、附着、切换（`LC-WeaponManagement`，C++ 已编译，资产配置进行中）
 - 敌人首版近战 AI（`LC-EnemyAI`，首版）
 
@@ -71,18 +71,18 @@ CLAUDE.md                    Claude Code 入口提示
 
 ## 构建
 
-UE 5.7 项目，`.uproject` 位于仓库根目录。本机默认引擎路径 `E:\UE_5.7`；若该路径不存在，请先探测本机 UE 5.7 安装路径，不要硬编码替换路径。
+UE 5.8 项目，`.uproject` 位于仓库根目录。本机默认引擎路径 `E:\UE_5.8`；若该路径不存在，请先探测本机 UE 5.8 安装路径，不要硬编码替换路径。
 
 通过 UBT 构建 Editor（Development）：
 
 ```powershell
-& "E:\UE_5.7\Engine\Build\BatchFiles\Build.bat" ActionDemoEditor Win64 Development "D:\AAA_UEProjects\ActionDemo\ActionDemo.uproject" -WaitMutex
+& "E:\UE_5.8\Engine\Build\BatchFiles\Build.bat" ActionDemoEditor Win64 Development "D:\AAA_UEProjects\ActionDemo\ActionDemo.uproject" -WaitMutex
 ```
 
 或直接调用 UnrealBuildTool：
 
 ```powershell
-& "E:\UE_5.7\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.exe" ActionDemoEditor Win64 Development -Project="D:\AAA_UEProjects\ActionDemo\ActionDemo.uproject"
+& "E:\UE_5.8\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.exe" ActionDemoEditor Win64 Development -Project="D:\AAA_UEProjects\ActionDemo\ActionDemo.uproject"
 ```
 
 也可以打开 `ActionDemo.sln`，从 Rider 或 Visual Studio 启动 Editor。
@@ -91,10 +91,9 @@ UE 5.7 项目，`.uproject` 位于仓库根目录。本机默认引擎路径 `E:
 
 ## 编辑器验证入口
 
-- 验证地图：`DevelopMap_1`
-- GameMode：`BP_Gamemode_dev` -> `BP_PlayerCharacter` + `BP_PlayerController`
-- 玩家输入与 Ability：`UADInputConfigData`、`DA_PlayerConfig`、`ST_PlayerCombat`
-- 命中窗口与取消窗口：在 Montage 中通过 `AD Hit Detection`、`AD Cancel Window` Notify State 配置
+- 验证地图：`DevelopMap_1`（全项目唯一地图），GameMode 为 `Core/BP_Gamemode_dev`
+- 玩家角色为 BaseMan / Feixue 双套资产（Feixue 为主验证角色）；具体资产清单以 `ProjectWiki.md` 的 Asset / Editor Database「验证入口」条目为准，本 README 不再维护资产表
+- 动画时机：在 Montage 中通过 `AD Combo Window`、`AD Action Cancel Window`、`AD Hit Detection`、`AD Attack Finished` 通知配置
 
 ## 编码与协作约定
 
