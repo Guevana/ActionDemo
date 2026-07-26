@@ -1,4 +1,5 @@
 #include "Components/Target/ADTargetingComponent.h"
+#include "Core/ADLog.h"
 
 #include "Character/Base/ADCharacterBase.h"
 #include "Engine/OverlapResult.h"
@@ -143,11 +144,11 @@ void UADTargetingComponent::SetCurrentTarget(AActor* NewTarget)
 		{
 			CurrentTargetCharacter->OnCharacterDeath.AddUniqueDynamic(this, &UADTargetingComponent::HandleCurrentTargetDeath);
 		}
-		UE_LOG(LogTemp, Log, TEXT("[ActionDemo] Target locked: %s"), *CurrentTarget->GetName());
+		UE_LOG(LogActionDemo, Log, TEXT("[ActionDemo] Target locked: %s"), *CurrentTarget->GetName());
 	}
 	else if (OldTarget != nullptr)
 	{
-		UE_LOG(LogTemp, Log, TEXT("[ActionDemo] Target unlocked."));
+		UE_LOG(LogActionDemo, Log, TEXT("[ActionDemo] Target unlocked."));
 	}
 
 	OnTargetChanged.Broadcast(OldTarget, CurrentTarget);

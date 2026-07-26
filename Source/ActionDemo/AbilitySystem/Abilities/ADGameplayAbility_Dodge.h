@@ -65,6 +65,8 @@ protected:
 
 	void CaptureDodgeInputDirection(const FGameplayAbilityActorInfo* ActorInfo);
 	void BeginDodgeWindows(const FGameplayAbilityActorInfo* ActorInfo);
+	/** 按“是否已添加”闩锁移除窗口 Loose Tag 的共用实现。 */
+	void RemoveDodgeWindowTag(const FGameplayTag& WindowTag, bool& bTagAddedFlag);
 	void RemoveInvincibleTag();
 	void RemovePerfectDodgeTag();
 	void TryFinishDodge();
@@ -78,11 +80,8 @@ protected:
 	UFUNCTION()
 	void HandlePerfectDodgeEvent(FGameplayEventData Payload);
 
-	bool ActiveDodge(
-		bool bHasInputDirection,
-		FVector WorldDirection,
-		FVector LocalDirection,
-		FVector2D BlendSpaceInput);
+	/** 播放闪避 Montage；方向数据已由成员变量暴露给蓝图/动画层，这里不再重复传参。 */
+	bool PlayDodgeMontage();
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Dodge", meta = (DisplayName = "On Dodge Finished"))
 	void K2_OnDodgeFinished(bool bWasCancelled);

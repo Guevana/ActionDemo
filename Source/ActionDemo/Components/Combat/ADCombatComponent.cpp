@@ -1,4 +1,5 @@
 #include "Components/Combat/ADCombatComponent.h"
+#include "Core/ADLog.h"
 
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
@@ -41,7 +42,7 @@ void UADCombatComponent::NotifyActionEndedByContext(const FGameplayTag& ActionTa
 	if (!IsCurrentActionContext(ActionTag, ActionSerial))
 	{
 		UE_LOG(
-			LogTemp,
+			LogActionDemo,
 			Verbose,
 			TEXT("[ActionDemo] Ignore stale action end. EndedAction=%s EndedSerial=%d CurrentAction=%s CurrentSerial=%d"),
 			*ActionTag.ToString(),
@@ -190,6 +191,8 @@ FADCombatCancelDecision UADCombatComponent::EvaluateCancelRequest(const FADComba
 {
 	FADCombatCancelDecision Decision;
 
+	// 无动作占用时直接放行；此处 FailureReason 仅作诊断标注（bCanActivateTarget 已为 true），
+	// 调用方只应在 bCanActivateTarget 为 false 时把 FailureReason 当失败原因使用。
 	if (!HasActiveAction())
 	{
 		Decision.bCanActivateTarget = true;
@@ -221,6 +224,8 @@ FADCombatCancelDecision UADCombatComponent::EvaluateCancelRequest(const FADComba
 	bool bFoundMatchingRule = false;
 	bool bFoundRuleInTimeRange = false;
 
+	// 规则判定分三层：① 输入/目标 Ability 匹配 → ② 动作时间范围 → ③ 窗口满足或高优先级绕过；
+	// 任一层不满足则继续尝试下一条规则，最终失败原因取"走得最深"的那一层。
 	for (const FADCombatCancelRule& Rule : AttackCDO->ActionData->CancelRules)
 	{
 		if (!DoesCancelRuleMatchRequest(Rule, Request))
@@ -318,7 +323,7 @@ void UADCombatComponent::HandleHitConfirmed(const FADCombatHitEventData& HitData
 	}
 
 	UE_LOG(
-		LogTemp,
+		LogActionDemo,
 		Log,
 		TEXT("[ActionDemo] Combat hit confirmed. Source=%s Target=%s Action=%s Event=%s LockedTarget=%d"),
 		ResolvedHitData.InstigatorCharacter != nullptr ? *ResolvedHitData.InstigatorCharacter->GetName() : TEXT("None"),
@@ -438,19 +443,17 @@ void UADCombatComponent::RefreshWindowBooleans()
 	bInActionCancelWindow = IsCancelWindowActive(ADGameplayTags::Window_Cancel_Action);
 }
 
-void UADCombatComponent::SendHitGameplayEvent(const FADCombatHitEventData& HitData) const
+FGameplayEventData UADCombatComponent::BuildHitGameplayEventData(const FADCombatHitEventData& HitData, const FGameplayTag& EventTag, bool bIncludeDamageEffectClass) const
 {
-	if (HitData.TargetCharacter == nullptr || !HitData.HitEventTag.IsValid())
-	{
-		return;
-	}
-
 	FGameplayEventData EventData;
-	EventData.EventTag = HitData.HitEventTag;
+	EventData.EventTag = EventTag;
 	EventData.Instigator = HitData.InstigatorCharacter;
 	EventData.Target = HitData.TargetCharacter;
 	EventData.EventMagnitude = HitData.DamageScale;
-	EventData.OptionalObject = HitData.DamageEffectClass.Get();
+	if (bIncludeDamageEffectClass)
+	{
+		EventData.OptionalObject = HitData.DamageEffectClass.Get();
+	}
 	if (HitData.SourceActionTag.IsValid())
 	{
 		EventData.InstigatorTags.AddTag(HitData.SourceActionTag);
@@ -463,6 +466,17 @@ void UADCombatComponent::SendHitGameplayEvent(const FADCombatHitEventData& HitDa
 		EventData.ContextHandle.AddHitResult(HitData.HitResult, true);
 	}
 
+	return EventData;
+}
+
+void UADCombatComponent::SendHitGameplayEvent(const FADCombatHitEventData& HitData) const
+{
+	if (HitData.TargetCharacter == nullptr || !HitData.HitEventTag.IsValid())
+	{
+		return;
+	}
+
+	const FGameplayEventData EventData = BuildHitGameplayEventData(HitData, HitData.HitEventTag, /*bIncludeDamageEffectClass=*/true);
 	UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(HitData.TargetCharacter, HitData.HitEventTag, EventData);
 
 	if (HitData.TargetCharacter->GetClass()->ImplementsInterface(UADCombatHitReceiverInterface::StaticClass()))
@@ -484,7 +498,7 @@ bool UADCombatComponent::TryHandlePerfectDodge(const FADCombatHitEventData& HitD
 	}
 
 	UE_LOG(
-		LogTemp,
+		LogActionDemo,
 		Log,
 		TEXT("[ActionDemo] Perfect dodge triggered. Source=%s Target=%s Action=%s"),
 		HitData.InstigatorCharacter != nullptr ? *HitData.InstigatorCharacter->GetName() : TEXT("None"),
@@ -502,23 +516,7 @@ void UADCombatComponent::SendPerfectDodgeGameplayEvent(const FADCombatHitEventDa
 		return;
 	}
 
-	FGameplayEventData EventData;
-	EventData.EventTag = ADGameplayTags::Event_Defense_PerfectDodge;
-	EventData.Instigator = HitData.InstigatorCharacter;
-	EventData.Target = HitData.TargetCharacter;
-	EventData.EventMagnitude = HitData.DamageScale;
-	if (HitData.SourceActionTag.IsValid())
-	{
-		EventData.InstigatorTags.AddTag(HitData.SourceActionTag);
-	}
-
-	if (HitData.InstigatorCharacter != nullptr && HitData.InstigatorCharacter->GetADAbilitySystemComponent() != nullptr)
-	{
-		EventData.ContextHandle = HitData.InstigatorCharacter->GetADAbilitySystemComponent()->MakeEffectContext();
-		EventData.ContextHandle.AddInstigator(HitData.InstigatorCharacter, HitData.InstigatorCharacter);
-		EventData.ContextHandle.AddHitResult(HitData.HitResult, true);
-	}
-
+	const FGameplayEventData EventData = BuildHitGameplayEventData(HitData, ADGameplayTags::Event_Defense_PerfectDodge, /*bIncludeDamageEffectClass=*/false);
 	UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(
 		HitData.TargetCharacter,
 		ADGameplayTags::Event_Defense_PerfectDodge,

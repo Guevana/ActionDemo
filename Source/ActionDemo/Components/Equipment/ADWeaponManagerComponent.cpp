@@ -1,4 +1,5 @@
 #include "Components/Equipment/ADWeaponManagerComponent.h"
+#include "Core/ADLog.h"
 
 #include "Character/Base/ADCharacterBase.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -134,7 +135,7 @@ AADWeaponBase* UADWeaponManagerComponent::SpawnWeaponFromConfig(const FADWeaponS
 
 	if (WeaponConfig.WeaponClass == nullptr)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[ActionDemo] Weapon spawn skipped: WeaponClass is null. Owner=%s"), *GetNameSafe(OwningCharacter));
+		UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] Weapon spawn skipped: WeaponClass is null. Owner=%s"), *GetNameSafe(OwningCharacter));
 		return nullptr;
 	}
 
@@ -151,7 +152,7 @@ AADWeaponBase* UADWeaponManagerComponent::SpawnWeaponFromConfig(const FADWeaponS
 	if (!IsValid(SpawnedWeapon))
 	{
 		UE_LOG(
-			LogTemp,
+			LogActionDemo,
 			Warning,
 			TEXT("[ActionDemo] Weapon spawn failed. Owner=%s WeaponClass=%s"),
 			*GetNameSafe(OwningCharacter),

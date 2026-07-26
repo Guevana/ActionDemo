@@ -1,4 +1,5 @@
 #include "AbilitySystem/ADAbilitySystemComponent.h"
+#include "Core/ADLog.h"
 
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
@@ -13,27 +14,11 @@ bool UADAbilitySystemComponent::TryActivateAbilityByInputTag(const FGameplayTag&
 		return false;
 	}
 
-	for (FGameplayAbilitySpec& AbilitySpec : GetActivatableAbilities())
-	{
-		const UADGameplayAbility* AbilityCDO = Cast<UADGameplayAbility>(AbilitySpec.Ability);
-		if (AbilityCDO == nullptr || !AbilityCDO->InputTag.MatchesTagExact(InputTag))
-		{
-			continue;
-		}
-
-		if (AbilitySpec.IsActive() && AbilityCDO->bCancelAbilityOnRepeatedInput)
-		{
-			CancelAbilityHandle(AbilitySpec.Handle);
-			return true;
-		}
-
-		if (TryActivateAbilitySpecWithCancelCheck(AbilitySpec, InputTag, bHighPriorityCancelInput))
-		{
-			return true;
-		}
-	}
-
-	return false;
+	return TryActivateFirstMatchingSpec(
+		[&InputTag](const UADGameplayAbility& Ability) { return Ability.InputTag.MatchesTagExact(InputTag); },
+		InputTag,
+		bHighPriorityCancelInput,
+		/*bCancelWhenActiveAndRepeatable=*/true);
 }
 
 bool UADAbilitySystemComponent::TryActivateGrantedAbilityByActionTag(
@@ -46,12 +31,31 @@ bool UADAbilitySystemComponent::TryActivateGrantedAbilityByActionTag(
 		return false;
 	}
 
+	return TryActivateFirstMatchingSpec(
+		[&ActionTag](const UADGameplayAbility& Ability) { return Ability.AbilityTag.MatchesTagExact(ActionTag); },
+		SourceInputTag,
+		bHighPriorityCancelInput,
+		/*bCancelWhenActiveAndRepeatable=*/false);
+}
+
+bool UADAbilitySystemComponent::TryActivateFirstMatchingSpec(
+	TFunctionRef<bool(const UADGameplayAbility&)> Predicate,
+	const FGameplayTag& SourceInputTag,
+	bool bHighPriorityCancelInput,
+	bool bCancelWhenActiveAndRepeatable)
+{
 	for (FGameplayAbilitySpec& AbilitySpec : GetActivatableAbilities())
 	{
 		const UADGameplayAbility* AbilityCDO = Cast<UADGameplayAbility>(AbilitySpec.Ability);
-		if (AbilityCDO == nullptr || !AbilityCDO->AbilityTag.MatchesTagExact(ActionTag))
+		if (AbilityCDO == nullptr || !Predicate(*AbilityCDO))
 		{
 			continue;
+		}
+
+		if (bCancelWhenActiveAndRepeatable && AbilitySpec.IsActive() && AbilityCDO->bCancelAbilityOnRepeatedInput)
+		{
+			CancelAbilityHandle(AbilitySpec.Handle);
+			return true;
 		}
 
 		if (TryActivateAbilitySpecWithCancelCheck(AbilitySpec, SourceInputTag, bHighPriorityCancelInput))
@@ -84,7 +88,7 @@ bool UADAbilitySystemComponent::TryActivateAbilitySpecWithCancelCheck(
 		if (!CancelDecision.bCanActivateTarget)
 		{
 			UE_LOG(
-				LogTemp,
+				LogActionDemo,
 				Verbose,
 				TEXT("[ActionDemo] Ability activation rejected by cancel rule. SourceInput=%s TargetAbility=%s Failure=%d"),
 				*SourceInputTag.ToString(),

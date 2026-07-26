@@ -1,4 +1,5 @@
 #include "AI/ADEnemyAIController.h"
+#include "Core/ADLog.h"
 
 #include "Character/Base/ADCharacterBase.h"
 #include "Character/Enemy/ADEnemyCharacter.h"
@@ -181,11 +182,11 @@ void AADEnemyAIController::SetCombatTarget(AActor* NewTarget)
 		{
 			TargetCharacter->OnCharacterDeath.AddUniqueDynamic(this, &AADEnemyAIController::HandleCombatTargetDeath);
 		}
-		UE_LOG(LogTemp, Log, TEXT("[ActionDemo] Enemy AI target acquired: %s"), *CombatTarget->GetName());
+		UE_LOG(LogActionDemo, Log, TEXT("[ActionDemo] Enemy AI target acquired: %s"), *CombatTarget->GetName());
 	}
 	else
 	{
-		UE_LOG(LogTemp, Log, TEXT("[ActionDemo] Enemy AI target cleared."));
+		UE_LOG(LogActionDemo, Log, TEXT("[ActionDemo] Enemy AI target cleared."));
 	}
 
 	SyncCombatTargetToPawn();
@@ -236,12 +237,12 @@ void AADEnemyAIController::HandleCombatTargetDeath(AADCharacterBase* DeadCharact
 
 bool AADEnemyAIController::IsValidCombatTarget(const AActor* Actor) const
 {
-	const AADCharacterBase* TargetCharacter = Cast<AADCharacterBase>(Actor);
-	if (!IsValid(Actor) || Actor == GetPawn() || TargetCharacter == nullptr || TargetCharacter->IsDead())
+	if (!AADCharacterBase::IsAliveCombatTarget(Actor, GetPawn()))
 	{
 		return false;
 	}
 
+	//TODO 阵营判定目前以“玩家控制”代替，后续接入 GenericTeamId 后替换。
 	const APawn* TargetPawn = Cast<APawn>(Actor);
 	return TargetPawn != nullptr && TargetPawn->IsPlayerControlled();
 }

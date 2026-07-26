@@ -1,4 +1,5 @@
 #include "Tree/StateTree/Conditions/ADStateTreeCondition_BufferedInputMatchesTag.h"
+#include "Core/ADLog.h"
 
 #include "Character/Base/ADCharacterBase.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
@@ -11,7 +12,7 @@ bool UADStateTreeCondition_BufferedInputMatchesTag::TestCondition(FStateTreeExec
 	if (Character == nullptr || Character->GetAbilityQueueComponent() == nullptr || !ExpectedInputTag.IsValid())
 	{
 		UE_LOG(
-			LogTemp,
+			LogActionDemo,
 			Warning,
 			TEXT("[ActionDemo] BufferedInputMatchesTag 条件测试失败：角色、输入队列或输入标签无效。Character为空:%d AbilityQueue为空:%d"),
 			Character == nullptr,

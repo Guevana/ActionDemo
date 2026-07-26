@@ -94,6 +94,14 @@ protected:
 	bool TryHandleLockOnMoveInput(class AADPlayerCharacter* PlayerCharacter, const FVector2D& MovementInput);
 	bool IsValidLockOnMovementTarget(const AActor* TargetActor) const;
 
+public:
+	/** 连段窗口开启时重发仍有效的非 DirectAbility 缓冲输入到 StateTree；输入分发语义统一归 Controller。 */
+	bool TryResendBufferedStateTreeInput();
+
+	/** 取消窗口开启时按缓冲配置重试 DirectAbility 输入。 */
+	bool TryRetryBufferedDirectAbilityInput();
+
+protected:
 	UADInputConfigData* GetResolvedInputConfig() const;
 	const FADAbilityInputBinding* FindInputBindingByAction(const UInputAction* InputAction) const;
 	class AADPlayerCharacter* GetControlledPlayerCharacter() const;

@@ -1,4 +1,5 @@
 #include "Tree/StateTree/Tasks/ADStateTreeTask_PlayMontage.h"
+#include "Core/ADLog.h"
 
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -117,7 +118,7 @@ void UADStateTreeTask_PlayMontage::ExitState(FStateTreeExecutionContext& Context
 	{
 		const AActor* OwnerActor = GetOwnerActor(Context);
 		UE_LOG(
-			LogTemp,
+			LogActionDemo,
 			Warning,
 			TEXT("[ActionDemo] PlayMontage Task failed. Owner=%s Montage=%s StartSection=%s"),
 			*GetNameSafe(OwnerActor),

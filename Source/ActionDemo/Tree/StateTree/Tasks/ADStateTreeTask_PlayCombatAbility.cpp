@@ -1,4 +1,5 @@
 #include "Tree/StateTree/Tasks/ADStateTreeTask_PlayCombatAbility.h"
+#include "Core/ADLog.h"
 
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
@@ -105,7 +106,7 @@ void UADStateTreeTask_PlayCombatAbility::ExitState(FStateTreeExecutionContext& C
 		const AActor* OwnerActor = GetOwnerActor(Context);
 
 		UE_LOG(
-			LogTemp,
+			LogActionDemo,
 			Warning,
 			TEXT("[ActionDemo] PlayCombatAbility Task failed. Owner=%s ActionTag=%s"),
 			*GetNameSafe(OwnerActor),

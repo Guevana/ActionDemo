@@ -276,11 +276,5 @@ void UADLockOnControlComponent::ClearControllerMovementMode() const
 
 bool UADLockOnControlComponent::IsValidLockTarget(const AActor* Target) const
 {
-	if (!IsValid(Target) || Target == OwnerCharacter)
-	{
-		return false;
-	}
-
-	const AADCharacterBase* TargetCharacter = Cast<AADCharacterBase>(Target);
-	return TargetCharacter != nullptr && !TargetCharacter->IsDead();
+	return AADCharacterBase::IsAliveCombatTarget(Target, OwnerCharacter);
 }

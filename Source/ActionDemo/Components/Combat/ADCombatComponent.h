@@ -169,6 +169,9 @@ protected:
 	/** 当取消窗口刚开启时广播一次。 */
 	void BroadcastCancelWindowOpenedIfNeeded(FGameplayTag WindowTag, bool bWasWindowActive);
 
+	/** 命中/极限闪避共用的 GameplayEvent 构造入口。 */
+	FGameplayEventData BuildHitGameplayEventData(const FADCombatHitEventData& HitData, const FGameplayTag& EventTag, bool bIncludeDamageEffectClass) const;
+
 	void SendHitGameplayEvent(const FADCombatHitEventData& HitData) const;
 
 	bool TryHandlePerfectDodge(const FADCombatHitEventData& HitData) const;

@@ -71,11 +71,7 @@ void UADGameplayAbility_Dodge::ActivateAbility(
 	}
 
 	K2_OnAbilityActivated();
-	ActiveDodge(
-		bHasDodgeInputDirection,
-		DodgeInputWorldDirection,
-		DodgeInputLocalDirection,
-		DodgeBlendSpaceInput);
+	PlayDodgeMontage();
 
 	TryFinishDodge();
 }
@@ -170,25 +166,17 @@ void UADGameplayAbility_Dodge::BeginDodgeWindows(const FGameplayAbilityActorInfo
 
 void UADGameplayAbility_Dodge::RemoveInvincibleTag()
 {
-	if (!bInvincibleTagAdded)
-	{
-		return;
-	}
-
-	if (const FGameplayAbilityActorInfo* ActorInfo = GetCurrentActorInfo())
-	{
-		if (ActorInfo->AbilitySystemComponent != nullptr)
-		{
-			ActorInfo->AbilitySystemComponent->RemoveLooseGameplayTag(ADGameplayTags::Status_Invincible);
-		}
-	}
-
-	bInvincibleTagAdded = false;
+	RemoveDodgeWindowTag(ADGameplayTags::Status_Invincible, bInvincibleTagAdded);
 }
 
 void UADGameplayAbility_Dodge::RemovePerfectDodgeTag()
 {
-	if (!bPerfectDodgeTagAdded)
+	RemoveDodgeWindowTag(ADGameplayTags::State_Dodge_Perfect, bPerfectDodgeTagAdded);
+}
+
+void UADGameplayAbility_Dodge::RemoveDodgeWindowTag(const FGameplayTag& WindowTag, bool& bTagAddedFlag)
+{
+	if (!bTagAddedFlag)
 	{
 		return;
 	}
@@ -197,11 +185,11 @@ void UADGameplayAbility_Dodge::RemovePerfectDodgeTag()
 	{
 		if (ActorInfo->AbilitySystemComponent != nullptr)
 		{
-			ActorInfo->AbilitySystemComponent->RemoveLooseGameplayTag(ADGameplayTags::State_Dodge_Perfect);
+			ActorInfo->AbilitySystemComponent->RemoveLooseGameplayTag(WindowTag);
 		}
 	}
 
-	bPerfectDodgeTagAdded = false;
+	bTagAddedFlag = false;
 }
 
 void UADGameplayAbility_Dodge::TryFinishDodge()
@@ -245,10 +233,8 @@ void UADGameplayAbility_Dodge::HandlePerfectDodgeEvent(FGameplayEventData Payloa
 	K2_OnPerfectDodgeTriggered(Payload);
 }
 
-bool UADGameplayAbility_Dodge::ActiveDodge(bool bHasInputDirection, FVector WorldDirection,
-	FVector LocalDirection, FVector2D BlendSpaceInput)
+bool UADGameplayAbility_Dodge::PlayDodgeMontage()
 {
-
 	DodgeMontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
 		this,
 		TEXT("DodgeMontage"),

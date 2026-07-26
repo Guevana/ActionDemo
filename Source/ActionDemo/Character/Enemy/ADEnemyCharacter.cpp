@@ -1,4 +1,5 @@
 #include "Character/Enemy/ADEnemyCharacter.h"
+#include "Core/ADLog.h"
 
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
@@ -51,7 +52,7 @@ void AADEnemyCharacter::ReceiveCombatHit_Implementation(const FADCombatHitEventD
 	LastHitInstigator = HitData.InstigatorCharacter;
 
 	UE_LOG(
-		LogTemp,
+		LogActionDemo,
 		Log,
 		TEXT("[ActionDemo] Enemy hit received. Enemy=%s Instigator=%s Action=%s"),
 		*GetName(),
@@ -74,59 +75,25 @@ void AADEnemyCharacter::HandleDeath_Implementation()
 
 void AADEnemyCharacter::GrantStartupAbilitiesFromConfig()
 {
-	if (bStartupAbilitiesGranted || !HasAuthority() || GetADAbilitySystemComponent() == nullptr)
+	if (bConfigStartupAbilitiesGranted || !HasAuthority() || GetADAbilitySystemComponent() == nullptr)
 	{
 		return;
 	}
 
 	ApplyStartupAttributeEffectsFromConfig();
 
-	TSet<UClass*> GrantedAbilityClasses;
-	auto GrantAbility = [this, &GrantedAbilityClasses](const TSubclassOf<UADGameplayAbility>& AbilityClass)
-	{
-		UClass* AbilityClassObject = AbilityClass.Get();
-		if (AbilityClassObject == nullptr || GrantedAbilityClasses.Contains(AbilityClassObject))
-		{
-			return;
-		}
-
-		GrantedAbilityClasses.Add(AbilityClassObject);
-		FGameplayAbilitySpec AbilitySpec(AbilityClassObject, 1, INDEX_NONE, this);
-		GetADAbilitySystemComponent()->GiveAbility(AbilitySpec);
-	};
-
 	if (EnemyConfig != nullptr)
 	{
-		for (const TSubclassOf<UADGameplayAbility>& AbilityClass : EnemyConfig->StartupAbilities)
-		{
-			GrantAbility(AbilityClass);
-		}
+		GrantAbilityClasses(EnemyConfig->StartupAbilities);
 	}
 
-	bStartupAbilitiesGranted = true;
+	bConfigStartupAbilitiesGranted = true;
 }
 
 void AADEnemyCharacter::ApplyStartupAttributeEffectsFromConfig()
 {
-	if (EnemyConfig == nullptr || GetADAbilitySystemComponent() == nullptr)
+	if (EnemyConfig != nullptr)
 	{
-		return;
-	}
-
-	UADAbilitySystemComponent* ASC = GetADAbilitySystemComponent();
-	for (const TSubclassOf<UGameplayEffect>& EffectClass : EnemyConfig->StartupAttributeEffects)
-	{
-		if (EffectClass == nullptr)
-		{
-			continue;
-		}
-
-		FGameplayEffectContextHandle EffectContext = ASC->MakeEffectContext();
-		EffectContext.AddSourceObject(this);
-		FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(EffectClass, 1.0f, EffectContext);
-		if (SpecHandle.IsValid() && SpecHandle.Data.IsValid())
-		{
-			ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
-		}
+		ApplyEffectClassesToSelf(EnemyConfig->StartupAttributeEffects);
 	}
 }

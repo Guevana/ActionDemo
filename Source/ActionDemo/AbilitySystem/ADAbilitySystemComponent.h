@@ -30,6 +30,13 @@ public:
 	bool CancelActiveAttackAbilities();
 
 protected:
+	/** 在已授予 Ability 中激活第一个满足谓词的实例；bCancelWhenActiveAndRepeatable 控制重复输入取消语义。 */
+	bool TryActivateFirstMatchingSpec(
+		TFunctionRef<bool(const class UADGameplayAbility&)> Predicate,
+		const FGameplayTag& SourceInputTag,
+		bool bHighPriorityCancelInput,
+		bool bCancelWhenActiveAndRepeatable);
+
 	bool TryActivateAbilitySpecWithCancelCheck(
 		FGameplayAbilitySpec& AbilitySpec,
 		const FGameplayTag& SourceInputTag,

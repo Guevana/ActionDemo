@@ -76,11 +76,9 @@ protected:
 	UFUNCTION()
 	void HandleHitReactFinished();
 
+	/** 受击 Montage 被覆盖/中断或 Task 被取消时统一结束硬直（两种委托语义一致，共用一个处理器）。 */
 	UFUNCTION()
-	void HandleHitReactMontageInterrupted();
-
-	UFUNCTION()
-	void HandleHitReactMontageCancelled();
+	void HandleHitReactMontageAborted();
 
 	TSubclassOf<UGameplayEffect> ResolveDamageEffectClass(const FGameplayEventData* TriggerEventData) const;
 

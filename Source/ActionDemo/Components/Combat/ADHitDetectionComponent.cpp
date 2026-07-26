@@ -1,4 +1,5 @@
 #include "Components/Combat/ADHitDetectionComponent.h"
+#include "Core/ADLog.h"
 
 #include "Character/Base/ADCharacterBase.h"
 #include "Components/Combat/ADCombatComponent.h"
@@ -57,7 +58,7 @@ void UADHitDetectionComponent::BeginHitWindowFromMesh(const FADHitDetectionWindo
 	bHasPreviousTraceTransform = true;
 
 	UE_LOG(
-		LogTemp,
+		LogActionDemo,
 		Log,
 		TEXT("[ActionDemo] Hit window begin. EventTag=%s Source=%s Mesh=%s StartSocket=%s EndSocket=%s"),
 		*ActiveConfig.HitEventTag.ToString(),
@@ -153,7 +154,7 @@ void UADHitDetectionComponent::EndHitWindow()
 
 	ResetHitWindowState();
 
-	UE_LOG(LogTemp, Log, TEXT("[ActionDemo] Hit window end."));
+	UE_LOG(LogActionDemo, Log, TEXT("[ActionDemo] Hit window end."));
 }
 
 USkeletalMeshComponent* UADHitDetectionComponent::ResolveSocketSourceMesh(USkeletalMeshComponent* NotifySourceMeshComp) const
@@ -163,7 +164,7 @@ USkeletalMeshComponent* UADHitDetectionComponent::ResolveSocketSourceMesh(USkele
 	case EADHitDetectionSocketSource::CharacterMesh:
 		if (NotifySourceMeshComp == nullptr)
 		{
-			UE_LOG(LogTemp, Warning, TEXT("[ActionDemo] Hit window skipped: character mesh source is invalid."));
+			UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] Hit window skipped: character mesh source is invalid."));
 		}
 		return NotifySourceMeshComp;
 
@@ -172,14 +173,14 @@ USkeletalMeshComponent* UADHitDetectionComponent::ResolveSocketSourceMesh(USkele
 			const AADCharacterBase* OwnerCharacter = Cast<AADCharacterBase>(GetOwner());
 			if (OwnerCharacter == nullptr)
 			{
-				UE_LOG(LogTemp, Warning, TEXT("[ActionDemo] Hit window skipped: weapon socket source requires AADCharacterBase owner."));
+				UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] Hit window skipped: weapon socket source requires AADCharacterBase owner."));
 				return nullptr;
 			}
 
 			const UADWeaponManagerComponent* WeaponManager = OwnerCharacter->GetWeaponManagerComponent();
 			if (WeaponManager == nullptr || !WeaponManager->HasEquippedWeapon())
 			{
-				UE_LOG(LogTemp, Warning, TEXT("[ActionDemo] Hit window skipped: SocketSource is EquippedWeapon but no equipped weapon is set."));
+				UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] Hit window skipped: SocketSource is EquippedWeapon but no equipped weapon is set."));
 				return nullptr;
 			}
 
@@ -188,7 +189,7 @@ USkeletalMeshComponent* UADHitDetectionComponent::ResolveSocketSourceMesh(USkele
 			if (WeaponMeshComponent == nullptr)
 			{
 				UE_LOG(
-					LogTemp,
+					LogActionDemo,
 					Warning,
 					TEXT("[ActionDemo] Hit window skipped: equipped weapon has no weapon mesh. Weapon=%s"),
 					*GetNameSafe(EquippedWeapon));
@@ -197,7 +198,7 @@ USkeletalMeshComponent* UADHitDetectionComponent::ResolveSocketSourceMesh(USkele
 		}
 
 	default:
-		UE_LOG(LogTemp, Warning, TEXT("[ActionDemo] Hit window skipped: unknown socket source."));
+		UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] Hit window skipped: unknown socket source."));
 		return nullptr;
 	}
 }
@@ -213,20 +214,20 @@ bool UADHitDetectionComponent::BuildSocketTraceShape(
 	const USkeletalMeshComponent* SourceMeshComp = ActiveSourceMeshComponent;
 	if (OwnerActor == nullptr || SourceMeshComp == nullptr)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[ActionDemo] Hit window skipped: source mesh is invalid."));
+		UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] Hit window skipped: source mesh is invalid."));
 		return false;
 	}
 
 	if (ActiveConfig.StartSocketName.IsNone() || ActiveConfig.EndSocketName.IsNone())
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[ActionDemo] Hit window skipped: start or end socket name is None."));
+		UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] Hit window skipped: start or end socket name is None."));
 		return false;
 	}
 
 	if (!SourceMeshComp->DoesSocketExist(ActiveConfig.StartSocketName) || !SourceMeshComp->DoesSocketExist(ActiveConfig.EndSocketName))
 	{
 		UE_LOG(
-			LogTemp,
+			LogActionDemo,
 			Warning,
 			TEXT("[ActionDemo] Hit window skipped: missing socket. Mesh=%s StartSocket=%s Exists=%d EndSocket=%s Exists=%d"),
 			*GetNameSafe(SourceMeshComp),
@@ -248,7 +249,7 @@ bool UADHitDetectionComponent::BuildSocketTraceShape(
 	if (AxisLength < MinSocketAxisLength)
 	{
 		UE_LOG(
-			LogTemp,
+			LogActionDemo,
 			Warning,
 			TEXT("[ActionDemo] Hit window skipped: socket axis is too short. StartSocket=%s EndSocket=%s Length=%.2f"),
 			*ActiveConfig.StartSocketName.ToString(),
@@ -345,7 +346,7 @@ void UADHitDetectionComponent::ProcessHitResult(const FHitResult& HitResult)
 	}
 
 	UE_LOG(
-		LogTemp,
+		LogActionDemo,
 		Log,
 		TEXT("[ActionDemo] Hit confirmed. Source=%s Target=%s Action=%s Event=%s"),
 		*OwnerCharacter->GetName(),

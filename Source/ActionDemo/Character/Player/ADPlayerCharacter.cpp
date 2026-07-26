@@ -7,6 +7,7 @@
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Components/StateTreeComponent.h"
 #include "Components/Target/ADLockOnControlComponent.h"
+#include "Game/ADPlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 
 AADPlayerCharacter::AADPlayerCharacter(const FObjectInitializer& ObjectInitializer)
@@ -62,40 +63,17 @@ UADPlayerAttributeSet* AADPlayerCharacter::GetADPlayerAttributeSet() const
 
 void AADPlayerCharacter::HandleComboWindowOpened()
 {
-	UADAbilityQueueComponent* QueueComponent = GetAbilityQueueComponent();
-	if (QueueComponent == nullptr || CombatStateTreeComponent == nullptr || !CombatStateTreeComponent->IsRunning())
+	// 输入分发与重发语义统一归 PlayerController；角色只负责把窗口时机转发过去。
+	if (AADPlayerController* PlayerController = Cast<AADPlayerController>(GetController()))
 	{
-		return;
-	}
-
-	if (QueueComponent->IsBufferedInputForDirectAbility())
-	{
-		return;
-	}
-
-	const FGameplayTag BufferedInputTag = QueueComponent->GetBufferedInputTag();
-	if (QueueComponent->HasBufferedInput() && BufferedInputTag.IsValid())
-	{
-		CombatStateTreeComponent->SendStateTreeEvent(BufferedInputTag);
+		PlayerController->TryResendBufferedStateTreeInput();
 	}
 }
 
 void AADPlayerCharacter::HandleTaggedCancelWindowOpened(FGameplayTag WindowTag)
 {
-	UADAbilityQueueComponent* QueueComponent = GetAbilityQueueComponent();
-	if (QueueComponent == nullptr || GetADAbilitySystemComponent() == nullptr || !QueueComponent->IsBufferedInputForDirectAbility())
+	if (AADPlayerController* PlayerController = Cast<AADPlayerController>(GetController()))
 	{
-		return;
-	}
-
-	const FGameplayTag BufferedInputTag = QueueComponent->GetBufferedInputTag();
-	if (!BufferedInputTag.IsValid())
-	{
-		return;
-	}
-
-	if (GetADAbilitySystemComponent()->TryActivateAbilityByInputTag(BufferedInputTag, QueueComponent->IsBufferedInputHighPriority()))
-	{
-		QueueComponent->ClearBufferedInput();
+		PlayerController->TryRetryBufferedDirectAbilityInput();
 	}
 }

@@ -68,6 +68,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	bool IsDead() const;
 
+	/** 通用战斗目标存活校验：目标有效、不是 IgnoredActor、是战斗角色且未死亡。全项目统一入口，不要再各自复制该判定。 */
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
+	static bool IsAliveCombatTarget(const AActor* Candidate, const AActor* IgnoredActor = nullptr);
+
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	bool IsHitReacting() const;
 
@@ -158,9 +162,15 @@ protected:
 	
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Character")
 	virtual void GrantStartupAbilities();
-	
+
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Character")
 	virtual void ApplyStartupAttributeEffects();
+
+	/** 授予一组 Ability 类（同类去重）；玩家与敌人的启动授予统一走这里，不要各自复制授予循环。 */
+	void GrantAbilityClasses(const TArray<TSubclassOf<UADGameplayAbility>>& AbilityClasses);
+
+	/** 以自身为来源把一组 GE 应用到自身 ASC；启动属性配置统一走这里。 */
+	void ApplyEffectClassesToSelf(const TArray<TSubclassOf<UGameplayEffect>>& EffectClasses);
 
 	void BindAttributeDelegates();
 

@@ -56,5 +56,6 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Enemy")
 	TObjectPtr<AADCharacterBase> LastHitInstigator = nullptr;
 
-	bool bStartupAbilitiesGranted = false;
+	/** 敌人配置授予闩锁；与基类 bStartupAbilitiesGranted（守护基类 StartupAbilities 数组）分开，避免同名遮蔽。 */
+	bool bConfigStartupAbilitiesGranted = false;
 };

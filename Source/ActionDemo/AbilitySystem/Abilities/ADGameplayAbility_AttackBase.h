@@ -76,13 +76,9 @@ protected:
 	UFUNCTION()
 	void HandleAttackMontageCompleted();
 
-	/** Montage 被其他动画覆盖或中断时取消 Ability。 */
+	/** Montage 被覆盖/中断或 Task 被取消时统一取消 Ability（两种委托语义一致，共用一个处理器）。 */
 	UFUNCTION()
-	void HandleAttackMontageInterrupted();
-
-	/** Montage Task 被 Ability 取消时的回调。 */
-	UFUNCTION()
-	void HandleAttackMontageCancelled();
+	void HandleAttackMontageAborted();
 
 	/** 蓝图层攻击开始回调。 */
 	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Attack", meta = (DisplayName = "On Attack Started"))

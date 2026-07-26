@@ -181,6 +181,66 @@ void AADPlayerController::Ability_HandleConfiguredCombatInput(
 	}
 }
 
+bool AADPlayerController::TryResendBufferedStateTreeInput()
+{
+	AADPlayerCharacter* PlayerCharacter = GetControlledPlayerCharacter();
+	if (PlayerCharacter == nullptr)
+	{
+		return false;
+	}
+
+	UADAbilityQueueComponent* QueueComponent = PlayerCharacter->GetAbilityQueueComponent();
+	UStateTreeComponent* CombatStateTreeComponent = PlayerCharacter->GetCombatStateTreeComponent();
+	if (QueueComponent == nullptr || CombatStateTreeComponent == nullptr || !CombatStateTreeComponent->IsRunning())
+	{
+		return false;
+	}
+
+	if (QueueComponent->IsBufferedInputForDirectAbility())
+	{
+		return false;
+	}
+
+	const FGameplayTag BufferedInputTag = QueueComponent->GetBufferedInputTag();
+	if (QueueComponent->HasBufferedInput() && BufferedInputTag.IsValid())
+	{
+		CombatStateTreeComponent->SendStateTreeEvent(BufferedInputTag);
+		return true;
+	}
+
+	return false;
+}
+
+bool AADPlayerController::TryRetryBufferedDirectAbilityInput()
+{
+	AADPlayerCharacter* PlayerCharacter = GetControlledPlayerCharacter();
+	if (PlayerCharacter == nullptr)
+	{
+		return false;
+	}
+
+	UADAbilityQueueComponent* QueueComponent = PlayerCharacter->GetAbilityQueueComponent();
+	UADAbilitySystemComponent* ASC = PlayerCharacter->GetADAbilitySystemComponent();
+	if (QueueComponent == nullptr || ASC == nullptr || !QueueComponent->IsBufferedInputForDirectAbility())
+	{
+		return false;
+	}
+
+	const FGameplayTag BufferedInputTag = QueueComponent->GetBufferedInputTag();
+	if (!BufferedInputTag.IsValid())
+	{
+		return false;
+	}
+
+	if (ASC->TryActivateAbilityByInputTag(BufferedInputTag, QueueComponent->IsBufferedInputHighPriority()))
+	{
+		QueueComponent->ClearBufferedInput();
+		return true;
+	}
+
+	return false;
+}
+
 void AADPlayerController::Ability_HandleMoveInput(
 	FInputActionValue ActionValue, 
 	float ElapsedTime, 
@@ -278,8 +338,7 @@ bool AADPlayerController::TryHandleLockOnMoveInput(AADPlayerCharacter* PlayerCha
 
 bool AADPlayerController::IsValidLockOnMovementTarget(const AActor* TargetActor) const
 {
-	const AADCharacterBase* TargetCharacter = Cast<AADCharacterBase>(TargetActor);
-	return IsValid(TargetActor) && TargetActor != GetPawn() && TargetCharacter != nullptr && !TargetCharacter->IsDead();
+	return AADCharacterBase::IsAliveCombatTarget(TargetActor, GetPawn());
 }
 
 void AADPlayerController::Ability_HandleLookInput(FInputActionValue ActionValue, 

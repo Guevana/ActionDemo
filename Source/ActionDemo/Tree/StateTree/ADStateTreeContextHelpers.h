@@ -6,21 +6,7 @@
 
 namespace ADStateTreeContextHelpers
 {
-	inline AADCharacterBase* ResolveCharacter(AActor* OwnerActor)
-	{
-		if (AADCharacterBase* Character = Cast<AADCharacterBase>(OwnerActor))
-		{
-			return Character;
-		}
-
-		if (AController* Controller = Cast<AController>(OwnerActor))
-		{
-			return Cast<AADCharacterBase>(Controller->GetPawn());
-		}
-
-		return nullptr;
-	}
-
+	/** 兼容 Character 与 Controller 两种 StateTree Owner 的角色解析；const/非 const 共用同一实现。 */
 	inline const AADCharacterBase* ResolveCharacter(const AActor* OwnerActor)
 	{
 		if (const AADCharacterBase* Character = Cast<AADCharacterBase>(OwnerActor))
@@ -34,5 +20,10 @@ namespace ADStateTreeContextHelpers
 		}
 
 		return nullptr;
+	}
+
+	inline AADCharacterBase* ResolveCharacter(AActor* OwnerActor)
+	{
+		return const_cast<AADCharacterBase*>(ResolveCharacter(static_cast<const AActor*>(OwnerActor)));
 	}
 }

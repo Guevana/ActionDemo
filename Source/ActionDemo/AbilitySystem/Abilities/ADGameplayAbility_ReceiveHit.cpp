@@ -1,4 +1,5 @@
 #include "AbilitySystem/Abilities/ADGameplayAbility_ReceiveHit.h"
+#include "Core/ADLog.h"
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystem/ADAbilitySystemComponent.h"
@@ -131,7 +132,7 @@ float UADGameplayAbility_ReceiveHit::ApplyDamageEffect(
 	const TSubclassOf<UGameplayEffect> DamageEffectClass = ResolveDamageEffectClass(TriggerEventData);
 	if (DamageEffectClass == nullptr)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[ActionDemo] ReceiveHit has no damage effect class."));
+		UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] ReceiveHit has no damage effect class."));
 		return 0.0f;
 	}
 
@@ -177,7 +178,7 @@ float UADGameplayAbility_ReceiveHit::ApplyDamageEffect(
 	const float ActualDamage = FMath::Max(0.0f, HealthBefore - HealthAfter);
 
 	UE_LOG(
-		LogTemp,
+		LogActionDemo,
 		Log,
 		TEXT("[ActionDemo] ReceiveHit applied damage effect. Target=%s Effect=%s Damage=%.1f"),
 		ActorInfo->AvatarActor.IsValid() ? *ActorInfo->AvatarActor->GetName() : TEXT("None"),
@@ -298,8 +299,8 @@ void UADGameplayAbility_ReceiveHit::PlayHitReactMontage()
 		return;
 	}
 
-	HitReactMontageTask->OnInterrupted.AddDynamic(this, &UADGameplayAbility_ReceiveHit::HandleHitReactMontageInterrupted);
-	HitReactMontageTask->OnCancelled.AddDynamic(this, &UADGameplayAbility_ReceiveHit::HandleHitReactMontageCancelled);
+	HitReactMontageTask->OnInterrupted.AddDynamic(this, &UADGameplayAbility_ReceiveHit::HandleHitReactMontageAborted);
+	HitReactMontageTask->OnCancelled.AddDynamic(this, &UADGameplayAbility_ReceiveHit::HandleHitReactMontageAborted);
 	HitReactMontageTask->ReadyForActivation();
 }
 
@@ -313,17 +314,7 @@ void UADGameplayAbility_ReceiveHit::HandleHitReactFinished()
 	EndAbility(CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, false);
 }
 
-void UADGameplayAbility_ReceiveHit::HandleHitReactMontageInterrupted()
-{
-	if (bIsAbilityEnding)
-	{
-		return;
-	}
-
-	EndAbility(CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, true);
-}
-
-void UADGameplayAbility_ReceiveHit::HandleHitReactMontageCancelled()
+void UADGameplayAbility_ReceiveHit::HandleHitReactMontageAborted()
 {
 	if (bIsAbilityEnding)
 	{

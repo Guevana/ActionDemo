@@ -1,4 +1,5 @@
 #include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
+#include "Core/ADLog.h"
 
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
@@ -34,7 +35,7 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 
 	if (ActionData == nullptr)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[ActionDemo] Attack ability %s has no ActionData."), *GetNameSafe(GetClass()));
+		UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] Attack ability %s has no ActionData."), *GetNameSafe(GetClass()));
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
@@ -142,12 +143,7 @@ void UADGameplayAbility_AttackBase::ClearLockOnWarpTarget() const
 bool UADGameplayAbility_AttackBase::IsValidLockOnWarpTarget(const AActor* TargetActor) const
 {
 	const AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActorFromActorInfo());
-	const AADCharacterBase* TargetCharacter = Cast<AADCharacterBase>(TargetActor);
-	return Character != nullptr &&
-		IsValid(TargetActor) &&
-		TargetActor != Character &&
-		TargetCharacter != nullptr &&
-		!TargetCharacter->IsDead();
+	return Character != nullptr && AADCharacterBase::IsAliveCombatTarget(TargetActor, Character);
 }
 
 void UADGameplayAbility_AttackBase::NotifyAttackStarted()
@@ -202,8 +198,8 @@ bool UADGameplayAbility_AttackBase::PlayAttackMontage()
 	}
 
 	AttackMontageTask->OnCompleted.AddDynamic(this, &UADGameplayAbility_AttackBase::HandleAttackMontageCompleted);
-	AttackMontageTask->OnInterrupted.AddDynamic(this, &UADGameplayAbility_AttackBase::HandleAttackMontageInterrupted);
-	AttackMontageTask->OnCancelled.AddDynamic(this, &UADGameplayAbility_AttackBase::HandleAttackMontageCancelled);
+	AttackMontageTask->OnInterrupted.AddDynamic(this, &UADGameplayAbility_AttackBase::HandleAttackMontageAborted);
+	AttackMontageTask->OnCancelled.AddDynamic(this, &UADGameplayAbility_AttackBase::HandleAttackMontageAborted);
 	AttackMontageTask->ReadyForActivation();
 	return true;
 }
@@ -287,7 +283,7 @@ void UADGameplayAbility_AttackBase::HandleAttackFinishedEvent(FGameplayEventData
 	if (EventSourceObject != ActionData->AttackMontage)
 	{
 		UE_LOG(
-			LogTemp,
+			LogActionDemo,
 			Verbose,
 			TEXT("[ActionDemo] Ignore attack finished notify from mismatched animation. Ability=%s ExpectedMontage=%s EventSource=%s"),
 			*GetNameSafe(GetClass()),
@@ -311,7 +307,7 @@ void UADGameplayAbility_AttackBase::HandleAttackMontageCompleted()
 	if (!bAttackFinishedReceived)
 	{
 		UE_LOG(
-			LogTemp,
+			LogActionDemo,
 			Error,
 			TEXT("[ActionDemo] Attack montage completed without AD Attack Finished notify. Ability=%s Montage=%s ActionTag=%s. Ability will remain active until cancelled."),
 			*GetNameSafe(GetClass()),
@@ -320,17 +316,7 @@ void UADGameplayAbility_AttackBase::HandleAttackMontageCompleted()
 	}
 }
 
-void UADGameplayAbility_AttackBase::HandleAttackMontageInterrupted()
-{
-	if (bIsAbilityEnding)
-	{
-		return;
-	}
-
-	EndAbility(this->CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, true);
-}
-
-void UADGameplayAbility_AttackBase::HandleAttackMontageCancelled()
+void UADGameplayAbility_AttackBase::HandleAttackMontageAborted()
 {
 	if (bIsAbilityEnding)
 	{

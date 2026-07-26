@@ -116,6 +116,17 @@ bool AADCharacterBase::IsDead() const
 	return bIsDead;
 }
 
+bool AADCharacterBase::IsAliveCombatTarget(const AActor* Candidate, const AActor* IgnoredActor)
+{
+	if (!IsValid(Candidate) || Candidate == IgnoredActor)
+	{
+		return false;
+	}
+
+	const AADCharacterBase* CandidateCharacter = Cast<AADCharacterBase>(Candidate);
+	return CandidateCharacter != nullptr && !CandidateCharacter->IsDead();
+}
+
 bool AADCharacterBase::IsHitReacting() const
 {
 	return AbilitySystemComponent != nullptr && AbilitySystemComponent->HasMatchingGameplayTag(ADGameplayTags::State_Hit_React);
@@ -154,34 +165,52 @@ void AADCharacterBase::InitializeAbilityActorInfo()
 
 void AADCharacterBase::GrantStartupAbilities()
 {
-	if (bStartupAbilitiesGranted || !HasAuthority()  || GetADAbilitySystemComponent() == nullptr)
+	if (bStartupAbilitiesGranted || !HasAuthority() || GetADAbilitySystemComponent() == nullptr)
 	{
 		return;
 	}
 
-	for (const TSubclassOf<UADGameplayAbility>& AbilityClass : StartupAbilities)
-	{
-		if (!AbilityClass)
-		{
-			continue;
-		}
-
-		FGameplayAbilitySpec AbilitySpec(AbilityClass, 1, INDEX_NONE, this);
-		GetADAbilitySystemComponent()->GiveAbility(AbilitySpec);
-	}
-
+	GrantAbilityClasses(StartupAbilities);
 	bStartupAbilitiesGranted = true;
 }
 
 void AADCharacterBase::ApplyStartupAttributeEffects()
 {
-	if (GetADAbilitySystemComponent() == nullptr)
+	ApplyEffectClassesToSelf(StartupAttributeEffects);
+}
+
+void AADCharacterBase::GrantAbilityClasses(const TArray<TSubclassOf<UADGameplayAbility>>& AbilityClasses)
+{
+	UADAbilitySystemComponent* ASC = GetADAbilitySystemComponent();
+	if (ASC == nullptr)
 	{
 		return;
 	}
 
+	TSet<UClass*> GrantedAbilityClasses;
+	for (const TSubclassOf<UADGameplayAbility>& AbilityClass : AbilityClasses)
+	{
+		UClass* AbilityClassObject = AbilityClass.Get();
+		if (AbilityClassObject == nullptr || GrantedAbilityClasses.Contains(AbilityClassObject))
+		{
+			continue;
+		}
+
+		GrantedAbilityClasses.Add(AbilityClassObject);
+		FGameplayAbilitySpec AbilitySpec(AbilityClassObject, 1, INDEX_NONE, this);
+		ASC->GiveAbility(AbilitySpec);
+	}
+}
+
+void AADCharacterBase::ApplyEffectClassesToSelf(const TArray<TSubclassOf<UGameplayEffect>>& EffectClasses)
+{
 	UADAbilitySystemComponent* ASC = GetADAbilitySystemComponent();
-	for (const TSubclassOf<UGameplayEffect>& EffectClass : StartupAttributeEffects)
+	if (ASC == nullptr)
+	{
+		return;
+	}
+
+	for (const TSubclassOf<UGameplayEffect>& EffectClass : EffectClasses)
 	{
 		if (EffectClass == nullptr)
 		{
