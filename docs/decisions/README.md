@@ -1,0 +1,27 @@
+# 架构决策记录（ADR）
+
+一事一文，编号递增，**已接受的 ADR 不修改**；推翻时新建 ADR 并在旧文头部标注 `已被 ADR-XXXX 取代`。日常变更历史不进 ADR——git log 是唯一变更史。
+
+模板：
+
+```markdown
+# ADR-NNNN: <标题>
+- 状态：已接受 | 已被 ADR-XXXX 取代（日期）
+- 背景：<当时面对的问题，1-3 句>
+- 决策：<定了什么，1-3 句>
+- 后果：<代价与收益、对后续的约束>
+```
+
+## 索引
+
+| 编号 | 标题 | 状态 |
+|---|---|---|
+| [0001](0001-gas-statetree-component-architecture.md) | GAS + StateTree + 组件化单体架构 | 已接受 |
+| [0002](0002-action-serial-context.md) | 动作实例 Serial 防迟到回调 | 已接受 |
+| [0003](0003-notify-driven-timing.md) | 动画通知作为动作时机唯一来源 | 已接受 |
+| [0004](0004-cancel-rules-in-action-data.md) | 取消关系由 ActionData.CancelRules 数据驱动 | 已接受 |
+| [0005](0005-attribute-split-and-damage-formula.md) | 属性集拆分与伤害公式 | 已接受 |
+| [0006](0006-weapon-facts-in-manager-component.md) | 武器运行时事实收口 WeaponManagerComponent | 已接受 |
+| [0007](0007-statetree-activates-by-actiontag.md) | StateTree 只按 ActionTag 激活 Ability | 已接受 |
+| [0008](0008-dual-character-content.md) | 双角色内容拆分，Feixue 为主验证角色 | 已接受 |
+| [0009](0009-refactor-in-copy-and-docs-rebuild.md) | 重构在项目副本执行；文档系统重建 | 已接受 |

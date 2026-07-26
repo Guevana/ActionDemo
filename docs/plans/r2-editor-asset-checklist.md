@@ -1,6 +1,6 @@
 # R2 编辑器资产整理清单（需在 UE 编辑器内执行）
 
-> 来源：`RefactoringPlan.md` 阶段 R2。以下操作涉及资产移动/改名/引用修复，必须在编辑器（或 AssetTools/Python commandlet）内执行以生成并清理 Redirector；已在无头环境完成的部分（垃圾资产删除、gitignore、utrace 清理）不在此列。
+> 来源：`refactoring-plan.md` 阶段 R2。以下操作涉及资产移动/改名/引用修复，必须在编辑器（或 AssetTools/Python commandlet）内执行以生成并清理 Redirector；已在无头环境完成的部分（垃圾资产删除、gitignore、utrace 清理）不在此列。
 > 纪律：每完成一批就 Fix Up Redirectors + `CompileAllBlueprints -ProjectOnly` + PIE 冒烟（三段连段/锁敌/受击/死亡）。资产移动不与逻辑修改混提交。
 
 ## 1. 引用审计（先做，产出后续步骤的事实依据）
@@ -20,7 +20,7 @@
 - [ ] `BP_Feixue_Controller` → `BP_FeixueController`（与 `BP_BaseManController` 对齐）
 - [ ] `Anim_Ui_Chip_Loop`、`AttackBurst06pro` 等大小写异常在去重时顺带统一
 
-## 3. 目录重组（目标树见 RefactoringPlan.md §6）
+## 3. 目录重组（目标树见 refactoring-plan.md §6）
 - [ ] `Asset/Player/**` → `Characters/BaseMan/{Meshes,Materials,Animations/Sequences,Animations/Montages}`
 - [ ] `Asset/Player_Feixue/**` → `Characters/Feixue/{Meshes,Materials,Animations/Sequences,Animations/Montages,Weapons}`
 - [ ] `Asset/Enemy/**` → `Enemies/CommonMelee/Animations`
@@ -49,7 +49,7 @@
 - [ ] 修复后执行一次干净克隆（或 `git clean -xdf` 后）开图验证零丢引用
 
 ## 7. 验证地图
-- [ ] 按 RefactoringPlan.md §7 场景清单重建 `CombatTestMap`（原 `MCP_CombatTestArena` 从未提交），放入 `Maps/`
+- [ ] 按 refactoring-plan.md §7 场景清单重建 `CombatTestMap`（原 `MCP_CombatTestArena` 从未提交），放入 `Maps/`
 
 ## 8. 资产内旧 GameplayTag 迁移（2026-07-26 CompileAllBlueprints 实证，属于失效数据）
 - [ ] `GA_Enemy_NormalAttack`：`AbilityTag` 与 `ActivationOwnedTags` 仍是旧标签 `Ability.Attack.Light.01`（已不存在）——敌人攻击动作标签当前无效，改为敌人专属动作标签后重存

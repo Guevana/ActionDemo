@@ -1,0 +1,45 @@
+# 模块与类职责
+
+> 类型：Reference。事实源是源码本身；本表只记录"从单个文件读不出来的职责边界"。发现不符以源码为准并修表。
+> 核对方式：对照 `Source/ActionDemo` 目录树。最后核对：2026-07-26
+
+## Runtime 模块 `Source/ActionDemo`
+
+| 目录/类 | 职责 | 不负责 |
+|---|---|---|
+| `Core/Tags/ADGameplayTags.*` | Native GameplayTag 唯一集中声明处 | — |
+| `Core/ADLog.*` | 项目日志类别 `LogActionDemo`（全项目唯一，不用 LogTemp） | — |
+| `Character/Base/ADCharacterBase.*` | 战斗实体基类：组装 ASC/属性集/全部战斗组件，单次 `InitStats` + 可重复 ActorInfo 刷新，统一授予入口 `GrantAbilityClasses`/`ApplyEffectClassesToSelf`，死亡入口与清理，`IsAliveCombatTarget` 全局目标校验 | 战斗细节逻辑 |
+| `Character/Player/ADPlayerCharacter.*` | 相机、玩家 StateTree 组件挂载、把窗口时机转发给 Controller | 输入分发（归 Controller） |
+| `Character/Enemy/ADEnemyCharacter.*` | 敌人配置引用、按 `EnemyConfig` 授予启动 Ability/GE（走基类管线）、受击入口、死亡广播 | 感知/目标/决策（归 AIController） |
+| `Game/ADPlayerController.*` | Enhanced Input 绑定与 MappingContext、战斗输入 DispatchMode 分发、缓冲输入重发/重试、Free/LockOn 移动模式解释 | Ability 授予（归角色） |
+| `AI/ADEnemyAIController.*` | 感知、`CombatTarget` 事实与同步、敌人 StateTree 宿主、死亡停机 | 动作执行 |
+| `AbilitySystem/ADAbilitySystemComponent.*` | 按 InputTag/ActionTag 激活已授予 Ability（统一谓词循环）、激活前取消规则判定、取消活跃攻击 | 取消规则内容（归 CombatComponent/ActionData） |
+| `AbilitySystem/Abilities/ADGameplayAbility.*` | Ability 基类：InputTag/AbilityTag/重复输入取消/是否需要取消规则 | — |
+| `AbilitySystem/Abilities/ADGameplayAbility_AttackBase.*` | 攻击生命周期（Commit/登记上下文/Montage/完成事件/中断处理），参数全部来自 `ActionData` | 动作参数存储 |
+| `AbilitySystem/Abilities/ADGameplayAbility_ReceiveHit.*` | 受击：应用伤害 GE、回传伤害结果、硬直进入与恢复（重触发安全） | 伤害公式（归执行计算） |
+| `AbilitySystem/Abilities/ADGameplayAbility_Dodge.*` | 闪避：方向捕获、无敌/极限窗口、Montage（激活期任务清理） | 位移表现（蓝图/资产） |
+| `AbilitySystem/Abilities/ADGA_Target_Lock.*` | 锁敌开关；目标事实委托 TargetingComponent | 目标选择逻辑 |
+| `AbilitySystem/Attributes/ADBaseAttributeSet.*`（+Player/Enemy 派生） | Health/MaxHealth/AttackPower/Defense/Toughness；Player 加 Stamina/Energy（当前无消费者，占位） | — |
+| `AbilitySystem/Effects/ADGameplayEffect_Damage.*`、`ADDamageExecutionCalculation.*` | 默认即时伤害 GE 与公式执行 | 受击表现 |
+| `AbilitySystem/Data/ADCombatActionData.*` | 动作主数据：Montage/时长/伤害/Motion Warping/CancelRules | 连段跳转（归 StateTree 资产） |
+| `Components/Combat/ADCombatComponent.*` | 动作上下文与 Serial、命名窗口（按标签+来源动画计数）、取消规则判定、命中确认入口与伤害上下文补全、残留 Montage 清理 | 扣血、动作执行 |
+| `Components/Combat/ADHitDetectionComponent.*` | 插槽驱动命中窗口 Sweep、同窗口去重、标准命中数据构造 | 伤害计算与广播语义 |
+| `Components/Combat/ADCombatHitTypes.h`、`ADCombatHitReceiverInterface.h` | 标准命中数据与同步受击接口 | — |
+| `Components/Combat/ADCombatCancelTypes.*` | 取消规则/请求/决策值类型 | — |
+| `Components/Input/ADAbilityQueueComponent.*` | 输入缓冲（有效期、DirectAbility/高优先级标记、消费） | 分发决策 |
+| `Components/Target/ADTargetingComponent.*` | 候选搜索/评分/切换、`CurrentTarget` 唯一事实、目标死亡自动解锁（EndPlay 解绑） | 镜头/移动控制 |
+| `Components/Target/ADLockOnControlComponent.*` | 锁定朝向/镜头插值、移动模式切换协调 | 目标事实 |
+| `Components/Equipment/ADWeaponManagerComponent.*` | 武器生成/附着/切换/显隐碰撞/装备广播的唯一事实源 | 命中判定 |
+| `Components/State/ADCharacterStateTagComponent.*` | 稳定事实标签（`State.Dead/InAir/OnGround`）随 MovementMode 同步 | Ability 临时标签 |
+| `Equipment/ADWeaponBase.*` | 武器 Actor：Mesh + 持有者引用 | 武器管理 |
+| `Tree/StateTree/*` | 玩家/敌人条件、快照 Evaluator、`PlayCombatAbility`（按 ActionTag）、`MoveToEnemyTarget`、`PlayMontage`（仅 ST_Enemy 死亡表现使用，废弃候选） | 伤害/表现编排 |
+| `Animation/Notifies/*` | 四种时机通知：Combo Window / Action Cancel Window / Hit Detection / Attack Finished（均把来源动画传给组件） | 业务规则 |
+| `Tests/ADCombatRulesTests.cpp` | 纯逻辑自动化测试（Serial/窗口隔离/取消矩阵/输入缓冲） | — |
+
+## Editor 模块 `Source/ActionDemoEditor`
+
+| 目录/类 | 职责 |
+|---|---|
+| `RuntimeData/*` | `Window > ActionDemo > Runtime Data Panel`：PIE/SIE 中反射查看任意 ASC Actor 的 Attribute/Tag/Ability，10Hz 刷新 |
+| `Validation/ADCombatAssetValidators.*` | 资产校验器（ActionData/InputConfig/EnemyConfig），规则见 [testing.md](testing.md) |

@@ -1,0 +1,57 @@
+# 战斗运行时链路
+
+> 类型：Explanation。逐条说明战斗的实际运行链路；类职责查 [reference/modules.md](../reference/modules.md)。
+> 状态口径见 [plans/roadmap.md](../plans/roadmap.md)；本文只写"链路怎么走"，不维护验收状态。
+> 最后核对：2026-07-26
+
+## 玩家输入
+
+`AADPlayerController` 读取 `UADInputConfigData` 注入 MappingContext；Move/Look 由 Controller 自身属性绑定，战斗输入统一经 `Ability_HandleConfiguredCombatInput` 按绑定的 `DispatchMode` 分发：
+
+- **BufferedStateTree**（连段类输入，如轻攻击）：写入 `AbilityQueueComponent`（默认 0.35s 有效期）并发送 StateTree 事件。
+- **DirectAbility**（即时输入，如闪避/锁敌）：ASC 先做取消规则判定再激活；失败且绑定配置了 `bBufferIfCancelRejected` 时缓冲，等窗口开启后由 Controller 的 `TryRetryBufferedDirectAbilityInput()` 重试。
+
+连段窗口开启时，`AADPlayerCharacter` 只把时机转发给 Controller 的 `TryResendBufferedStateTreeInput()` 重发缓冲输入——分发语义全部集中在 Controller。
+
+## 轻攻击连段
+
+`Input.Attack.Light` 进缓冲 → StateTree 用 `BufferedInputMatchesTag` + `CombatCurrentAction(In Combo Window)` 条件选择下一段 → `UADStateTreeTask_PlayCombatAbility` 消费输入并按 ActionTag 激活已授予 Ability。前提：当前动作的 `ActionData.CancelRules` 显式配置了"轻攻击 + `Window.Combo`"规则。
+
+## 攻击 Ability 生命周期
+
+`UADGameplayAbility_AttackBase` 要求配置 `ActionData`。Commit 后：写 Motion Warping Target（有锁定目标时）→ 向 `CombatComponent` 登记动作上下文（拿到递增 Serial）→ 监听 `Event.Attack.Finished` → 播 Montage。
+
+- 正常完成：Montage 中的 `AD Attack Finished` 单帧通知发事件，Ability 校验事件来源 Montage 匹配后正常结束；收刀段可继续播放。
+- **漏配完成通知：Ability 故意保持活跃占用动作所有权**（记 Error 日志），由资产校验器在保存期拦截（见 [reference/testing.md](../reference/testing.md)）。
+- 取消/受击/死亡/新攻击：停止旧 Montage 并按上下文结束；结束通知必须携带正确的 (ActionTag, Serial)，过期回调被忽略。
+
+## 取消判定
+
+输入或 StateTree 要激活声明了 `bRequiresActionCancelRule` 的 Ability 时，ASC 构造取消请求交给 `CombatComponent::EvaluateCancelRequest()`：按当前动作 `CancelRules` 依次匹配【输入/目标 Ability】→【动作时间范围】→【窗口开启或高优先级绕过】。通过则先取消旧攻击（可带淡出覆盖）再激活目标。锁敌等不占动作所有权的 Ability 不受阻塞；受击/死亡走 `bForceCancel` 硬中断。
+
+窗口计数按"窗口标签 + 来源动画"隔离：被打断旧 Montage 的迟到 NotifyEnd 不会关掉新动作的窗口。
+
+## 命中到伤害
+
+`AD Hit Detection` 通知窗口内，`UADHitDetectionComponent` 按 `SocketSource` 从角色 Mesh 或当前装备武器 Mesh 读取双插槽，生成盒体 Sweep、同窗口去重、构造 `FADCombatHitEventData` → `CombatComponent::HandleHitConfirmed()` 从当前动作 ActionData 补全 `DamageEffectClass/DamageScale`：
+
+- 目标处于 `State.Dodge.Perfect` → 改发 `Event.Defense.PerfectDodge`，跳过伤害与硬直（极限闪避）。
+- 否则广播命中、发送 `Event.Hit.Confirm`、调用 Hit Receiver 接口。命中检测本身不扣血。
+
+目标侧 `UADGameplayAbility_ReceiveHit` 应用伤害 GE（`UADDamageExecutionCalculation`：`AttackPower * DamageScale - Defense`，来源攻击力与系数大于 0 时至少 1 点），按 Health 前后差值把 `FADDamageDealtResult` 回传攻击方 `OnDamageDealt`。扣血后未死且 `HitReactDuration > 0` 则进入 `State.Hit.React` 硬直（停移动、可取消攻击、可播受击 Montage，重复受击重触发时先终止旧任务）。
+
+## 闪避
+
+`Input.Dodge` 直接激活 `UADGameplayAbility_Dodge`；能否打断当前攻击由当前攻击的 `CancelRules` 决定。激活时从 `PendingMovementInputVector` 捕获方向（无输入不兜底），维护 `Status.Invincible` 与 `State.Dodge.Perfect` 两个计时窗口；激活时先终止上一激活周期的残留任务。位移与表现交给蓝图/资产。
+
+## 锁敌与锁定控制
+
+`UADGA_Target_Lock` 按 `Input.LockTarget` 切换；`TargetingComponent.CurrentTarget` 是唯一目标事实（半径/视角/距离/遮挡评分）。`LockOnControlComponent` 消费目标：Yaw 插值朝向、镜头 ControlRotation 插值、并切换 Controller 的 Free/LockOn 移动模式（LockOn 下 W/S 沿目标方向、A/D 切线横移）。攻击 Commit 时按 ActionData 配置把锁定目标写入 Motion Warping 的 `AttackTarget`。
+
+## 敌人 AI
+
+`AADEnemyAIController` 持有感知与 `CombatTarget`（同步到 Pawn 的 TargetingComponent），敌人 StateTree 用 `EnemyCombatSnapshot`（目标/距离/攻击范围/硬直/死亡）驱动 Chase（`MoveToEnemyTarget`）与 Attack（`PlayCombatAbility`）。硬直期间追击任务停止移动等待；目标死亡清空。
+
+## 死亡
+
+`AADCharacterBase` 监听 Health 归零进入死亡入口：经 `CharacterStateTagComponent` 写 `State.Dead`、清移动标签，取消 Ability、清硬直/窗口标签、重置 Combat/输入缓冲/命中窗口/锁定目标、停移动，并提供 `K2_OnDeath` 表现入口。敌人死亡后 AIController 停移动、停 StateTree、清感知记忆（死亡闩锁随 Possess/UnPossess 复位）。
