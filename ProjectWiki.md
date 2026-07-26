@@ -62,6 +62,8 @@
 | MOD-AnimNotifies | `Animation/Notifies/ADAnimNotify_AttackFinished.*`、`ADAnimNotifyState_ComboWindow.*`、`ADAnimNotifyState_ActionCancelWindow.*`、`ADAnimNotifyState_HitDetection.*` | 攻击完成、连段窗口、动作取消窗口和命中窗口时机源；`AD Combo Window` 只表示连段衔接，`AD Action Cancel Window` 只表示技能/闪避等动作取消时机；`AD Attack Finished` 负责发送 `Event.Attack.Finished` | C++ 已编译，资产待配/验证 |
 | MOD-StateTree-Player | `Tree/StateTree/Conditions/*`、`Evaluators/ADStateTreeEvaluator_CombatSnapshot.*`、`Tasks/ADStateTreeTask_PlayCombatAbility.*` | 玩家战斗条件、快照、按 ActionTag 激活已授予 Ability 和动作实例跟踪；任务不再配置 AbilityClass，`UADStateTreeCondition_OwnedGameplayTags` 可从 StateTree Owner 解析角色并检查 ASC Owned Tags，支持 Any/All/None、精确/层级匹配和结果反转 | C++ 已编译，资产待配/验证 |
 | MOD-StateTree-Enemy | `Evaluators/ADStateTreeEvaluator_EnemyCombatSnapshot.*`、`Tasks/ADStateTreeTask_MoveToEnemyTarget.*` | 敌人目标快照、硬直/死亡快照和追击任务；受击硬直期间追击任务停止移动并等待 | 首版，硬直链路已验收 |
+| MOD-Tests | `Source/ActionDemo/Tests/ADCombatRulesTests.cpp` | 纯逻辑自动化测试（不依赖 PIE）：动作 Serial 迟到回调、窗口计数按来源动画隔离、取消规则矩阵（窗口/高优先级绕过/时间范围/空规则/硬中断）、输入缓冲语义；运行入口 `Automation RunTests ActionDemo` | 已实现，4 项全部通过（2026-07-26） |
+| MOD-Editor-Validators | `Source/ActionDemoEditor/Private/Validation/ADCombatAssetValidators.*` | 资产校验器：ActionData 漏配 `AD Attack Finished`（Error）、取消规则无匹配字段（Error）、无取消规则（Warning）、Motion Warping Target 名不一致（Warning）；InputConfig 绑定缺失/重复（Error/Warning）；敌人配置引用玩家目录 Ability（Error）；随资产保存与 DataValidation commandlet 触发 | C++ 首版已编译，待编辑器故意注错验证 |
 
 ## Logic Chain Database
 | ID | 查询目标 | 当前链路 | 状态 |
@@ -230,6 +232,7 @@
 ## Change Ledger
 | 日期 | 摘要 | 详情 |
 | --- | --- | --- |
+| 2026-07-26 | 重构 R1-R5 在副本执行完成 | R1 死代码/配置清理（含泄露 Token 移除、插件 Editor 限定）；R2 无头部分（Deadman 删除等）；R3 正确性加固 B1-B10；R4 重复收敛（目标校验/授予管线/ASC 循环/事件构造/预输入重发统一，LogActionDemo 全量替换）；R5 自动化测试 4 项通过 + 资产校验器 3 类落地；每阶段独立提交并通过 `ActionDemoEditor Win64 Development` 编译 |
 | 2026-07-26 | 重构 R0：文档事实对齐 | 重写 GameplayTag Database（平铺标签方案 + 占位标注）、验证入口（BaseMan/Feixue 双角色资产清单）、轻攻击 Ability 双套资产、GameplayTag 现状（无 ini 重定向）；订正 MCP 地图为从未提交；LC-Combo 移除死条件类引用；README 同步 UE 5.8 与新通知名；新增 PLAN-Refactor-01 |
 | 2026-07-14 | StateTree PlayCombatAbility 改为按 ActionTag 激活 | `UADStateTreeTask_PlayCombatAbility` 不再配置具体 `AbilityClass` 或 `ExpectedActionTag`；ASC 从已授予 Ability 中按 `UADGameplayAbility::AbilityTag` 解析目标实例并复用动作取消规则；ActionDemoEditor 编译通过，蓝图编译 0 errors |
 | 2026-06-20 | 新增 MCP 战斗测试地图 | 通过 `ue58` MCP 确认并加载 UE 工具集后，使用 UE 5.8 Python commandlet 生成 `/Game/ActionDemo/Map/MCP_CombatTestArena` 及 `TestMapMaterials`；地图用于连段、锁敌、闪避取消、敌人 AI 和空中状态台阶的场景验收，尚待 PIE 跑通 |

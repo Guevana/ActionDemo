@@ -1,0 +1,249 @@
+// 纯逻辑自动化测试：不依赖 PIE/世界，覆盖动作 Serial、窗口计数、取消规则矩阵和输入缓冲。
+// 运行方式：编辑器 Session Frontend，或命令行
+//   UnrealEditor-Cmd <uproject> -ExecCmds="Automation RunTests ActionDemo; Quit" -Unattended -NullRHI -NoSound -NoSplash
+
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
+#include "AbilitySystem/Data/ADCombatActionData.h"
+#include "Animation/AnimMontage.h"
+#include "Components/Combat/ADCombatComponent.h"
+#include "Components/Input/ADAbilityQueueComponent.h"
+#include "Core/Tags/ADGameplayTags.h"
+#include "Misc/ScopeExit.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADActionSerialTest,
+	"ActionDemo.Combat.ActionSerial",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADActionSerialTest::RunTest(const FString& Parameters)
+{
+	UADCombatComponent* Combat = NewObject<UADCombatComponent>();
+	const FGameplayTag ActionTag = ADGameplayTags::Ability_CommonAttack_1;
+	const FGameplayTag OtherActionTag = ADGameplayTags::Ability_CommonAttack_2;
+
+	const int32 Serial1 = Combat->NotifyActionStartedWithContext(ActionTag, UADGameplayAbility_AttackBase::StaticClass());
+	TestTrue(TEXT("动作开始后应存在活跃动作"), Combat->HasActiveAction());
+
+	// 过期/错误 Serial 的结束通知必须被忽略
+	Combat->NotifyActionEndedByContext(ActionTag, Serial1 + 999);
+	TestTrue(TEXT("错误 Serial 的结束通知不得结束当前动作"), Combat->HasActiveAction());
+
+	// 错误 ActionTag 的结束通知必须被忽略
+	Combat->NotifyActionEndedByContext(OtherActionTag, Serial1);
+	TestTrue(TEXT("错误 ActionTag 的结束通知不得结束当前动作"), Combat->HasActiveAction());
+
+	// 正确上下文才能结束
+	Combat->NotifyActionEndedByContext(ActionTag, Serial1);
+	TestFalse(TEXT("正确上下文的结束通知应结束动作"), Combat->HasActiveAction());
+	TestTrue(TEXT("结束后应记录最近完成动作"), Combat->LastCompletedActionTag.MatchesTagExact(ActionTag));
+
+	// 新动作 Serial 必须递增；旧 Serial 迟到回调不得污染新动作
+	const int32 Serial2 = Combat->NotifyActionStartedWithContext(ActionTag, UADGameplayAbility_AttackBase::StaticClass());
+	TestTrue(TEXT("新动作 Serial 应大于旧 Serial"), Serial2 > Serial1);
+	Combat->NotifyActionEndedByContext(ActionTag, Serial1);
+	TestTrue(TEXT("旧 Serial 的迟到结束通知不得结束新动作"), Combat->HasActiveAction());
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADCancelWindowAnimIsolationTest,
+	"ActionDemo.Combat.CancelWindowAnimIsolation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADCancelWindowAnimIsolationTest::RunTest(const FString& Parameters)
+{
+	UADCombatComponent* Combat = NewObject<UADCombatComponent>();
+	UAnimMontage* MontageA = NewObject<UAnimMontage>();
+	UAnimMontage* MontageB = NewObject<UAnimMontage>();
+	const FGameplayTag ComboWindow = ADGameplayTags::Window_Combo;
+	const FGameplayTag ActionCancelWindow = ADGameplayTags::Window_Cancel_Action;
+
+	// 被打断旧 Montage 的迟到 NotifyEnd 不得关闭当前动画开启的窗口
+	Combat->BeginComboWindowFromNotify(MontageA);
+	TestTrue(TEXT("窗口开启后应为激活状态"), Combat->IsCancelWindowActive(ComboWindow));
+	Combat->EndComboWindowFromNotify(MontageB);
+	TestTrue(TEXT("来自其他动画的 NotifyEnd 不得关闭窗口"), Combat->IsCancelWindowActive(ComboWindow));
+	Combat->EndComboWindowFromNotify(MontageA);
+	TestFalse(TEXT("来源动画自己的 NotifyEnd 应关闭窗口"), Combat->IsCancelWindowActive(ComboWindow));
+
+	// 同一动画的重叠通知按计数关闭
+	Combat->BeginComboWindowFromNotify(MontageA);
+	Combat->BeginComboWindowFromNotify(MontageA);
+	Combat->EndComboWindowFromNotify(MontageA);
+	TestTrue(TEXT("重叠窗口只结束一层时应保持激活"), Combat->IsCancelWindowActive(ComboWindow));
+	Combat->EndComboWindowFromNotify(MontageA);
+	TestFalse(TEXT("重叠窗口全部结束后应关闭"), Combat->IsCancelWindowActive(ComboWindow));
+
+	// 蓝图通用入口（无动画来源）与动画来源互不干扰
+	Combat->BeginCancelWindowByTag(ActionCancelWindow);
+	Combat->EndActionCancelWindowFromNotify(MontageA);
+	TestTrue(TEXT("动画来源的 End 不得关闭无来源开启的窗口"), Combat->IsCancelWindowActive(ActionCancelWindow));
+	Combat->EndCancelWindowByTag(ActionCancelWindow);
+	TestFalse(TEXT("无来源 End 应关闭无来源开启的窗口"), Combat->IsCancelWindowActive(ActionCancelWindow));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADCancelRuleMatrixTest,
+	"ActionDemo.Combat.CancelRuleMatrix",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADCancelRuleMatrixTest::RunTest(const FString& Parameters)
+{
+	UADCombatComponent* Combat = NewObject<UADCombatComponent>();
+
+	// 通过 CDO 注入测试用 ActionData；结束时恢复，避免污染其他测试
+	UADGameplayAbility_AttackBase* AttackCDO = GetMutableDefault<UADGameplayAbility_AttackBase>();
+	UADCombatActionData* SavedActionData = AttackCDO->ActionData;
+	ON_SCOPE_EXIT
+	{
+		AttackCDO->ActionData = SavedActionData;
+	};
+
+	UADCombatActionData* TestActionData = NewObject<UADCombatActionData>();
+	FADCombatCancelRule DodgeRule;
+	DodgeRule.InputTag = ADGameplayTags::Input_Dodge;
+	DodgeRule.bRequiresWindow = true;
+	DodgeRule.RequiredWindowTag = ADGameplayTags::Window_Cancel_Action;
+	DodgeRule.bAllowHighPriorityBypassWindow = true;
+	TestActionData->CancelRules.Add(DodgeRule);
+	AttackCDO->ActionData = TestActionData;
+
+	// 无活跃动作：放行（FailureReason 仅为诊断标注）
+	{
+		FADCombatCancelRequest Request;
+		Request.InputTag = ADGameplayTags::Input_Dodge;
+		const FADCombatCancelDecision Decision = Combat->EvaluateCancelRequest(Request);
+		TestTrue(TEXT("无活跃动作时应放行"), Decision.bCanActivateTarget);
+		TestFalse(TEXT("无活跃动作时不应要求取消"), Decision.bShouldCancelCurrentAction);
+	}
+
+	Combat->NotifyActionStartedWithContext(ADGameplayTags::Ability_CommonAttack_1, UADGameplayAbility_AttackBase::StaticClass());
+
+	// 规则匹配但窗口未开：拒绝，失败原因 WindowNotOpen
+	{
+		FADCombatCancelRequest Request;
+		Request.InputTag = ADGameplayTags::Input_Dodge;
+		const FADCombatCancelDecision Decision = Combat->EvaluateCancelRequest(Request);
+		TestFalse(TEXT("窗口未开时应拒绝"), Decision.bCanActivateTarget);
+		TestEqual(TEXT("失败原因应为 WindowNotOpen"), Decision.FailureReason, EADCancelFailureReason::WindowNotOpen);
+	}
+
+	// 高优先级绕过窗口
+	{
+		FADCombatCancelRequest Request;
+		Request.InputTag = ADGameplayTags::Input_Dodge;
+		Request.bHighPriority = true;
+		const FADCombatCancelDecision Decision = Combat->EvaluateCancelRequest(Request);
+		TestTrue(TEXT("高优先级应可绕过窗口"), Decision.bCanActivateTarget);
+		TestTrue(TEXT("绕过窗口时应取消当前动作"), Decision.bShouldCancelCurrentAction);
+	}
+
+	// 窗口开启后普通请求放行
+	{
+		Combat->BeginCancelWindowByTag(ADGameplayTags::Window_Cancel_Action);
+		FADCombatCancelRequest Request;
+		Request.InputTag = ADGameplayTags::Input_Dodge;
+		const FADCombatCancelDecision Decision = Combat->EvaluateCancelRequest(Request);
+		TestTrue(TEXT("窗口开启后应放行"), Decision.bCanActivateTarget);
+		Combat->EndCancelWindowByTag(ADGameplayTags::Window_Cancel_Action);
+	}
+
+	// 输入不匹配任何规则：NoMatchingRule
+	{
+		FADCombatCancelRequest Request;
+		Request.InputTag = ADGameplayTags::Input_Attack_Light;
+		const FADCombatCancelDecision Decision = Combat->EvaluateCancelRequest(Request);
+		TestFalse(TEXT("不匹配的输入应拒绝"), Decision.bCanActivateTarget);
+		TestEqual(TEXT("失败原因应为 NoMatchingRule"), Decision.FailureReason, EADCancelFailureReason::NoMatchingRule);
+	}
+
+	// 没有任何匹配字段的规则是数据配置错误：当前实现按不匹配处理（资产校验器负责拦截该配置）
+	{
+		UADCombatActionData* EmptyRuleData = NewObject<UADCombatActionData>();
+		EmptyRuleData->CancelRules.AddDefaulted();
+		AttackCDO->ActionData = EmptyRuleData;
+
+		FADCombatCancelRequest Request;
+		Request.InputTag = ADGameplayTags::Input_Dodge;
+		const FADCombatCancelDecision Decision = Combat->EvaluateCancelRequest(Request);
+		TestFalse(TEXT("空匹配字段规则不得放行任何输入"), Decision.bCanActivateTarget);
+		TestEqual(TEXT("失败原因应为 NoMatchingRule"), Decision.FailureReason, EADCancelFailureReason::NoMatchingRule);
+		AttackCDO->ActionData = TestActionData;
+	}
+
+	// 时间范围之外：OutsideActionTimeRange（无世界时 ElapsedTime 恒为 0）
+	{
+		UADCombatActionData* TimedRuleData = NewObject<UADCombatActionData>();
+		FADCombatCancelRule TimedRule;
+		TimedRule.InputTag = ADGameplayTags::Input_Dodge;
+		TimedRule.bRequiresWindow = false;
+		TimedRule.MinActionElapsedTime = 100.0f;
+		TimedRuleData->CancelRules.Add(TimedRule);
+		AttackCDO->ActionData = TimedRuleData;
+
+		FADCombatCancelRequest Request;
+		Request.InputTag = ADGameplayTags::Input_Dodge;
+		const FADCombatCancelDecision Decision = Combat->EvaluateCancelRequest(Request);
+		TestFalse(TEXT("时间范围外应拒绝"), Decision.bCanActivateTarget);
+		TestEqual(TEXT("失败原因应为 OutsideActionTimeRange"), Decision.FailureReason, EADCancelFailureReason::OutsideActionTimeRange);
+		AttackCDO->ActionData = TestActionData;
+	}
+
+	// 硬中断跳过所有规则
+	{
+		FADCombatCancelRequest Request;
+		Request.bForceCancel = true;
+		const FADCombatCancelDecision Decision = Combat->EvaluateCancelRequest(Request);
+		TestTrue(TEXT("硬中断应无条件放行"), Decision.bCanActivateTarget);
+		TestTrue(TEXT("硬中断应取消当前动作"), Decision.bShouldCancelCurrentAction);
+	}
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADAbilityQueueBufferTest,
+	"ActionDemo.Input.AbilityQueueBuffer",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADAbilityQueueBufferTest::RunTest(const FString& Parameters)
+{
+	UADAbilityQueueComponent* Queue = NewObject<UADAbilityQueueComponent>();
+	// Lifetime 为 0 表示不启用过期（测试环境无世界时钟）；过期行为由编辑器功能测试覆盖
+	Queue->BufferedInputLifetime = 0.0f;
+
+	// 缓存 + 分发标记
+	Queue->BufferInputTagWithDispatch(ADGameplayTags::Input_Dodge, true, true);
+	TestTrue(TEXT("缓存后应存在可消费输入"), Queue->HasBufferedInput());
+	TestTrue(TEXT("应记录 DirectAbility 来源"), Queue->IsBufferedInputForDirectAbility());
+	TestTrue(TEXT("应记录高优先级标记"), Queue->IsBufferedInputHighPriority());
+	TestTrue(TEXT("读取应返回缓存标签"), Queue->GetBufferedInputTag().MatchesTagExact(ADGameplayTags::Input_Dodge));
+
+	// 覆盖语义：后写覆盖前写
+	Queue->BufferInputTagWithDispatch(ADGameplayTags::Input_Attack_Light, false, false);
+	TestTrue(TEXT("新输入应覆盖旧缓存"), Queue->GetBufferedInputTag().MatchesTagExact(ADGameplayTags::Input_Attack_Light));
+	TestFalse(TEXT("覆盖后 DirectAbility 标记应更新"), Queue->IsBufferedInputForDirectAbility());
+
+	// 消费清空
+	FGameplayTag Consumed;
+	TestTrue(TEXT("消费应成功"), Queue->ConsumeBufferedInput(Consumed));
+	TestTrue(TEXT("消费返回的标签应为缓存值"), Consumed.MatchesTagExact(ADGameplayTags::Input_Attack_Light));
+	TestFalse(TEXT("消费后不应再有缓存"), Queue->HasBufferedInput());
+	TestFalse(TEXT("消费后二次消费应失败"), Queue->ConsumeBufferedInput(Consumed));
+
+	// 无世界且启用过期时间时，缓存视为过期（记录当前保守行为）
+	UADAbilityQueueComponent* TimedQueue = NewObject<UADAbilityQueueComponent>();
+	TimedQueue->BufferInputTagWithDispatch(ADGameplayTags::Input_Dodge, false, false);
+	TestFalse(TEXT("无世界时钟且启用过期的缓存应视为不新鲜"), TimedQueue->HasBufferedInput());
+
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS
