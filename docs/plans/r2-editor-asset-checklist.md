@@ -21,31 +21,27 @@
 - [ ] `Anim_Ui_Chip_Loop`、`AttackBurst06pro` 等大小写异常在去重时顺带统一
 
 ## 3. 目录重组（目标树见 refactoring-plan.md §6）
-- [ ] `Asset/Player/**` → `Characters/BaseMan/{Meshes,Materials,Animations/Sequences,Animations/Montages}`
-- [ ] `Asset/Player_Feixue/**` → `Characters/Feixue/{Meshes,Materials,Animations/Sequences,Animations/Montages,Weapons}`
+- [x] `Asset/Player/**` → `Characters/Shared/Mannequin/{Meshes,Materials,Animations/Sequences,Animations/Montages}`
+- [x] `Asset/Player_Feixue/**` → `Characters/Feixue/{Meshes,Materials,Animations/Sequences,Animations/Montages,Weapons}`
 - [x] `Asset/Enemy/**` → `Enemies/CommonMelee/Animations`
 - [x] `Character/Player/BaseMan/**` → `Characters/BaseMan/{Blueprints,GAS,StateTree}`；Feixue 逻辑同理；已消除 Feixue 的 `GAS/GA/` 冗余层
 - [x] `Character/Enemy/**` → `Enemies/CommonMelee/{Blueprints,GAS,StateTree}`
-- [ ] `Asset/Weapon/Sword/BusterSwordFF7_merged/StaticMeshes/**` → `Items/Weapons/BusterSword/`（保留：`BP_TestWeapon` 正在使用 `SKM_BusterSwordFF7_merged`）
+- [x] `Asset/Weapon/Sword/BusterSwordFF7_merged/StaticMeshes/**` → `Items/Weapons/BusterSword/`，并按真实资产类改名为 `SM_/SK_/SKEL_BusterSword`
 - [ ] `Item/Weapon` → `Items/Weapons`；`Map` → `Maps`（含 `TestMapMaterials`）
 - [ ] 每批移动后：Fix Up Redirectors，确认 Content 里无残留 Redirector
 
-## 4. Feixue 动画序列去重（约 150+ MB，删除前用 Reference Viewer 确认零引用）
-同一动作最多四族命名并存，确认 `ABP_Feixue`/各 Montage 实际引用哪一族后删除其余：
-- [ ] `Anim_Blended_BaseAnim_Move_B` vs `Anim_Blended_TaiDaoNv_CommonAnim_AM_Move_B`
-- [ ] `Anim_Blended_TaiDaoNv_CommonAnim_Skill01` vs `..._CommonAnim_AM_Skill01`
-- [ ] `..._SkillBurst01` vs `..._AM_SkillBurst01`；`..._SkillBurst02_{Start,Loop,End}` 两族
-- [ ] `Stand1_Action01` 四份：`Anim_Blended_BaseAnim_*`、`Anim_Blended_TaiDaoNv_CommonAnim_*`、`..._AM_*`、`Anim_AM_*_SEQ1`
-- [ ] `Jump_Second_B/F`、`Move_Limit_B/F` 同类比对
-- [ ] 去重后把 272 个平铺文件按 `Locomotion/Attack/Skill/Burst/Hit/Interact` 分子目录
+## 4. Feixue 动画序列归档与重复审计
+
+- [x] 272 个序列已统一为 `AS_Feixue_*`，归档到 Locomotion、Attack、Skill、Burst、Hit、Interact；15 组语义重名资产的源 MD5 不同，保留为稳定 Variant。未发现可安全证明动画数据相同的资产，因此本批未删除序列；审计与映射位于未跟踪的 `Saved/R2Audit/`。
+重点比对已覆盖 Move、Skill、Burst、Stand1_Action、Jump 与 Limit 族。名称相似的资产在源 MD5、压缩大小或引用关系上存在差异，未按名称猜测删除。
 
 ## 5. StateTree 枚举残留清理（与 C++ 联动）
 - [ ] 打开并重新保存 `ST_Feixue_Combat`（当前序列化了隐藏枚举值 `InComboWindow`）与 `ST_PlayerCombat`（`InCancelWindow`），让 `CombatCurrentAction` 条件落到当前可见枚举值
 - [ ] 资产重存后，删除 `ADStateTreeCondition_CombatCurrentAction.h` 中的 `InComboWindow`/`NotInComboWindow` Hidden 兼容枚举值并编译验证
 
 ## 6. 断引用修复（新克隆当前会丢引用）
-- [ ] `BS_EightDirect_Walk` 引用被 gitignore 的 `/Game/ARPG_Samurai/Animations/Anim_ARPGSamurai_Walk_Forward_Left`：将该动画（连同其依赖）迁移进 `Characters/BaseMan/Animations/Sequences` 后修正引用，或改用已入库动画
-- [ ] 14 个 `MI_R2T1Taidaonv*`/`T_R2T1Taidaonv*` 资产引用空目录 `/Game/Wuwa/Feixue`：确认这些悬挂引用是父级贴图路径残留还是实际缺资源；重指向本地副本或重导入，消除加载警告
+- [x] `BS_EightDirect_Walk` 所需序列已复制为 `AS_Shared_Walk_Forward_Left` 并重指向，项目资产对 `/Game/ARPG_Samurai` 的依赖为 0
+- [x] 逐资产依赖与加载复核未发现 `/Game/Wuwa` 依赖；该风险为旧文档误报，无需重指向
 - [ ] 修复后执行一次干净克隆（或 `git clean -xdf` 后）开图验证零丢引用
 
 ## 7. 验证地图

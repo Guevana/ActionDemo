@@ -16,7 +16,7 @@
 | 配置 | `Characters/BaseMan/GAS/`：DA_BaseManConfig、GE_BaseMan_InitialAttributes | `Characters/Feixue/GAS/`：DA_FeixueConfig、GE_Feixue_InitialAttributes |
 | GAS | `Characters/BaseMan/GAS/`：GA_Player_LightAttack_1-3 + DA_ActionData_LightAttack_1-3 | `Characters/Feixue/GAS/`：GA_Feixue_CommonAttack_1-3 + DA_Feixue_CommonAttack_1-3、GA_Feixue_Dodge、GA_FeixueAttackBase、GA_CommonSkill |
 | StateTree | `Characters/BaseMan/StateTree/`：ST_Common、ST_PlayerCombat | `Characters/Feixue/StateTree/`：ST_Feixue_Combat |
-| 美术 | `Characters/Shared/Mannequin/`（Mesh、材质、共用动画与 Montage） | `Asset/Player_Feixue/`（272 个序列；R2 去重分目录尚未完成） |
+| 美术 | `Characters/Shared/Mannequin/`（Mesh、材质、共用动画与 Montage） | `Characters/Feixue/`：Meshes、Materials、Weapons、Animations；272 个序列已按用途分目录并统一为 `AS_Feixue_*` |
 
 通用玩家基类资产已改名并上提为 `Characters/Shared/Blueprints/BP_PlayerCharacterBase`；通用 `GA_Dodge`、`GA_LockTarget` 位于 `Characters/Shared/GAS/`。敌人逻辑与动画统一位于 `Enemies/CommonMelee/`，Gameplay 资产不再引用玩家角色目录。
 
@@ -38,6 +38,6 @@
 
 ## 第三方与忽略目录
 
-- `Content/ARPG_Samurai/`（1 GB 动画源包）：gitignore，仅本机存在；`BS_EightDirect_Walk` 引用其中 1 个动画——新克隆会丢引用，R2 需把被引用子集迁入项目目录。
-- `Content/Model/`、`Content/Wuwa/`：gitignore 的导入根，当前为空；14 个 Feixue 材质/贴图仍悬挂引用 `/Game/Wuwa/Feixue`（R2 修复）。
+- `Content/ARPG_Samurai/`（1 GB 动画源包）继续保持 gitignore；`BS_EightDirect_Walk` 所需的唯一序列已复制为 Shared 本地资产，项目资产不再依赖该源包。
+- `Content/Model/`、`Content/Wuwa/`：gitignore 的导入根；R2 逐资产依赖审计与加载未发现项目资产引用 `/Game/Wuwa`，旧风险记录已过期。
 - Git LFS：全部 `.uasset/.umap` 走 LFS（当前 434 个，全部位于 `Content/ActionDemo`）。
