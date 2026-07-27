@@ -1,7 +1,7 @@
 # 资产组织与编辑器配置
 
 > 类型：Reference。事实源是 Content 目录与资产本身；本表记录组织约定与验证入口。命名规范见 [guides/conventions.md](../guides/conventions.md)。
-> 最后核对：2026-07-26。目标目录树（重构 R2 编辑器阶段迁移后生效）见 [plans/refactoring-plan.md](../plans/refactoring-plan.md) §6。
+> 最后核对：2026-07-27。目标目录树见 [plans/refactoring-plan.md](../plans/refactoring-plan.md) §6；R2 尚未完成的 Feixue 美术迁移与旧根清理见对应 checklist。
 
 ## 验证入口
 
@@ -12,13 +12,13 @@
 
 | | BaseMan（测试替身） | Feixue（主角色） |
 |---|---|---|
-| 蓝图 | `Character/Player/BaseMan/`：BP_BaseMan、BP_BaseManController、ABP_BaseMan | `Character/Player/Feixue/`：BP_Feixue、BP_Feixue_Controller、ABP_Feixue |
-| 配置 | DA_BaseManConfig、GE_BaseMan_InitialAttributes | DA_Feixue_InputConfig、GE_Feixue_StartupAttribute |
-| GAS | `BaseMan/GAS/`：GA_Player_LightAttack_1-3 + DA_ActionData_LightAttack_1-3、GA_Dodge、GA_LockTarget | `Feixue/GAS/GA/`：GA_Feixue_CommonAttack_1-3 + DA_Feixue_CommonAttack_1-3、GA_Feixue_Dodge、GA_FeixueAttackBase、GA_CommonSkill |
-| StateTree | ST_Common、ST_PlayerCombat | ST_Fexue_Combat（拼写错误，R2 改名） |
-| 美术 | `Asset/Player/`（UE4 Mannequin + ARPG Samurai 动画） | `Asset/Player_Feixue/`（飞霄模型 + 272 个序列，R2 去重分目录） |
+| 蓝图 | `Characters/BaseMan/Blueprints/`：BP_BaseMan、BP_BaseManController；共享 ABP 在 `Characters/Shared/Mannequin/Blueprints/` | `Characters/Feixue/Blueprints/`：BP_Feixue、BP_FeixueController、ABP_Feixue |
+| 配置 | `Characters/BaseMan/GAS/`：DA_BaseManConfig、GE_BaseMan_InitialAttributes | `Characters/Feixue/GAS/`：DA_FeixueConfig、GE_Feixue_InitialAttributes |
+| GAS | `Characters/BaseMan/GAS/`：GA_Player_LightAttack_1-3 + DA_ActionData_LightAttack_1-3 | `Characters/Feixue/GAS/`：GA_Feixue_CommonAttack_1-3 + DA_Feixue_CommonAttack_1-3、GA_Feixue_Dodge、GA_FeixueAttackBase、GA_CommonSkill |
+| StateTree | `Characters/BaseMan/StateTree/`：ST_Common、ST_PlayerCombat | `Characters/Feixue/StateTree/`：ST_Feixue_Combat |
+| 美术 | `Characters/Shared/Mannequin/`（Mesh、材质、共用动画与 Montage） | `Asset/Player_Feixue/`（272 个序列；R2 去重分目录尚未完成） |
 
-游离的 `BP_BasePlayerCharacter` 待处置（R2 审计后合并或删除）。敌人：逻辑在 `Character/Enemy/`，美术在 `Asset/Enemy/`。
+通用玩家基类资产已改名并上提为 `Characters/Shared/Blueprints/BP_PlayerCharacterBase`；通用 `GA_Dodge`、`GA_LockTarget` 位于 `Characters/Shared/GAS/`。敌人逻辑与动画统一位于 `Enemies/CommonMelee/`，Gameplay 资产不再引用玩家角色目录。
 
 ## Montage 通知配置约定
 

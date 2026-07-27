@@ -4,28 +4,28 @@
 > 纪律：每完成一批就 Fix Up Redirectors + `CompileAllBlueprints -ProjectOnly` + PIE 冒烟（三段连段/锁敌/受击/死亡）。资产移动不与逻辑修改混提交。
 
 ## 1. 引用审计（先做，产出后续步骤的事实依据）
-- [ ] Reference Viewer 全面梳理跨角色引用：`Character/Player/Feixue/**` 是否引用 `BaseMan/**`（疑点：`DA_Feixue_InputConfig` 的 StartupAbilities 是否含 `GA_Dodge`/`GA_LockTarget`）；`Character/Enemy/**` 是否引用玩家目录资产（疑点：`DA_EnemyConfig` 的 StartupAbilities）。
+- [x] 通过 Asset Registry 逐资产依赖审计确认：Feixue → BaseMan 为 0，Enemy → BaseMan/Feixue Gameplay 为 0；审计输出在未跟踪的 `Saved/R2Audit/boundary-audit.json`。
 - [x] 验证 Skill 闭环：`IA_Skill` 绑定 → `Input.Skill` → `GA_CommonSkill` 已在 Feixue 启动授予列表，ActionData 已接线；表现待最终 PIE 验收。
-- [ ] `BP_BasePlayerCharacter`（游离于 BaseMan/Feixue 之外）：确认无引用后删除，或并入 BaseMan。
+- [x] `BP_BasePlayerCharacter` 保留并上提 Shared，改名为 `BP_PlayerCharacterBase`。
 
 ## 2. 拼写与命名修正（编辑器内 Rename + Fix Up Redirectors）
-- [ ] `ST_Fexue_Combat` → `ST_Feixue_Combat`
-- [ ] `GA_Enemy_ReciveHit` → `GA_Enemy_ReceiveHit`
-- [ ] `WBP_TargetLockMaker` → `WBP_TargetLockMarker`
+- [x] `ST_Fexue_Combat` → `ST_Feixue_Combat`
+- [x] `GA_Enemy_ReciveHit` → `GA_Enemy_ReceiveHit`
+- [x] `WBP_TargetLockMaker` → `WBP_TargetLockMarker`
 - [ ] `BP_Feixue_weapon` → `BP_Feixue_Weapon`；`feixueWeapon` → `SK_Feixue_Weapon`；`feixueWeapon_Skeleton` → `SKEL_Feixue_Weapon`
 - [ ] `feixue_RootFixed_SkeletalMesh` → `SK_Feixue`；`_Physics` → `PA_Feixue`；`_Skeleton` → `SKEL_Feixue`
 - [ ] `BP_Gamemode_dev` → `BP_GameMode_Dev`
-- [ ] `GE_Feixue_StartupAttribute` → `GE_Feixue_InitialAttributes`（与 BaseMan/Enemy 命名对齐）
-- [ ] `DA_Feixue_InputConfig` → `DA_FeixueConfig`（与 `DA_BaseManConfig`/`DA_EnemyConfig` 对齐）
-- [ ] `BP_Feixue_Controller` → `BP_FeixueController`（与 `BP_BaseManController` 对齐）
+- [x] `GE_Feixue_StartupAttribute` → `GE_Feixue_InitialAttributes`（与 BaseMan/Enemy 命名对齐）
+- [x] `DA_Feixue_InputConfig` → `DA_FeixueConfig`（与 `DA_BaseManConfig`/`DA_EnemyConfig` 对齐）
+- [x] `BP_Feixue_Controller` → `BP_FeixueController`（与 `BP_BaseManController` 对齐）
 - [ ] `Anim_Ui_Chip_Loop`、`AttackBurst06pro` 等大小写异常在去重时顺带统一
 
 ## 3. 目录重组（目标树见 refactoring-plan.md §6）
 - [ ] `Asset/Player/**` → `Characters/BaseMan/{Meshes,Materials,Animations/Sequences,Animations/Montages}`
 - [ ] `Asset/Player_Feixue/**` → `Characters/Feixue/{Meshes,Materials,Animations/Sequences,Animations/Montages,Weapons}`
-- [ ] `Asset/Enemy/**` → `Enemies/CommonMelee/Animations`
-- [ ] `Character/Player/BaseMan/**` → `Characters/BaseMan/{Blueprints,GAS,StateTree}`；Feixue 同理；消除 Feixue 的 `GAS/GA/` 冗余层
-- [ ] `Character/Enemy/**` → `Enemies/CommonMelee/{Blueprints,GAS,StateTree}`
+- [x] `Asset/Enemy/**` → `Enemies/CommonMelee/Animations`
+- [x] `Character/Player/BaseMan/**` → `Characters/BaseMan/{Blueprints,GAS,StateTree}`；Feixue 逻辑同理；已消除 Feixue 的 `GAS/GA/` 冗余层
+- [x] `Character/Enemy/**` → `Enemies/CommonMelee/{Blueprints,GAS,StateTree}`
 - [ ] `Asset/Weapon/Sword/BusterSwordFF7_merged/StaticMeshes/**` → `Items/Weapons/BusterSword/`（保留：`BP_TestWeapon` 正在使用 `SKM_BusterSwordFF7_merged`）
 - [ ] `Item/Weapon` → `Items/Weapons`；`Map` → `Maps`（含 `TestMapMaterials`）
 - [ ] 每批移动后：Fix Up Redirectors，确认 Content 里无残留 Redirector

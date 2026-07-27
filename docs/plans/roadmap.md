@@ -1,7 +1,7 @@
 # 路线图与当前状态
 
 > 类型：Plans。唯一维护状态词汇的地方（`已验收 / 待验证 / C++ 首版 / 资产待配 / 计划中 / 已废弃`）。完成的条目直接删除或并入 reference。
-> 最后更新：2026-07-26
+> 最后更新：2026-07-27
 
 ## 已验收的战斗基线
 
@@ -12,7 +12,7 @@
 | 事项 | 状态 | 备注 |
 |---|---|---|
 | 重构 R0-R5（副本 `refactor` 分支） | 已完成（编译/蓝图/4 项自动化测试通过） | 合并回原仓库的时机待定 |
-| 重构 R2 编辑器阶段 | 待执行 | 清单：[r2-editor-asset-checklist.md](r2-editor-asset-checklist.md)（引用审计、改名、目录重组、动画去重、旧标签资产迁移、断引用修复） |
+| 重构 R2 编辑器阶段 | 待验证 | 标签/配置闭环与角色/敌人 Gameplay 边界已完成；Feixue 美术迁移、动画去重、StateTree/ABP、测试地图和最终验收仍按 [r2-editor-asset-checklist.md](r2-editor-asset-checklist.md) 执行 |
 | 闪避/极限闪避 | C++ 已编译，资产待配/表现待验收 | 逻辑闭环已在 C++ 落地 |
 | Skill 输入闭环 | 待验证 | `IA_Skill → Input.Skill → GA_CommonSkill → DA_Feixue_CommonSkill` 已接线，表现与 PIE 待验收 |
 | 资产校验器 | C++ 首版已编译 | 待编辑器故意注错验证 |
@@ -34,4 +34,4 @@
 ## 已知风险
 
 - 已泄露的 Android FileServer SecurityToken 存在于两个仓库的 git 历史中，需按凭据泄露处理（作废重生成）。
-- BaseMan 锁敌绑定与 `GA_Enemy_NormalAttack` 动作标签是失效数据（旧标签），修复前相关链路在资产层不可用（见 checklist §8）。
+- R2 Data Validation 当前仍报告攻击 Montage 缺少 `AD Attack Finished`、两个 Feixue ActionData 存在空 CancelRule；须在动画批次修复后再做最终验收。
