@@ -22,6 +22,7 @@
 | Tag | 用途 |
 |---|---|
 | `Ability.CommonAttack.1/2/3` | 常规普攻三段 |
+| `Ability.Enemy.CommonAttack.1` | 通用近战敌人第一段攻击；与玩家动作身份隔离 |
 | `Ability.BurstAttack.1-5`、`Ability.BurstAirAttack.1-3`、`Ability.BurstSpAttack.1-3` | 爆发/空中/特殊攻击段（**占位**，系统未接入） |
 | `Ability.CommonSkill`、`Ability.BurstSkill.1/2` | 技能段（**占位**，Skill 闭环未接入） |
 | `Ability.Dodge` / `Ability.LockTarget` / `Ability.Hit.React` | 闪避 / 锁敌 / 受击 |

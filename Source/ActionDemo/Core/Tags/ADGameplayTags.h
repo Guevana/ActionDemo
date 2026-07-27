@@ -26,6 +26,7 @@ namespace ADGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_CommonAttack_1);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_CommonAttack_2);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_CommonAttack_3);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Enemy_CommonAttack_1);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_BurstAttack_1);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_BurstAttack_2);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_BurstAttack_3);

@@ -19,6 +19,7 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Ability_CommonAttack_1, "Ability.CommonAttack.1");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_CommonAttack_2, "Ability.CommonAttack.2");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_CommonAttack_3, "Ability.CommonAttack.3");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_Enemy_CommonAttack_1, "Ability.Enemy.CommonAttack.1");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_1, "Ability.BurstAttack.1");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_2, "Ability.BurstAttack.2");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_3, "Ability.BurstAttack.3");
