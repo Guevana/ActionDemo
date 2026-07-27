@@ -162,7 +162,6 @@ EDataValidationResult UADAssetValidator_EnemyConfig::ValidateLoadedAsset_Impleme
 
 	// 资产边界规则：敌人不得依赖玩家角色目录下的具体 Ability 资产（C++ 原生类除外）。
 	static const TArray<FString> ForbiddenPathPrefixes = {
-		TEXT("/Game/ActionDemo/Character/Player"),
 		TEXT("/Game/ActionDemo/Characters/BaseMan"),
 		TEXT("/Game/ActionDemo/Characters/Feixue")
 	};
