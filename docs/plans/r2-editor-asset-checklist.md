@@ -5,7 +5,7 @@
 
 ## 1. 引用审计（先做，产出后续步骤的事实依据）
 - [ ] Reference Viewer 全面梳理跨角色引用：`Character/Player/Feixue/**` 是否引用 `BaseMan/**`（疑点：`DA_Feixue_InputConfig` 的 StartupAbilities 是否含 `GA_Dodge`/`GA_LockTarget`）；`Character/Enemy/**` 是否引用玩家目录资产（疑点：`DA_EnemyConfig` 的 StartupAbilities）。
-- [ ] 验证 Skill 闭环：`IA_Skill` 绑定 → `Input.Skill` → `GA_CommonSkill` 是否在启动授予列表；缺则补授予或摘除绑定。
+- [x] 验证 Skill 闭环：`IA_Skill` 绑定 → `Input.Skill` → `GA_CommonSkill` 已在 Feixue 启动授予列表，ActionData 已接线；表现待最终 PIE 验收。
 - [ ] `BP_BasePlayerCharacter`（游离于 BaseMan/Feixue 之外）：确认无引用后删除，或并入 BaseMan。
 
 ## 2. 拼写与命名修正（编辑器内 Rename + Fix Up Redirectors）
@@ -52,10 +52,10 @@
 - [ ] 按 refactoring-plan.md §7 场景清单重建 `CombatTestMap`（原 `MCP_CombatTestArena` 从未提交），放入 `Maps/`
 
 ## 8. 资产内旧 GameplayTag 迁移（2026-07-26 CompileAllBlueprints 实证，属于失效数据）
-- [ ] `GA_Enemy_NormalAttack`：`AbilityTag` 与 `ActivationOwnedTags` 仍是旧标签 `Ability.Attack.Light.01`（已不存在）——敌人攻击动作标签当前无效，改为敌人专属动作标签后重存
-- [ ] `GA_Player_LightAttack_1`：`AbilityTag` 仍是 `Ability.Attack.Light.01`，改为 `Ability.CommonAttack.1` 后重存（2/3 段同查）
-- [ ] `DA_BaseManConfig`：锁敌绑定 `InputTag` 仍是旧 `Input.Target.Lock`（已不存在）——BaseMan 锁敌输入当前为死配置，改为 `Input.LockTarget` 后重存
-- [ ] 修复后 `CompileAllBlueprints` 不应再出现 Invalid GameplayTag 警告
+- [x] `GA_Enemy_NormalAttack`：`AbilityTag` 与 `ActivationOwnedTags` 已迁移为敌人专属 `Ability.Enemy.CommonAttack.1`
+- [x] `GA_Player_LightAttack_1-3`：`AbilityTag` 与 `ActivationOwnedTags` 已迁移为 `Ability.CommonAttack.1-3`
+- [x] `DA_BaseManConfig`：锁敌绑定已迁移为 `Input.LockTarget`
+- [x] 修复后 `CompileAllBlueprints` 为 0 errors / 0 failed loads / 0 Invalid GameplayTag
 
 ## 9. 动画蓝图遗留警告（非重构引入，顺带清理）
 - [ ] `ABP_BaseMan` / `ABP_Feixue`：Idle/Run/Walk 状态机转换条件未连接（每个 ABP 4 条 "will never be taken"）

@@ -14,7 +14,7 @@
 | 重构 R0-R5（副本 `refactor` 分支） | 已完成（编译/蓝图/4 项自动化测试通过） | 合并回原仓库的时机待定 |
 | 重构 R2 编辑器阶段 | 待执行 | 清单：[r2-editor-asset-checklist.md](r2-editor-asset-checklist.md)（引用审计、改名、目录重组、动画去重、旧标签资产迁移、断引用修复） |
 | 闪避/极限闪避 | C++ 已编译，资产待配/表现待验收 | 逻辑闭环已在 C++ 落地 |
-| Skill 输入闭环 | 资产待配 | `IA_Skill`/`GA_CommonSkill` 存在，授予闭环待 R2 审计接线 |
+| Skill 输入闭环 | 待验证 | `IA_Skill → Input.Skill → GA_CommonSkill → DA_Feixue_CommonSkill` 已接线，表现与 PIE 待验收 |
 | 资产校验器 | C++ 首版已编译 | 待编辑器故意注错验证 |
 | 战斗测试地图 | 计划中 | 旧 `MCP_CombatTestArena` 从未提交，需按验收场景重建 |
 

@@ -24,7 +24,8 @@
 | `Ability.CommonAttack.1/2/3` | 常规普攻三段 |
 | `Ability.Enemy.CommonAttack.1` | 通用近战敌人第一段攻击；与玩家动作身份隔离 |
 | `Ability.BurstAttack.1-5`、`Ability.BurstAirAttack.1-3`、`Ability.BurstSpAttack.1-3` | 爆发/空中/特殊攻击段（**占位**，系统未接入） |
-| `Ability.CommonSkill`、`Ability.BurstSkill.1/2` | 技能段（**占位**，Skill 闭环未接入） |
+| `Ability.CommonSkill` | Feixue 通用技能；由 `Input.Skill` 直接激活 |
+| `Ability.BurstSkill.1/2` | 爆发技能段（**占位**，系统未接入） |
 | `Ability.Dodge` / `Ability.LockTarget` / `Ability.Hit.React` | 闪避 / 锁敌 / 受击 |
 
 ## 输入、事件与数据
@@ -32,16 +33,9 @@
 | Tag | 用途 |
 |---|---|
 | `Input.Attack.Light` / `Input.Dodge` / `Input.LockTarget` | 按键语义 |
-| `Input.Skill` | 技能输入（等待 Skill 闭环接入） |
+| `Input.Skill` | 技能输入；当前直达 `GA_CommonSkill` |
 | `Event.Attack.Finished` | 攻击完成通知事件 |
 | `Event.Hit.Confirm` | 命中确认事件 |
 | `Event.Defense.PerfectDodge` | 极限闪避成功事件 |
 | `Event.Target.Locked` / `Event.Target.Unlocked` | **删除候选**：目标变更实际走组件委托，C++ 未使用 |
 | `Data.DamageScale` | 动作伤害系数 SetByCaller |
-
-## 已知遗留（待编辑器阶段清理）
-
-以下**已删除的旧标签**仍序列化在资产里（失效数据，`CompileAllBlueprints` 会报 Invalid GameplayTag 警告），迁移清单见 [plans/r2-editor-asset-checklist.md](../plans/r2-editor-asset-checklist.md) §8：
-
-- `Ability.Attack.Light.01` → `GA_Enemy_NormalAttack`、`GA_Player_LightAttack_1`
-- `Input.Target.Lock` → `DA_BaseManConfig`（BaseMan 锁敌绑定当前为死配置）
