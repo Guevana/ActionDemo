@@ -23,10 +23,8 @@ bool UADStateTreeCondition_CombatCurrentAction::TestCondition(FStateTreeExecutio
 	case EADCombatCurrentActionConditionMode::MatchesExpectedTag:
 		return CombatComponent->CurrentActionTag.MatchesTagExact(ExpectedActionTag);
 	case EADCombatCurrentActionConditionMode::InCancelWindow:
-	case EADCombatCurrentActionConditionMode::InComboWindow:
 		return CombatComponent->bInComboWindow;
 	case EADCombatCurrentActionConditionMode::NotInCancelWindow:
-	case EADCombatCurrentActionConditionMode::NotInComboWindow:
 		return !CombatComponent->bInComboWindow;
 	default:
 		return false;

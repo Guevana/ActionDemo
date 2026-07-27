@@ -37,7 +37,7 @@
 
 ## 5. StateTree 枚举残留清理（与 C++ 联动）
 - [x] 遍历并重存 `ST_Feixue_Combat` 与 `ST_PlayerCombat`：8 个 `CombatCurrentAction` 条件均已落到当前可见枚举值，无隐藏值或无效 MAX 残留
-- [ ] 资产重存后，删除 `ADStateTreeCondition_CombatCurrentAction.h` 中的 `InComboWindow`/`NotInComboWindow` Hidden 兼容枚举值并编译验证
+- [x] 资产重存后，删除 `ADStateTreeCondition_CombatCurrentAction.h` 中的 `InComboWindow`/`NotInComboWindow` Hidden 兼容枚举值并编译验证
 
 ## 6. 断引用修复（新克隆当前会丢引用）
 - [x] `BS_EightDirect_Walk` 所需序列已复制为 `AS_Shared_Walk_Forward_Left` 并重指向，项目资产对 `/Game/ARPG_Samurai` 的依赖为 0
