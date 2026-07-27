@@ -11,12 +11,12 @@
 
 | 事项 | 状态 | 备注 |
 |---|---|---|
-| 重构 R0-R5（副本 `refactor` 分支） | 已完成（编译/蓝图/4 项自动化测试通过） | 合并回原仓库的时机待定 |
-| 重构 R2 编辑器阶段 | 待验证 | 标签/配置闭环与角色/敌人 Gameplay 边界已完成；Feixue 美术迁移、动画去重、StateTree/ABP、测试地图和最终验收仍按 [r2-editor-asset-checklist.md](r2-editor-asset-checklist.md) 执行 |
+| 重构 R0-R5（副本 `refactor` 分支） | 已验收 | 编译、蓝图与 4 项自动化测试通过；合并回原仓库的时机待定 |
+| 重构 R2 编辑器阶段 | 已验收 | 标签/配置、Shared/Enemy 边界、目录命名、272 个 Feixue 动画归档、StateTree/ABP、CombatTestMap 均完成；最终为蓝图 0/0/0、Data Validation 0 Error、4 项自动化测试通过、406 个资产零加载失败/Redirector/旧根或外部依赖 |
 | 闪避/极限闪避 | C++ 已编译，资产待配/表现待验收 | 逻辑闭环已在 C++ 落地 |
 | Skill 输入闭环 | 待验证 | `IA_Skill → Input.Skill → GA_CommonSkill → DA_Feixue_CommonSkill` 已接线，表现与 PIE 待验收 |
 | 资产校验器 | C++ 首版已编译 | 待编辑器故意注错验证 |
-| 战斗测试地图 | 计划中 | 旧 `MCP_CombatTestArena` 从未提交，需按验收场景重建 |
+| 战斗测试地图 | 已验收 | `Maps/CombatTestMap` 已建立；三名敌人、NavMesh 与敌人锁定/攻击/命中确认 PIE 冒烟通过 |
 
 ## 计划中（顺序执行）
 
@@ -34,4 +34,3 @@
 ## 已知风险
 
 - 已泄露的 Android FileServer SecurityToken 存在于两个仓库的 git 历史中，需按凭据泄露处理（作废重生成）。
-- R2 Data Validation 当前仍报告攻击 Montage 缺少 `AD Attack Finished`、两个 Feixue ActionData 存在空 CancelRule；须在动画批次修复后再做最终验收。

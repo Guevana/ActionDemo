@@ -16,7 +16,7 @@
 & "E:\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "<repo>\ActionDemo.uproject" -run=CompileAllBlueprints -ProjectOnly -Unattended -NullRHI -NoSound -NoSplash -NoLogTimes
 ```
 
-通过标准：0 errors、0 blueprints failed to load、无新增 ensure / Invalid GameplayAttribute。已知遗留警告清单见 [reference/gameplay-tags.md](../reference/gameplay-tags.md) 尾部与 [plans/r2-editor-asset-checklist.md](../plans/r2-editor-asset-checklist.md) §8-§9。
+通过标准：0 errors、0 warnings、0 blueprints failed to load、无新增 ensure / Invalid GameplayAttribute。当前状态见 [roadmap.md](../plans/roadmap.md)，标签约定见 [reference/gameplay-tags.md](../reference/gameplay-tags.md)。
 
 ## 自动化测试（无头）
 
