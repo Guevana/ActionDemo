@@ -36,7 +36,7 @@
 重点比对已覆盖 Move、Skill、Burst、Stand1_Action、Jump 与 Limit 族。名称相似的资产在源 MD5、压缩大小或引用关系上存在差异，未按名称猜测删除。
 
 ## 5. StateTree 枚举残留清理（与 C++ 联动）
-- [ ] 打开并重新保存 `ST_Feixue_Combat`（当前序列化了隐藏枚举值 `InComboWindow`）与 `ST_PlayerCombat`（`InCancelWindow`），让 `CombatCurrentAction` 条件落到当前可见枚举值
+- [x] 遍历并重存 `ST_Feixue_Combat` 与 `ST_PlayerCombat`：8 个 `CombatCurrentAction` 条件均已落到当前可见枚举值，无隐藏值或无效 MAX 残留
 - [ ] 资产重存后，删除 `ADStateTreeCondition_CombatCurrentAction.h` 中的 `InComboWindow`/`NotInComboWindow` Hidden 兼容枚举值并编译验证
 
 ## 6. 断引用修复（新克隆当前会丢引用）
