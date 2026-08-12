@@ -1,18 +1,15 @@
 #include "AbilitySystem/Abilities/ADGameplayAbility_ReceiveHit.h"
-#include "Core/ADLog.h"
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystem/ADAbilitySystemComponent.h"
-#include "AbilitySystem/Effects/ADGameplayEffect_Damage.h"
-#include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
-#include "Abilities/Tasks/AbilityTask_WaitDelay.h"
-#include "Character/Base/ADCharacterBase.h"
-#include "Core/Tags/ADGameplayTags.h"
-#include "GameFramework/Controller.h"
-#include "GameFramework/CharacterMovementComponent.h"
-#include "GameplayEffect.h"
 #include "AbilitySystem/Attributes/ADBaseAttributeSet.h"
-#include "Components/Combat/ADCombatComponent.h"
+#include "AbilitySystem/Effects/ADDamageExecutionCalculation.h"
+#include "AbilitySystem/Effects/ADGameplayEffect_Damage.h"
+#include "Character/Base/ADCharacterBase.h"
+#include "Core/ADLog.h"
+#include "Core/Tags/ADGameplayTags.h"
+#include "GameplayEffect.h"
+#include "AbilitySystemBlueprintLibrary.h"
 
 UADGameplayAbility_ReceiveHit::UADGameplayAbility_ReceiveHit()
 {
@@ -25,6 +22,9 @@ UADGameplayAbility_ReceiveHit::UADGameplayAbility_ReceiveHit()
 	HitTrigger.TriggerTag = ADGameplayTags::Event_Hit_Confirm;
 	HitTrigger.TriggerSource = EGameplayAbilityTriggerSource::GameplayEvent;
 	AbilityTriggers.Add(HitTrigger);
+
+	FADHitReactionMapping& DefaultReaction = ReactionMappings.AddDefaulted_GetRef();
+	DefaultReaction.ReactionEventTag = ADGameplayTags::Event_Hit_React;
 }
 
 void UADGameplayAbility_ReceiveHit::ActivateAbility(
@@ -41,287 +41,162 @@ void UADGameplayAbility_ReceiveHit::ActivateAbility(
 		return;
 	}
 
-	const float FinalDamage = ApplyDamageEffect(Handle, ActorInfo, ActivationInfo, TriggerEventData);
-
-	// 回传伤害结果给攻击方。
-	if (FinalDamage > 0.0f && TriggerEventData != nullptr)
+	const FADDamageResult DamageResult = ApplyDamageEffect(Handle, ActorInfo, ActivationInfo, TriggerEventData);
+	if (DamageResult.Request.InstigatorCharacter != nullptr && DamageResult.Request.TargetCharacter != nullptr)
 	{
-		AADCharacterBase* InstigatorCharacter = const_cast<AADCharacterBase*>(Cast<AADCharacterBase>(TriggerEventData->Instigator.Get()));
-		AADCharacterBase* TargetCharacter = Cast<AADCharacterBase>(ActorInfo->AvatarActor.Get());
-		if (InstigatorCharacter != nullptr && TargetCharacter != nullptr)
-		{
-			FADDamageDealtResult DamageResult;
-			DamageResult.InstigatorCharacter = InstigatorCharacter;
-			DamageResult.TargetCharacter = TargetCharacter;
-			DamageResult.FinalDamage = FinalDamage;
-			DamageResult.DamageScale = FMath::Max(0.0f, TriggerEventData->EventMagnitude);
-			DamageResult.bKillingBlow = TargetCharacter->IsDead();
-
-		if (const UADCombatComponent* InstigatorCombat = InstigatorCharacter->GetCombatComponent())
-		{
-			DamageResult.SourceActionTag = InstigatorCombat->GetCombatSnapshot().CurrentActionTag;
-		}
-
-			if (TriggerEventData->OptionalObject != nullptr)
-			{
-				DamageResult.DamageEffectClass = const_cast<UClass*>(Cast<UClass>(TriggerEventData->OptionalObject.Get()));
-			}
-
-			InstigatorCharacter->OnDamageDealt.Broadcast(DamageResult);
-		}
+		DamageResult.Request.InstigatorCharacter->OnDamageDealt.Broadcast(DamageResult);
 	}
 
 	if (TriggerEventData != nullptr)
 	{
-		K2_OnHitReceived(*TriggerEventData, FinalDamage);
+		K2_OnHitReceived(*TriggerEventData, DamageResult.FinalDamage);
 	}
 
-	const bool bAppliedDamage = FinalDamage > 0.0f;
-	if (!bAppliedDamage || !ShouldEnterHitReact(ActorInfo))
+	if (DamageResult.bApplied)
 	{
-		EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
-		return;
+		DispatchReaction(ActorInfo, TriggerEventData, DamageResult);
 	}
 
-	BeginHitReact(ActorInfo, TriggerEventData, FinalDamage);
+	EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 }
 
-void UADGameplayAbility_ReceiveHit::EndAbility(
-	const FGameplayAbilitySpecHandle Handle,
-	const FGameplayAbilityActorInfo* ActorInfo,
-	const FGameplayAbilityActivationInfo ActivationInfo,
-	bool bReplicateEndAbility,
-	bool bWasCancelled)
-{
-	if (bHitReactActive)
-	{
-		if (ActorInfo != nullptr && ActorInfo->AbilitySystemComponent != nullptr)
-		{
-			ActorInfo->AbilitySystemComponent->RemoveLooseGameplayTag(ADGameplayTags::State_Hit_React);
-		}
-
-		K2_OnHitReactEnded(ActiveHitReactDamage, bWasCancelled);
-	}
-
-	bHitReactActive = false;
-	ActiveHitReactDamage = 0.0f;
-	HitReactDelayTask = nullptr;
-	HitReactMontageTask = nullptr;
-
-	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
-}
-
-float UADGameplayAbility_ReceiveHit::ApplyDamageEffect(
+FADDamageResult UADGameplayAbility_ReceiveHit::ApplyDamageEffect(
 	const FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo,
 	const FGameplayAbilityActivationInfo ActivationInfo,
 	const FGameplayEventData* TriggerEventData) const
 {
+	FADDamageRequest DamageRequest;
+	DamageRequest.TargetCharacter = ActorInfo != nullptr ? Cast<AADCharacterBase>(ActorInfo->AvatarActor.Get()) : nullptr;
+	DamageRequest.DamageScale = TriggerEventData != nullptr
+		? FMath::Max(0.0f, TriggerEventData->EventMagnitude)
+		: 1.0f;
+
+	if (TriggerEventData != nullptr)
+	{
+		DamageRequest.InstigatorCharacter = const_cast<AADCharacterBase*>(Cast<AADCharacterBase>(TriggerEventData->Instigator.Get()));
+		DamageRequest.DamageEffectClass = ResolveDamageEffectClass(TriggerEventData);
+
+		TArray<FGameplayTag> InstigatorTags;
+		TriggerEventData->InstigatorTags.GetGameplayTagArray(InstigatorTags);
+		if (!InstigatorTags.IsEmpty())
+		{
+			// BuildHitGameplayEventData 只写入来源动作标签；此处保持事件载荷为事实源。
+			DamageRequest.SourceActionTag = InstigatorTags[0];
+		}
+	}
+	else
+	{
+		DamageRequest.DamageEffectClass = ResolveDamageEffectClass(nullptr);
+	}
+
+	FADDamageResult DamageResult;
+	DamageResult.Request = DamageRequest;
 	if (ActorInfo == nullptr || ActorInfo->AbilitySystemComponent == nullptr)
 	{
-		return 0.0f;
+		return DamageResult;
 	}
 
 	UAbilitySystemComponent* TargetASC = ActorInfo->AbilitySystemComponent.Get();
 	if (TargetASC->HasMatchingGameplayTag(ADGameplayTags::Status_Invincible) ||
 		TargetASC->HasMatchingGameplayTag(ADGameplayTags::State_Dead))
 	{
-		return 0.0f;
+		return DamageResult;
 	}
 
-	const TSubclassOf<UGameplayEffect> DamageEffectClass = ResolveDamageEffectClass(TriggerEventData);
-	if (DamageEffectClass == nullptr)
+	if (DamageRequest.DamageEffectClass == nullptr)
 	{
 		UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] ReceiveHit has no damage effect class."));
-		return 0.0f;
+		return DamageResult;
 	}
 
-	UAbilitySystemComponent* SourceASC = nullptr;
-	if (TriggerEventData != nullptr)
+	UAbilitySystemComponent* SourceASC = DamageRequest.InstigatorCharacter != nullptr
+		? DamageRequest.InstigatorCharacter->GetADAbilitySystemComponent()
+		: nullptr;
+	DamageRequest.AttackPower = SourceASC != nullptr
+		? SourceASC->GetNumericAttribute(UADBaseAttributeSet::GetAttackPowerAttribute())
+		: 0.0f;
+	DamageRequest.Defense = TargetASC->GetNumericAttribute(UADBaseAttributeSet::GetDefenseAttribute());
+	DamageResult = UADDamageExecutionCalculation::EvaluateDamageRequest(DamageRequest);
+	if (!DamageResult.bHasDamage)
 	{
-		if (const AADCharacterBase* InstigatorCharacter = Cast<AADCharacterBase>(TriggerEventData->Instigator.Get()))
-		{
-			SourceASC = InstigatorCharacter->GetADAbilitySystemComponent();
-		}
+		return DamageResult;
 	}
 
 	UAbilitySystemComponent* SpecASC = SourceASC != nullptr ? SourceASC : TargetASC;
 	FGameplayEffectContextHandle EffectContext = TriggerEventData != nullptr && TriggerEventData->ContextHandle.IsValid()
 		? TriggerEventData->ContextHandle
 		: SpecASC->MakeEffectContext();
-	if (TriggerEventData != nullptr && TriggerEventData->Instigator != nullptr)
+	if (DamageRequest.InstigatorCharacter != nullptr)
 	{
-		EffectContext.AddInstigator(const_cast<AActor*>(TriggerEventData->Instigator.Get()), const_cast<AActor*>(TriggerEventData->Instigator.Get()));
+		EffectContext.AddInstigator(DamageRequest.InstigatorCharacter, DamageRequest.InstigatorCharacter);
 	}
 
 	FGameplayEffectSpecHandle SpecHandle = SpecASC->MakeOutgoingSpec(
-		DamageEffectClass,
+		DamageRequest.DamageEffectClass,
 		GetAbilityLevel(Handle, ActorInfo),
 		EffectContext);
 	if (!SpecHandle.IsValid() || !SpecHandle.Data.IsValid())
 	{
-		return 0.0f;
+		return DamageResult;
 	}
 
-	const float DamageScale = TriggerEventData != nullptr
-		? FMath::Max(0.0f, TriggerEventData->EventMagnitude)
-		: 1.0f;
-	SpecHandle.Data->SetSetByCallerMagnitude(ADGameplayTags::Data_DamageScale, DamageScale);
-
-	// Instant GE 的 ExecutionCalculation 在 ApplyGameplayEffectSpecToSelf 内同步执行完毕，
-	// 因此前后 Health 差值即为本次实际伤害。
-	const float HealthBefore = TargetASC->GetNumericAttribute(UADBaseAttributeSet::GetHealthAttribute());
-
+	SpecHandle.Data->SetSetByCallerMagnitude(ADGameplayTags::Data_DamageScale, DamageRequest.DamageScale);
+	SpecHandle.Data->SetSetByCallerMagnitude(ADGameplayTags::Data_DamageAmount, DamageResult.FinalDamage);
 	TargetASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
 
-	const float HealthAfter = TargetASC->GetNumericAttribute(UADBaseAttributeSet::GetHealthAttribute());
-	const float ActualDamage = FMath::Max(0.0f, HealthBefore - HealthAfter);
-
+	DamageResult.bApplied = true;
+	DamageResult.bKillingBlow = DamageRequest.TargetCharacter != nullptr && DamageRequest.TargetCharacter->IsDead();
 	UE_LOG(
 		LogActionDemo,
 		Log,
-		TEXT("[ActionDemo] ReceiveHit applied damage effect. Target=%s Effect=%s Damage=%.1f"),
+		TEXT("[ActionDemo] ReceiveHit applied resolved damage. Target=%s Effect=%s Damage=%.1f"),
 		ActorInfo->AvatarActor.IsValid() ? *ActorInfo->AvatarActor->GetName() : TEXT("None"),
-		*GetNameSafe(DamageEffectClass.Get()),
-		ActualDamage);
+		*GetNameSafe(DamageRequest.DamageEffectClass.Get()),
+		DamageResult.FinalDamage);
 
-	return ActualDamage;
+	return DamageResult;
 }
 
-bool UADGameplayAbility_ReceiveHit::ShouldEnterHitReact(const FGameplayAbilityActorInfo* ActorInfo) const
+FGameplayTag UADGameplayAbility_ReceiveHit::SelectReactionEventTag(const FADDamageResult& DamageResult) const
 {
-	if (ActorInfo == nullptr || ActorInfo->AbilitySystemComponent == nullptr || HitReactDuration <= 0.0f)
+	if (!DamageResult.bApplied)
 	{
-		return false;
+		return FGameplayTag();
 	}
 
-	if (ActorInfo->AbilitySystemComponent->HasMatchingGameplayTag(ADGameplayTags::State_Dead))
+	for (const FADHitReactionMapping& ReactionMapping : ReactionMappings)
 	{
-		return false;
-	}
-
-	const AADCharacterBase* Character = Cast<AADCharacterBase>(ActorInfo->AvatarActor.Get());
-	return Character == nullptr || !Character->IsDead();
-}
-
-void UADGameplayAbility_ReceiveHit::BeginHitReact(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayEventData* TriggerEventData, float DamageAmount)
-{
-	if (ActorInfo == nullptr || ActorInfo->AbilitySystemComponent == nullptr)
-	{
-		EndAbility(CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, true);
-		return;
-	}
-
-	// 重复受击重触发（bRetriggerInstancedAbility）时，先终止上一次的硬直计时与受击
-	// Montage 任务，防止旧任务的迟到回调提前结束本次硬直。
-	if (HitReactDelayTask != nullptr)
-	{
-		HitReactDelayTask->EndTask();
-		HitReactDelayTask = nullptr;
-	}
-	if (HitReactMontageTask != nullptr)
-	{
-		HitReactMontageTask->EndTask();
-		HitReactMontageTask = nullptr;
-	}
-
-	if (bCancelActiveAttackOnHit)
-	{
-		if (UADAbilitySystemComponent* ADASC = Cast<UADAbilitySystemComponent>(ActorInfo->AbilitySystemComponent.Get()))
+		if (ReactionMapping.ReactionEventTag.IsValid() &&
+			DamageResult.FinalDamage >= ReactionMapping.MinimumDamage &&
+			(!DamageResult.bKillingBlow || ReactionMapping.bAllowKillingBlow))
 		{
-			ADASC->CancelActiveAttackAbilities();
+			return ReactionMapping.ReactionEventTag;
 		}
 	}
 
-	if (bStopMovementOnHit)
-	{
-		StopActiveMovement(ActorInfo);
-	}
-
-	ActorInfo->AbilitySystemComponent->AddLooseGameplayTag(ADGameplayTags::State_Hit_React);
-	bHitReactActive = true;
-	ActiveHitReactDamage = DamageAmount;
-
-	if (TriggerEventData != nullptr)
-	{
-		K2_OnHitReactStarted(*TriggerEventData, DamageAmount);
-	}
-
-	PlayHitReactMontage();
-
-	HitReactDelayTask = UAbilityTask_WaitDelay::WaitDelay(this, HitReactDuration);
-	if (HitReactDelayTask == nullptr)
-	{
-		EndAbility(CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, false);
-		return;
-	}
-
-	HitReactDelayTask->OnFinish.AddDynamic(this, &UADGameplayAbility_ReceiveHit::HandleHitReactFinished);
-	HitReactDelayTask->ReadyForActivation();
+	return FGameplayTag();
 }
 
-void UADGameplayAbility_ReceiveHit::StopActiveMovement(const FGameplayAbilityActorInfo* ActorInfo) const
+void UADGameplayAbility_ReceiveHit::DispatchReaction(
+	const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayEventData* TriggerEventData,
+	const FADDamageResult& DamageResult) const
 {
-	AADCharacterBase* Character = ActorInfo != nullptr ? Cast<AADCharacterBase>(ActorInfo->AvatarActor.Get()) : nullptr;
-	if (Character == nullptr)
+	const FGameplayTag ReactionEventTag = SelectReactionEventTag(DamageResult);
+	if (!ReactionEventTag.IsValid() || ActorInfo == nullptr || ActorInfo->AvatarActor == nullptr)
 	{
 		return;
 	}
 
-	if (UCharacterMovementComponent* MovementComponent = Character->GetCharacterMovement())
-	{
-		MovementComponent->StopMovementImmediately();
-	}
-
-	if (AController* Controller = Character->GetController())
-	{
-		Controller->StopMovement();
-	}
-}
-
-void UADGameplayAbility_ReceiveHit::PlayHitReactMontage()
-{
-	if (HitReactMontage == nullptr)
-	{
-		return;
-	}
-
-	HitReactMontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
-		this,
-		TEXT("HitReactMontage"),
-		HitReactMontage,
-		HitReactMontageRate,
-		NAME_None,
-		true);
-
-	if (HitReactMontageTask == nullptr)
-	{
-		return;
-	}
-
-	HitReactMontageTask->OnInterrupted.AddDynamic(this, &UADGameplayAbility_ReceiveHit::HandleHitReactMontageAborted);
-	HitReactMontageTask->OnCancelled.AddDynamic(this, &UADGameplayAbility_ReceiveHit::HandleHitReactMontageAborted);
-	HitReactMontageTask->ReadyForActivation();
-}
-
-void UADGameplayAbility_ReceiveHit::HandleHitReactFinished()
-{
-	if (bIsAbilityEnding)
-	{
-		return;
-	}
-
-	EndAbility(CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, false);
-}
-
-void UADGameplayAbility_ReceiveHit::HandleHitReactMontageAborted()
-{
-	if (bIsAbilityEnding)
-	{
-		return;
-	}
-
-	EndAbility(CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, true);
+	FGameplayEventData ReactionEventData = TriggerEventData != nullptr ? *TriggerEventData : FGameplayEventData();
+	ReactionEventData.EventTag = ReactionEventTag;
+	ReactionEventData.Target = ActorInfo->AvatarActor.Get();
+	ReactionEventData.EventMagnitude = DamageResult.FinalDamage;
+	UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(
+		ActorInfo->AvatarActor.Get(),
+		ReactionEventTag,
+		ReactionEventData);
 }
 
 TSubclassOf<UGameplayEffect> UADGameplayAbility_ReceiveHit::ResolveDamageEffectClass(const FGameplayEventData* TriggerEventData) const

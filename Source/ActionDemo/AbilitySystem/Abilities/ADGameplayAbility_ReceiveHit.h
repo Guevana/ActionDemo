@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "Abilities/GameplayAbilityTypes.h"
+#include "Components/Combat/ADCombatHitTypes.h"
 #include "ADGameplayAbility_ReceiveHit.generated.h"
 
 class UAbilityTask_PlayMontageAndWait;
@@ -11,8 +12,29 @@ class UAnimMontage;
 class UGameplayEffect;
 
 /**
- * 标准受击 Ability。
- * 由 Event.Hit.Confirm 触发，目标侧消费命中事件并应用伤害 GE。
+ * 将已结算伤害映射到一个反应事件。具体 Reaction Ability 只需监听该事件，
+ * 因而添加表现或新的反应种类不必修改伤害结算主流程。
+ */
+USTRUCT(BlueprintType)
+struct FADHitReactionMapping
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|HitReaction")
+	FGameplayTag ReactionEventTag;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|HitReaction", meta = (ClampMin = "0.0"))
+	float MinimumDamage = 0.0f;
+
+	/** 死亡伤害默认不进入硬直；需要死亡反应时可显式打开。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|HitReaction")
+	bool bAllowKillingBlow = false;
+};
+
+/**
+ * 标准伤害接收 Ability。
+ * 由 Event.Hit.Confirm 触发，只负责生成请求、结算结果、应用 GE 并分发反应事件；
+ * 具体硬直/Montage 由 UADGameplayAbility_HitReact 等 Reaction Ability 自行消费。
  */
 UCLASS(Blueprintable)
 class ACTIONDEMO_API UADGameplayAbility_ReceiveHit : public UADGameplayAbility
@@ -28,76 +50,30 @@ public:
 		const FGameplayAbilityActivationInfo ActivationInfo,
 		const FGameplayEventData* TriggerEventData) override;
 
-	virtual void EndAbility(
-		const FGameplayAbilitySpecHandle Handle,
-		const FGameplayAbilityActorInfo* ActorInfo,
-		const FGameplayAbilityActivationInfo ActivationInfo,
-		bool bReplicateEndAbility,
-		bool bWasCancelled) override;
-
 protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Hit")
 	TSubclassOf<UGameplayEffect> DefaultDamageEffectClass;
 
-	/** 受击硬直持续时间。为 0 时只扣血和触发蓝图受击事件。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|HitReact", meta = (ClampMin = "0.0"))
-	float HitReactDuration = 0.35f;
+	/** 按顺序选择第一条满足阈值的反应；为空时回退 Event.Hit.React。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|HitReaction")
+	TArray<FADHitReactionMapping> ReactionMappings;
 
-	/** 可选受击表现 Montage。硬直生命周期仍由 HitReactDuration 驱动。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|HitReact")
-	TObjectPtr<UAnimMontage> HitReactMontage;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|HitReact", meta = (ClampMin = "0.0"))
-	float HitReactMontageRate = 1.0f;
-
-	/** 受击后是否打断当前攻击 Ability。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|HitReact")
-	bool bCancelActiveAttackOnHit = true;
-
-	/** 受击硬直开始时是否停止当前移动/AI MoveTo。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|HitReact")
-	bool bStopMovementOnHit = true;
-
-	/** 对自身应用伤害 GE。返回实际扣除的生命值（正值），0 表示未造成伤害。 */
-	float ApplyDamageEffect(
+	/** 对自身应用已结算伤害 GE，并返回明确结果。 */
+	FADDamageResult ApplyDamageEffect(
 		const FGameplayAbilitySpecHandle Handle,
 		const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayAbilityActivationInfo ActivationInfo,
 		const FGameplayEventData* TriggerEventData) const;
 
-	bool ShouldEnterHitReact(const FGameplayAbilityActorInfo* ActorInfo) const;
+	FGameplayTag SelectReactionEventTag(const FADDamageResult& DamageResult) const;
 
-	void BeginHitReact(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayEventData* TriggerEventData, float DamageAmount);
-
-	void StopActiveMovement(const FGameplayAbilityActorInfo* ActorInfo) const;
-
-	void PlayHitReactMontage();
-
-	UFUNCTION()
-	void HandleHitReactFinished();
-
-	/** 受击 Montage 被覆盖/中断或 Task 被取消时统一结束硬直（两种委托语义一致，共用一个处理器）。 */
-	UFUNCTION()
-	void HandleHitReactMontageAborted();
+	void DispatchReaction(
+		const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayEventData* TriggerEventData,
+		const FADDamageResult& DamageResult) const;
 
 	TSubclassOf<UGameplayEffect> ResolveDamageEffectClass(const FGameplayEventData* TriggerEventData) const;
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Hit", meta = (DisplayName = "On Hit Received"))
 	void K2_OnHitReceived(const FGameplayEventData& TriggerEventData, float DamageAmount);
-
-	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|HitReact", meta = (DisplayName = "On Hit React Started"))
-	void K2_OnHitReactStarted(const FGameplayEventData& TriggerEventData, float DamageAmount);
-
-	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|HitReact", meta = (DisplayName = "On Hit React Ended"))
-	void K2_OnHitReactEnded(float DamageAmount, bool bWasCancelled);
-
-	bool bHitReactActive = false;
-
-	float ActiveHitReactDamage = 0.0f;
-
-	UPROPERTY()
-	TObjectPtr<UAbilityTask_WaitDelay> HitReactDelayTask;
-
-	UPROPERTY()
-	TObjectPtr<UAbilityTask_PlayMontageAndWait> HitReactMontageTask;
 };

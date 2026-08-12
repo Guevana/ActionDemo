@@ -15,7 +15,7 @@
 | `State.Combat.CommonStyle` | StateTree 常规风格层级 | StateTree 资产 |
 | `State.Combat.BurstStyle` | StateTree 爆发风格层级 | StateTree 资产 |
 | `State.Dodge.Perfect` | 极限闪避判定窗口 | Dodge Ability |
-| `State.Hit.React` | 受击硬直 | ReceiveHit Ability |
+| `State.Hit.React` | 受击硬直 | HitReact Ability |
 | `Status.Invincible` | 无敌帧 | Dodge Ability |
 | `Window.Combo` | 连段衔接窗口 | CombatComponent |
 | `Window.Cancel.Action` | 动作取消窗口 | CombatComponent |
@@ -51,9 +51,11 @@
 | Tag | 用途 |
 |---|---|
 | `Data.DamageScale` | 动作伤害系数 SetByCaller |
+| `Data.DamageAmount` | ReceiveHit 已结算的明确伤害 SetByCaller |
 | `Event.Defense.PerfectDodge` | 极限闪避成功事件 |
 | `Event.Attack.Finished` | 攻击完成通知事件 |
 | `Event.Hit.Confirm` | 命中确认事件 |
+| `Event.Hit.React` | 伤害接收器发送给具体反应 Ability 的事件 |
 | `Event.Target.Locked` | 目标锁定事件预留语义 |
 | `Event.Target.Unlocked` | 目标解锁事件预留语义 |
 | `Input.Attack.Light` | 轻攻击输入语义 |

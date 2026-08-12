@@ -40,6 +40,18 @@ float UADDamageExecutionCalculation::CalculateDamage(float AttackPower, float De
 	return FMath::Max(1.0f, ScaledAttackPower - FMath::Max(0.0f, Defense));
 }
 
+FADDamageResult UADDamageExecutionCalculation::EvaluateDamageRequest(const FADDamageRequest& DamageRequest)
+{
+	FADDamageResult DamageResult;
+	DamageResult.Request = DamageRequest;
+	DamageResult.FinalDamage = CalculateDamage(
+		DamageRequest.AttackPower,
+		DamageRequest.Defense,
+		DamageRequest.DamageScale);
+	DamageResult.bHasDamage = DamageResult.FinalDamage > 0.0f;
+	return DamageResult;
+}
+
 void UADDamageExecutionCalculation::Execute_Implementation(
 	const FGameplayEffectCustomExecutionParameters& ExecutionParams,
 	FGameplayEffectCustomExecutionOutput& OutExecutionOutput) const
@@ -62,8 +74,13 @@ void UADDamageExecutionCalculation::Execute_Implementation(
 		EvaluationParameters,
 		Defense);
 
+	// R8 主链路已在 ReceiveHit 的公式边界生成明确结果并经 SetByCaller 传入。
+	// 为已有 GE 资产保留无 Data.DamageAmount 时的兼容回退，不能让旧内容静默失效。
+	const float ExplicitDamageAmount = Spec.GetSetByCallerMagnitude(ADGameplayTags::Data_DamageAmount, false, -1.0f);
 	const float DamageScale = Spec.GetSetByCallerMagnitude(ADGameplayTags::Data_DamageScale, false, 1.0f);
-	const float FinalDamage = CalculateDamage(AttackPower, Defense, DamageScale);
+	const float FinalDamage = ExplicitDamageAmount >= 0.0f
+		? ExplicitDamageAmount
+		: CalculateDamage(AttackPower, Defense, DamageScale);
 	if (FinalDamage <= 0.0f)
 	{
 		return;

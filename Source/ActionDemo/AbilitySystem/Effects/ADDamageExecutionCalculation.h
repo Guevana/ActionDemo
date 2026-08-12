@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Components/Combat/ADCombatHitTypes.h"
 #include "GameplayEffectExecutionCalculation.h"
 #include "ADDamageExecutionCalculation.generated.h"
 
@@ -21,6 +22,12 @@ public:
 	 * 避免测试复制一份可能漂移的公式。
 	 */
 	static float CalculateDamage(float AttackPower, float Defense, float DamageScale);
+
+	/**
+	 * 将伤害请求转为不可变结果；这是 ReceiveHit 与 GE 执行共同依赖的唯一公式边界。
+	 * 该函数不读取 ASC 或 Health，便于测试和重放。
+	 */
+	static FADDamageResult EvaluateDamageRequest(const FADDamageRequest& DamageRequest);
 
 	virtual void Execute_Implementation(
 		const FGameplayEffectCustomExecutionParameters& ExecutionParams,

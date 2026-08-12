@@ -11,6 +11,7 @@
 #include "AbilitySystem/Effects/ADDamageExecutionCalculation.h"
 #include "Animation/AnimMontage.h"
 #include "Components/Combat/ADCombatComponent.h"
+#include "Components/Combat/ADCombatHitTypes.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Core/Tags/ADGameplayTags.h"
 #include "Misc/ScopeExit.h"
@@ -30,6 +31,16 @@ bool FADDamageFormulaBoundaryTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("负攻击力不产生伤害"), UADDamageExecutionCalculation::CalculateDamage(-10.0f, 0.0f, 1.0f), 0.0f);
 	TestEqual(TEXT("零倍率不产生伤害"), UADDamageExecutionCalculation::CalculateDamage(100.0f, 0.0f, 0.0f), 0.0f);
 	TestEqual(TEXT("负倍率不产生伤害"), UADDamageExecutionCalculation::CalculateDamage(100.0f, 0.0f, -1.0f), 0.0f);
+
+	FADDamageRequest DamageRequest;
+	DamageRequest.AttackPower = 100.0f;
+	DamageRequest.Defense = 25.0f;
+	DamageRequest.DamageScale = 1.5f;
+	const FADDamageResult DamageResult = UADDamageExecutionCalculation::EvaluateDamageRequest(DamageRequest);
+	TestEqual(TEXT("请求结算应复用唯一公式边界"), DamageResult.FinalDamage, 125.0f);
+	TestTrue(TEXT("正值结果应标记为可应用伤害"), DamageResult.bHasDamage);
+	TestFalse(TEXT("纯公式结算不得伪造已应用状态"), DamageResult.bApplied);
+	TestEqual(TEXT("结果应保留原始请求"), DamageResult.Request.AttackPower, 100.0f);
 
 	return true;
 }
