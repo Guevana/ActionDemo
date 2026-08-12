@@ -1,0 +1,79 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "ActiveGameplayEffectHandle.h"
+#include "Engine/DataAsset.h"
+#include "GameplayAbilitySpecHandle.h"
+#include "ADAbilitySet.generated.h"
+
+class UADAbilitySystemComponent;
+class UADGameplayAbility;
+class UGameplayEffect;
+
+/** AbilitySet 中的一项 Ability 授予配置。 */
+USTRUCT(BlueprintType)
+struct FADAbilitySetAbility
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|AbilitySet")
+	TSubclassOf<UADGameplayAbility> AbilityClass;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|AbilitySet", meta = (ClampMin = "1"))
+	int32 AbilityLevel = 1;
+};
+
+/** AbilitySet 中的一项启动 GameplayEffect 配置。 */
+USTRUCT(BlueprintType)
+struct FADAbilitySetGameplayEffect
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|AbilitySet")
+	TSubclassOf<UGameplayEffect> GameplayEffectClass;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|AbilitySet", meta = (ClampMin = "0.0"))
+	float EffectLevel = 1.0f;
+};
+
+/**
+ * 一次 AbilitySet 授予产生的可回收句柄。
+ * 句柄只属于接收授予的 ASC，不得跨角色实例复用。
+ */
+USTRUCT()
+struct ACTIONDEMO_API FADAbilitySetGrantedHandles
+{
+	GENERATED_BODY()
+
+	bool IsEmpty() const;
+	void TakeFromAbilitySystem(UADAbilitySystemComponent* AbilitySystemComponent);
+
+private:
+	friend class UADAbilitySet;
+
+	TArray<FGameplayAbilitySpecHandle> AbilitySpecHandles;
+	TArray<FActiveGameplayEffectHandle> GameplayEffectHandles;
+};
+
+/** 可复用的角色 Ability 与启动 GameplayEffect 配方。 */
+UCLASS(BlueprintType)
+class ACTIONDEMO_API UADAbilitySet : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	/**
+	 * 把本集合授予 ASC，并把本次创建的句柄追加到 OutGrantedHandles。
+	 * 只允许在 ASC OwnerActor 的 Authority 端调用。
+	 */
+	void GiveToAbilitySystem(
+		UADAbilitySystemComponent* AbilitySystemComponent,
+		FADAbilitySetGrantedHandles& OutGrantedHandles,
+		UObject* SourceObject = nullptr) const;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|AbilitySet")
+	TArray<FADAbilitySetAbility> Abilities;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|AbilitySet")
+	TArray<FADAbilitySetGameplayEffect> GameplayEffects;
+};

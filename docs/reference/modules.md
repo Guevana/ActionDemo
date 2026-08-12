@@ -16,6 +16,7 @@
 | `Game/ADGameModeBase.*` | 项目 GameMode C++ 基类 | 开发地图的具体资产配置 |
 | `AI/ADEnemyAIController.*` | 感知、`CombatTarget` 事实与同步、敌人 StateTree 宿主、死亡停机 | 动作执行 |
 | `AbilitySystem/ADAbilitySystemComponent.*` | 按 InputTag/ActionTag 激活已授予 Ability（统一谓词循环）、激活前取消规则判定、取消活跃攻击 | 取消规则内容（归 CombatComponent/ActionData） |
+| `AbilitySystem/Data/ADAbilitySet.*` | 可复用 Ability/启动 GE 配方；授予并返回可回收 AbilitySpec/ActiveEffect 句柄 | 角色装配时序与运行时 Ability 状态 |
 | `AbilitySystem/Abilities/ADGameplayAbility.*` | Ability 基类：InputTag/AbilityTag/重复输入取消/是否需要取消规则 | — |
 | `AbilitySystem/Abilities/ADGameplayAbility_AttackBase.*` | 攻击生命周期（Commit/登记上下文/Montage/完成事件/中断处理），参数全部来自 `ActionData` | 动作参数存储 |
 | `AbilitySystem/Abilities/ADGameplayAbility_ReceiveHit.*` | 受击：应用伤害 GE、回传伤害结果、硬直进入与恢复（重触发安全） | 伤害公式（归执行计算） |

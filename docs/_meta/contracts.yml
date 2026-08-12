@@ -39,6 +39,7 @@ documents:
   docs/reference/testing.md:
     kind: reference
     sources:
+      - Source/ActionDemo/Tests/ADAbilitySetTests.cpp
       - Source/ActionDemo/Tests/ADCombatRulesTests.cpp
       - Source/ActionDemoEditor/Private/Tests/ADCombatAssetValidatorTests.cpp
       - Source/ActionDemoEditor/Private/Validation/ADCombatAssetValidators.cpp
