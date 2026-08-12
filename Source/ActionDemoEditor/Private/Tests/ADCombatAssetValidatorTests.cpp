@@ -6,6 +6,7 @@
 #include "AbilitySystem/Data/ADCombatActionData.h"
 #include "Animation/AnimMontage.h"
 #include "Character/Enemy/ADEnemyConfigData.h"
+#include "Character/Data/ADCharacterDefinition.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Input/Data/ADInputConfigData.h"
 #include "InputAction.h"
@@ -95,6 +96,21 @@ bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_EnemyConfig>(), EnemyConfig);
 		TestEqual(TEXT("敌人跨玩家目录引用应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
 		TestTrue(TEXT("敌人跨玩家目录引用应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
+		UADCharacterDefinition* Definition = NewObject<UADCharacterDefinition>();
+		UADInputConfigData* InputConfig = NewObject<UADInputConfigData>(Definition);
+		FADAbilityInputBinding DirectBinding;
+		DirectBinding.InputAction = NewObject<UInputAction>(InputConfig);
+		DirectBinding.InputTag = FGameplayTag::RequestGameplayTag(TEXT("Input.Dodge"));
+		DirectBinding.DispatchMode = EADInputDispatchMode::DirectAbility;
+		InputConfig->AbilityInputBindings.Add(DirectBinding);
+		Definition->InputConfig = InputConfig;
+
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CharacterDefinition>(), Definition);
+		TestEqual(TEXT("缺 AttributeSet 和 DirectAbility 授予闭环应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("Definition 注错应产生两个 Error"), Result.Errors >= 2);
 	}
 
 	return true;

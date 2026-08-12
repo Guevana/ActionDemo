@@ -9,6 +9,7 @@
 | `Core/Tags/ADGameplayTags.*` | Native GameplayTag 唯一集中声明处 | — |
 | `Core/ADLog.*` | 项目日志类别 `LogActionDemo`（全项目唯一，不用 LogTemp） | — |
 | `Character/Base/ADCharacterBase.*` | 战斗实体基类：组装 ASC/属性集/全部战斗组件，单次 `InitStats` + 可重复 ActorInfo 刷新，统一授予入口 `GrantAbilityClasses`/`ApplyEffectClassesToSelf`，死亡入口与清理，`IsAliveCombatTarget` 全局目标校验 | 战斗细节逻辑 |
+| `Character/Data/ADCharacterDefinition.h` | 角色装配配方：AttributeSet、AbilitySet、启动 GE、StateTree、输入和武器配置 | 运行时句柄、输入状态、武器实例和 StateTree 状态 |
 | `Character/Player/ADPlayerCharacter.*` | 相机、玩家 StateTree 组件挂载、把窗口时机转发给 Controller | 输入分发（归 Controller） |
 | `Character/Enemy/ADEnemyCharacter.*` | 敌人配置引用、按 `EnemyConfig` 授予启动 Ability/GE（走基类管线）、受击入口、死亡广播 | 感知/目标/决策（归 AIController） |
 | `Character/Enemy/ADEnemyConfigData.h` | 敌人启动 Ability/GE、攻击距离、失去目标距离与感知配置 | 运行时感知事实 |

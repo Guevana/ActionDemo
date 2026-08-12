@@ -1,10 +1,12 @@
 #include "Validation/ADCombatAssetValidators.h"
 
 #include "AbilitySystem/Data/ADCombatActionData.h"
+#include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/Notifies/ADAnimNotify_AttackFinished.h"
 #include "AnimNotifyState_MotionWarping.h"
 #include "Character/Enemy/ADEnemyConfigData.h"
+#include "Character/Data/ADCharacterDefinition.h"
 #include "Input/Data/ADInputConfigData.h"
 #include "RootMotionModifier.h"
 
@@ -187,6 +189,133 @@ EDataValidationResult UADAssetValidator_EnemyConfig::ValidateLoadedAsset_Impleme
 				break;
 			}
 		}
+	}
+
+	if (!bAnyError)
+	{
+		AssetPasses(InAsset);
+	}
+
+	return bAnyError ? EDataValidationResult::Invalid : EDataValidationResult::Valid;
+}
+
+// ---------------------------------------------------------------------------
+// UADAssetValidator_CharacterDefinition
+// ---------------------------------------------------------------------------
+
+bool UADAssetValidator_CharacterDefinition::CanValidateAsset_Implementation(
+	const FAssetData& InAssetData,
+	UObject* InAsset,
+	FDataValidationContext& InContext) const
+{
+	return Cast<UADCharacterDefinition>(InAsset) != nullptr;
+}
+
+EDataValidationResult UADAssetValidator_CharacterDefinition::ValidateLoadedAsset_Implementation(
+	const FAssetData& InAssetData,
+	UObject* InAsset,
+	FDataValidationContext& Context)
+{
+	const UADCharacterDefinition* Definition = CastChecked<UADCharacterDefinition>(InAsset);
+	bool bAnyError = false;
+
+	if (Definition->AttributeSetClass == nullptr)
+	{
+		bAnyError = true;
+		AssetFails(InAsset, LOCTEXT("MissingAttributeSetClass", "CharacterDefinition 未指定 AttributeSetClass，角色无法完成属性初始化。"));
+	}
+
+	TSet<const UADAbilitySet*> SeenAbilitySets;
+	TSet<UClass*> GrantedAbilityClasses;
+	TSet<FGameplayTag> GrantedInputTags;
+	for (int32 SetIndex = 0; SetIndex < Definition->AbilitySets.Num(); ++SetIndex)
+	{
+		const UADAbilitySet* AbilitySet = Definition->AbilitySets[SetIndex];
+		if (AbilitySet == nullptr)
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("NullAbilitySet", "AbilitySets #{0} 为空。"),
+				FText::AsNumber(SetIndex)));
+			continue;
+		}
+
+		if (SeenAbilitySets.Contains(AbilitySet))
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("DuplicateAbilitySet", "AbilitySet {0} 被重复配置，会造成重复授予。"),
+				FText::FromString(GetNameSafe(AbilitySet))));
+			continue;
+		}
+		SeenAbilitySets.Add(AbilitySet);
+
+		for (int32 AbilityIndex = 0; AbilityIndex < AbilitySet->Abilities.Num(); ++AbilityIndex)
+		{
+			UClass* AbilityClass = AbilitySet->Abilities[AbilityIndex].AbilityClass.Get();
+			if (AbilityClass == nullptr)
+			{
+				bAnyError = true;
+				AssetFails(InAsset, FText::Format(
+					LOCTEXT("NullAbilityClass", "AbilitySet {0} 的 Abilities #{1} 为空。"),
+					FText::FromString(GetNameSafe(AbilitySet)),
+					FText::AsNumber(AbilityIndex)));
+				continue;
+			}
+
+			if (GrantedAbilityClasses.Contains(AbilityClass))
+			{
+				bAnyError = true;
+				AssetFails(InAsset, FText::Format(
+					LOCTEXT("DuplicateAbilityClass", "Ability {0} 出现在多个授予条目中，会造成重复授予。"),
+					FText::FromString(GetNameSafe(AbilityClass))));
+			}
+			GrantedAbilityClasses.Add(AbilityClass);
+
+			const UADGameplayAbility* AbilityCDO = Cast<UADGameplayAbility>(AbilityClass->GetDefaultObject());
+			if (AbilityCDO != nullptr && AbilityCDO->InputTag.IsValid())
+			{
+				GrantedInputTags.Add(AbilityCDO->InputTag);
+			}
+		}
+	}
+
+	if (Definition->InputConfig != nullptr)
+	{
+		for (int32 BindingIndex = 0; BindingIndex < Definition->InputConfig->AbilityInputBindings.Num(); ++BindingIndex)
+		{
+			const FADAbilityInputBinding& Binding = Definition->InputConfig->AbilityInputBindings[BindingIndex];
+			if (Binding.DispatchMode != EADInputDispatchMode::DirectAbility || !Binding.InputTag.IsValid())
+			{
+				continue;
+			}
+
+			if (!GrantedInputTags.Contains(Binding.InputTag))
+			{
+				bAnyError = true;
+				AssetFails(InAsset, FText::Format(
+					LOCTEXT("UnclosedDirectAbilityBinding", "DirectAbility 输入绑定 #{0}（{1}）在 AbilitySets 中没有同 InputTag 的已授予 Ability。"),
+					FText::AsNumber(BindingIndex),
+					FText::FromName(Binding.InputTag.GetTagName())));
+			}
+		}
+	}
+
+	for (int32 EffectIndex = 0; EffectIndex < Definition->StartupGameplayEffects.Num(); ++EffectIndex)
+	{
+		if (Definition->StartupGameplayEffects[EffectIndex].GameplayEffectClass == nullptr)
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("NullStartupEffect", "StartupGameplayEffects #{0} 为空。"),
+				FText::AsNumber(EffectIndex)));
+		}
+	}
+
+	if (!Definition->WeaponSpawnConfigs.IsEmpty() && !Definition->WeaponSpawnConfigs.IsValidIndex(Definition->InitialWeaponIndex))
+	{
+		bAnyError = true;
+		AssetFails(InAsset, LOCTEXT("InvalidInitialWeaponIndex", "InitialWeaponIndex 超出 WeaponSpawnConfigs 范围。"));
 	}
 
 	if (!bAnyError)
