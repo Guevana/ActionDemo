@@ -4,12 +4,9 @@
 #include "Engine/DataAsset.h"
 #include "ADEnemyConfigData.generated.h"
 
-class UADGameplayAbility;
-class UGameplayEffect;
-
 /**
  * 敌人首版通用配置。
- * 蓝图敌人通过该资产配置启动 Ability 和基础 AI 感知/战斗距离。
+ * 蓝图敌人通过该资产配置基础 AI 感知和战斗距离。
  */
 UCLASS(BlueprintType)
 class ACTIONDEMO_API UADEnemyConfigData : public UDataAsset
@@ -17,12 +14,6 @@ class ACTIONDEMO_API UADEnemyConfigData : public UDataAsset
 	GENERATED_BODY()
 
 public:
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Ability")
-	TArray<TSubclassOf<UADGameplayAbility>> StartupAbilities;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Attributes")
-	TArray<TSubclassOf<UGameplayEffect>> StartupAttributeEffects;
-
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|AI", meta = (ClampMin = "0.0"))
 	float AttackRange = 220.0f;
 

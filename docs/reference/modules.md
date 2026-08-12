@@ -10,14 +10,14 @@
 |---|---|---|
 | `Core/Tags/ADGameplayTags.*` | Native GameplayTag 唯一集中声明处 | — |
 | `Core/ADLog.*` | 项目日志类别 `LogActionDemo`（全项目唯一，不用 LogTemp） | — |
-| `Character/Base/ADCharacterBase.*` | 战斗实体基类：Definition 组件预配置、属性集/ActorInfo 初始化、可回收 AbilitySet/启动 GE 装配与 EndPlay 反装配；旧字段仅在无 Definition 时兼容。还负责全部战斗组件、死亡入口与清理，`IsAliveCombatTarget` 全局目标校验 | 战斗细节逻辑、输入绑定和武器实例 |
+| `Character/Base/ADCharacterBase.*` | 战斗实体基类：Definition 组件预配置、属性集/ActorInfo 初始化、可回收 AbilitySet/启动 GE 装配与 EndPlay 反装配；缺 Definition 记录错误并拒绝装配。还负责全部战斗组件、死亡入口与清理，`IsAliveCombatTarget` 全局目标校验 | 战斗细节逻辑、输入绑定和武器实例 |
 | `Character/Data/ADCharacterDefinition.h` | 角色装配配方：AttributeSet、AbilitySet、启动 GE、StateTree、输入和武器配置 | 运行时句柄、输入状态、武器实例和 StateTree 状态 |
 | `Character/Player/ADPlayerCharacter.*` | 相机、玩家 StateTree 组件挂载、把窗口时机转发给 Controller | 输入分发（归 Controller） |
-| `Character/Enemy/ADEnemyCharacter.*` | 敌人配置引用、Definition 缺失时兼容 `EnemyConfig` 的旧启动授予、受击入口、死亡广播 | 感知/目标/决策（归 AIController） |
-| `Character/Enemy/ADEnemyConfigData.h` | 迁移兼容期内的敌人启动 Ability/GE 与 AI 感知参数；完成 Definition 迁移后只保留 AI/感知配置 | 运行时感知事实 |
-| `Game/ADPlayerController.*` | Enhanced Input 绑定与 MappingContext、优先消费 CharacterDefinition InputConfig、战斗输入 DispatchMode 分发、缓冲输入重发/重试、Free/LockOn 移动模式解释 | Ability 授予（归角色） |
+| `Character/Enemy/ADEnemyCharacter.*` | 敌人 AI 配置引用、受击入口、死亡广播 | 感知/目标/决策（归 AIController） |
+| `Character/Enemy/ADEnemyConfigData.h` | 敌人 AI 感知与战斗距离参数 | Ability/GE 授予（归 CharacterDefinition） |
+| `Game/ADPlayerController.*` | Enhanced Input 绑定与 MappingContext、消费 CharacterDefinition InputConfig、战斗输入 DispatchMode 分发、缓冲输入重发/重试、Free/LockOn 移动模式解释 | Ability 授予（归角色） |
 | `Game/ADGameModeBase.*` | 项目 GameMode C++ 基类 | 开发地图的具体资产配置 |
-| `AI/ADEnemyAIController.*` | 感知、`CombatTarget` 事实与同步、敌人 StateTree 宿主；存在 CharacterDefinition 时在占有前读取其 StateTree，死亡停机 | 动作执行 |
+| `AI/ADEnemyAIController.*` | 感知、`CombatTarget` 事实与同步、敌人 StateTree 宿主；占有前从 CharacterDefinition 读取 StateTree，缺失时拒绝启动逻辑，死亡停机 | 动作执行 |
 | `AbilitySystem/ADAbilitySystemComponent.*` | 按 InputTag/ActionTag 激活已授予 Ability（统一谓词循环）、激活前取消规则判定、取消活跃攻击 | 取消规则内容（归 CombatComponent/ActionData） |
 | `AbilitySystem/Data/ADAbilitySet.*` | 可复用 Ability/启动 GE/动作映射配方；授予并返回可回收 AbilitySpec/ActiveEffect 句柄 | 角色装配时序与运行时 Ability 状态 |
 | `AbilitySystem/Abilities/ADGameplayAbility.*` | Ability 基类：InputTag/AbilityTag/重复输入取消/是否需要取消规则 | — |
@@ -49,4 +49,4 @@
 | 目录/类 | 职责 |
 |---|---|
 | `RuntimeData/*` | `Window > ActionDemo > Runtime Data Panel`：PIE/SIE 中反射查看任意 ASC Actor 的 Attribute/Tag/Ability，10Hz 刷新 |
-| `Validation/ADCombatAssetValidators.*` | 资产校验器（ActionData/InputConfig/EnemyConfig），规则见 [testing.md](testing.md) |
+| `Validation/ADCombatAssetValidators.*` | 资产校验器（ActionData/InputConfig/CharacterDefinition），规则见 [testing.md](testing.md) |

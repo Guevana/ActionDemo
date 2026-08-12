@@ -7,7 +7,6 @@
 #include "Components/Combat/ADCombatHitTypes.h"
 #include "ADCharacterBase.generated.h"
 
-class UADGameplayAbility;
 class UADAbilityQueueComponent;
 class UADAbilitySystemComponent;
 class UADBaseAttributeSet;
@@ -25,7 +24,6 @@ struct FOnAttributeChangeData;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADCharacterDeathSignature, AADCharacterBase*, DeadCharacter);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FADAttributeChangedSignature, float, OldValue, float, NewValue);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADDamageDealtSignature, const FADDamageDealtResult&, DamageResult);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADDamageResolvedSignature, const FADDamageResult&, DamageResult);
 
 /**
@@ -69,12 +67,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	UADBaseAttributeSet* GetADBaseAttributeSet() const;
 
-	/** 当前角色使用的不可变装配配方；为空时才走旧启动字段兼容路径。 */
+	/** 当前角色使用的不可变装配配方。 */
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character|Definition")
 	UADCharacterDefinition* GetCharacterDefinition() const;
-
-	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character|Definition")
-	bool UsesCharacterDefinition() const;
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character|Definition")
 	bool IsCharacterDefinitionAssembled() const;
@@ -114,10 +109,6 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Attributes")
 	FADAttributeChangedSignature OnToughnessChanged;
 
-	/** 旧蓝图兼容事件；新逻辑使用 OnDamageResolved。 */
-	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Combat")
-	FADDamageDealtSignature OnDamageDealt;
-
 	/** 攻击方收到目标侧明确结算的完整伤害结果（不通过 Health 差值推断）。 */
 	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Combat")
 	FADDamageResolvedSignature OnDamageResolved;
@@ -136,10 +127,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Attributes")
 	TSubclassOf<UADBaseAttributeSet> AttributeSetClass;
 
-	/**
-	 * 角色的统一装配配方。Definition 存在时，它是 AttributeSet、Ability、GE、StateTree、输入和武器配置的唯一来源；
-	 * 旧 Startup 字段仅在它为空时保留兼容。
-	 */
+	/** 角色的统一装配配方，是 AttributeSet、Ability、GE、StateTree、输入和武器配置的唯一来源。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Character|Definition")
 	TObjectPtr<UADCharacterDefinition> CharacterDefinition = nullptr;
 
@@ -175,29 +163,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")
 	TObjectPtr<UMotionWarpingComponent> MotionWarpingComponent;
 	
-	/** 角色启动时授予的 Ability 列表。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Ability")
-	TArray<TSubclassOf<UADGameplayAbility>> StartupAbilities;
-	
-	/** 角色启动时应用到自身的属性 GameplayEffect。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Attributes")
-	TArray<TSubclassOf<UGameplayEffect>> StartupAttributeEffects;
-
 	/** 初始化 GAS ActorInfo。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Character")
 	virtual void InitializeAbilityActorInfo();
-	
-	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Character")
-	virtual void GrantStartupAbilities();
-
-	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Character")
-	virtual void ApplyStartupAttributeEffects();
-
-	/** 授予一组 Ability 类（同类去重）；玩家与敌人的启动授予统一走这里，不要各自复制授予循环。 */
-	void GrantAbilityClasses(const TArray<TSubclassOf<UADGameplayAbility>>& AbilityClasses);
-
-	/** 以自身为来源把一组 GE 应用到自身 ASC；启动属性配置统一走这里。 */
-	void ApplyEffectClassesToSelf(const TArray<TSubclassOf<UGameplayEffect>>& EffectClasses);
 
 	/** Player 子类覆盖以让基类在统一时序内配置并启动其 StateTree。 */
 	virtual UStateTreeComponent* GetDefinitionStateTreeComponent() const;
@@ -229,8 +197,6 @@ protected:
 	bool bIsDead = false;
 
 	bool bAttributeDelegatesBound = false;
-	
-	bool bStartupAbilitiesGranted = false;
 
 	/** 每个 AbilitySet 的授予句柄必须随角色实例释放，不能跨重生复用。 */
 	TArray<FADAbilitySetGrantedHandles> DefinitionAbilitySetGrantedHandles;

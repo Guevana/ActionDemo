@@ -50,7 +50,6 @@
 
 | Tag | 用途 |
 |---|---|
-| `Data.DamageScale` | 动作伤害系数 SetByCaller |
 | `Data.DamageAmount` | ReceiveHit 已结算的明确伤害 SetByCaller |
 | `Event.Defense.PerfectDodge` | 极限闪避成功事件 |
 | `Event.Attack.Finished` | 攻击完成通知事件 |

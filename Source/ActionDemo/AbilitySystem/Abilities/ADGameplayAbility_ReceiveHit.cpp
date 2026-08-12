@@ -45,18 +45,6 @@ void UADGameplayAbility_ReceiveHit::ActivateAbility(
 	{
 		AADCharacterBase* InstigatorCharacter = DamageResult.Request.InstigatorCharacter;
 		InstigatorCharacter->OnDamageResolved.Broadcast(DamageResult);
-
-		// 保持已保存蓝图对 OnDamageDealt/FADDamageDealtResult 的绑定可用；
-		// 新反应与数值逻辑只能依赖上方的完整 FADDamageResult。
-		FADDamageDealtResult LegacyDamageResult;
-		LegacyDamageResult.InstigatorCharacter = DamageResult.Request.InstigatorCharacter;
-		LegacyDamageResult.TargetCharacter = DamageResult.Request.TargetCharacter;
-		LegacyDamageResult.FinalDamage = DamageResult.FinalDamage;
-		LegacyDamageResult.DamageScale = DamageResult.Request.DamageScale;
-		LegacyDamageResult.bKillingBlow = DamageResult.bKillingBlow;
-		LegacyDamageResult.SourceActionTag = DamageResult.Request.SourceActionTag;
-		LegacyDamageResult.DamageEffectClass = DamageResult.Request.DamageEffectClass;
-		InstigatorCharacter->OnDamageDealt.Broadcast(LegacyDamageResult);
 	}
 
 	if (TriggerEventData != nullptr)
@@ -153,7 +141,6 @@ FADDamageResult UADGameplayAbility_ReceiveHit::ApplyDamageEffect(
 		return DamageResult;
 	}
 
-	SpecHandle.Data->SetSetByCallerMagnitude(ADGameplayTags::Data_DamageScale, DamageRequest.DamageScale);
 	SpecHandle.Data->SetSetByCallerMagnitude(ADGameplayTags::Data_DamageAmount, DamageResult.FinalDamage);
 	TargetASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
 

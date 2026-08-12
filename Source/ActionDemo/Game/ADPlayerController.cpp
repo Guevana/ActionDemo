@@ -39,8 +39,7 @@ void AADPlayerController::SetPawn(APawn* InPawn)
 	APawn* PreviousPawn = GetPawn();
 	Super::SetPawn(InPawn);
 
-	// 输入绑定与 MappingContext 属于 Controller 生命周期，换 Pawn 不需要重绑；
-	// 旧实现只在 InputConfig 为空时重置闩锁（条件写反），直接移除该重置。
+	// 输入绑定与 MappingContext 属于 Controller 生命周期，换 Pawn 不需要重绑。
 	if (PreviousPawn != InPawn)
 	{
 		SetFreeMovementMode();
@@ -441,18 +440,10 @@ UADInputConfigData* AADPlayerController::GetResolvedInputConfig() const
 	{
 		if (const UADCharacterDefinition* Definition = PlayerCharacter->GetCharacterDefinition())
 		{
-			if (Definition->InputConfig != nullptr)
-			{
-				return Definition->InputConfig;
-			}
+			return Definition->InputConfig;
 		}
 	}
 
-	if (InputConfig != nullptr)
-	{
-		return InputConfig;
-	}
-	
 	return nullptr;
 }
 

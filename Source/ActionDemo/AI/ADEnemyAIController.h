@@ -75,7 +75,7 @@ protected:
 
 	bool IsValidCombatTarget(const AActor* Actor) const;
 	AADEnemyCharacter* GetControlledEnemy() const;
-	void ConfigureFromEnemyConfig();
+	bool ConfigureFromEnemyConfig();
 	void SyncCombatTargetToPawn() const;
 	void ValidateCombatTarget();
 	void StopCombatLogicForDeath();

@@ -51,7 +51,7 @@ void AADEnemyAIController::OnPossess(APawn* InPawn)
 	Super::OnPossess(InPawn);
 
 	bCombatLogicStoppedForDeath = false;
-	ConfigureFromEnemyConfig();
+	const bool bHasRequiredDefinition = ConfigureFromEnemyConfig();
 
 	if (AADEnemyCharacter* EnemyCharacter = GetControlledEnemy())
 	{
@@ -64,7 +64,7 @@ void AADEnemyAIController::OnPossess(APawn* InPawn)
 		AIPerceptionComponent->RequestStimuliListenerUpdate();
 	}
 
-	if (CombatStateTreeComponent != nullptr)
+	if (bHasRequiredDefinition && CombatStateTreeComponent != nullptr)
 	{
 		CombatStateTreeComponent->StartLogic();
 	}
@@ -253,17 +253,27 @@ AADEnemyCharacter* AADEnemyAIController::GetControlledEnemy() const
 	return Cast<AADEnemyCharacter>(GetPawn());
 }
 
-void AADEnemyAIController::ConfigureFromEnemyConfig()
+bool AADEnemyAIController::ConfigureFromEnemyConfig()
 {
 	const AADEnemyCharacter* EnemyCharacter = GetControlledEnemy();
 	const UADEnemyConfigData* EnemyConfig = EnemyCharacter != nullptr ? EnemyCharacter->GetEnemyConfig() : nullptr;
 	const UADCharacterDefinition* CharacterDefinition = EnemyCharacter != nullptr
 		? EnemyCharacter->GetCharacterDefinition()
 		: nullptr;
+	if (CharacterDefinition == nullptr || CharacterDefinition->CombatStateTree == nullptr)
+	{
+		UE_LOG(
+			LogActionDemo,
+			Error,
+			TEXT("[ActionDemo] Enemy CharacterDefinition with CombatStateTree is required. Enemy=%s Definition=%s"),
+			*GetNameSafe(EnemyCharacter),
+			*GetNameSafe(CharacterDefinition));
+		return false;
+	}
 
 	// Enemy 的 StateTree 归 AIController 持有，不能由 Pawn 组件抢占。
 	// 在 OnPossess 启动逻辑之前读取 Definition，仍与玩家同样由 Definition 提供决策资产。
-	if (CombatStateTreeComponent != nullptr && CharacterDefinition != nullptr && CharacterDefinition->CombatStateTree != nullptr)
+	if (CombatStateTreeComponent != nullptr)
 	{
 		if (CombatStateTreeComponent->IsRunning())
 		{
@@ -302,6 +312,8 @@ void AADEnemyAIController::ConfigureFromEnemyConfig()
 			TargetingComponent->bRequireLineOfSight = false;
 		}
 	}
+
+	return true;
 }
 
 void AADEnemyAIController::SyncCombatTargetToPawn() const

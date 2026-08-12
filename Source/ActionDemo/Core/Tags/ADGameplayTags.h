@@ -45,7 +45,6 @@ namespace ADGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_LockTarget);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Hit_React);
 	
-	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_DamageScale);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_DamageAmount);
 	
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Defense_PerfectDodge);

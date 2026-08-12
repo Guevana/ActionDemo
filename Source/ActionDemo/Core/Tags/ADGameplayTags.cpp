@@ -38,7 +38,6 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Ability_LockTarget, "Ability.LockTarget");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Hit_React, "Ability.Hit.React");
 	
-	UE_DEFINE_GAMEPLAY_TAG(Data_DamageScale, "Data.DamageScale");
 	UE_DEFINE_GAMEPLAY_TAG(Data_DamageAmount, "Data.DamageAmount");
 	
 	UE_DEFINE_GAMEPLAY_TAG(Event_Defense_PerfectDodge, "Event.Defense.PerfectDodge");

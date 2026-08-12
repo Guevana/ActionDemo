@@ -6,7 +6,7 @@
 
 namespace ADStateTreeContextHelpers
 {
-	/** 兼容 Character 与 Controller 两种 StateTree Owner 的角色解析；const/非 const 共用同一实现。 */
+	/** 解析由 Character 或 Controller 持有的 StateTree 所属角色；const/非 const 共用同一实现。 */
 	inline const AADCharacterBase* ResolveCharacter(const AActor* OwnerActor)
 	{
 		if (const AADCharacterBase* Character = Cast<AADCharacterBase>(OwnerActor))

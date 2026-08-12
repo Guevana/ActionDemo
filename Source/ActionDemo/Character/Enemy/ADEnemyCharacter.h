@@ -7,7 +7,6 @@
 
 class UADEnemyConfigData;
 class UADEnemyAttributeSet;
-class UADGameplayAbility;
 class AADEnemyCharacter;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADEnemyHitReceivedSignature, const FADCombatHitEventData&, HitData);
@@ -15,7 +14,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADEnemyDeathSignature, AADEnemyChar
 
 /**
  * 敌人角色基类。
- * 保持轻量：负责敌人配置、启动 Ability 授予和受击事件入口。
+ * 保持轻量：负责敌人 AI 配置、受击事件入口和死亡广播。
  */
 UCLASS()
 class ACTIONDEMO_API AADEnemyCharacter : public AADCharacterBase, public IADCombatHitReceiverInterface
@@ -44,11 +43,7 @@ public:
 	FADEnemyDeathSignature OnEnemyDeath;
 
 protected:
-	virtual void BeginPlay() override;
 	virtual void PossessedBy(AController* NewController) override;
-
-	void GrantStartupAbilitiesFromConfig();
-	void ApplyStartupAttributeEffectsFromConfig();
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Config")
 	TObjectPtr<UADEnemyConfigData> EnemyConfig;
@@ -56,6 +51,4 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Enemy")
 	TObjectPtr<AADCharacterBase> LastHitInstigator = nullptr;
 
-	/** 敌人配置授予闩锁；与基类 bStartupAbilitiesGranted（守护基类 StartupAbilities 数组）分开，避免同名遮蔽。 */
-	bool bConfigStartupAbilitiesGranted = false;
 };

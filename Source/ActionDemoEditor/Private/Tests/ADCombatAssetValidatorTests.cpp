@@ -8,7 +8,6 @@
 #include "AbilitySystem/Data/ADAbilitySet.h"
 #include "AbilitySystem/Data/ADCombatActionData.h"
 #include "Animation/AnimMontage.h"
-#include "Character/Enemy/ADEnemyConfigData.h"
 #include "Character/Data/ADCharacterDefinition.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Input/Data/ADInputConfigData.h"
@@ -83,22 +82,21 @@ bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 	}
 
 	{
-		UADEnemyConfigData* EnemyConfig = NewObject<UADEnemyConfigData>();
-		EnemyConfig->StartupAbilities.Add(nullptr);
-		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_EnemyConfig>(), EnemyConfig);
-		TestEqual(TEXT("敌人空 Ability 条目只产生 Warning"), Result.Result, EDataValidationResult::Valid);
-		TestTrue(TEXT("敌人空 Ability 条目应产生 Warning"), Result.Warnings >= 1);
-	}
-
-	{
 		UPackage* PlayerPackage = CreatePackage(TEXT("/Game/ActionDemo/Characters/Feixue/Tests/GA_InvalidEnemyReference"));
 		UBlueprintGeneratedClass* PlayerAbilityClass = NewObject<UBlueprintGeneratedClass>(PlayerPackage, TEXT("GA_InvalidEnemyReference_C"));
 		PlayerAbilityClass->SetSuperStruct(UADGameplayAbility::StaticClass());
-		UADEnemyConfigData* EnemyConfig = NewObject<UADEnemyConfigData>();
-		EnemyConfig->StartupAbilities.Add(PlayerAbilityClass);
-		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_EnemyConfig>(), EnemyConfig);
-		TestEqual(TEXT("敌人跨玩家目录引用应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
-		TestTrue(TEXT("敌人跨玩家目录引用应产生 Error"), Result.Errors >= 1);
+		UPackage* EnemyPackage = CreatePackage(TEXT("/Game/ActionDemo/Enemies/Tests/DA_InvalidEnemyDefinition"));
+		UADCharacterDefinition* Definition = NewObject<UADCharacterDefinition>(EnemyPackage, TEXT("DA_InvalidEnemyDefinition"));
+		Definition->AttributeSetClass = UADBaseAttributeSet::StaticClass();
+		UADAbilitySet* AbilitySet = NewObject<UADAbilitySet>(Definition);
+		FADAbilitySetAbility AbilityEntry;
+		AbilityEntry.AbilityClass = PlayerAbilityClass;
+		AbilitySet->Abilities.Add(AbilityEntry);
+		Definition->AbilitySets.Add(AbilitySet);
+
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CharacterDefinition>(), Definition);
+		TestEqual(TEXT("敌人 Definition 跨玩家目录引用应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("敌人 Definition 跨玩家目录引用应产生 Error"), Result.Errors >= 1);
 	}
 
 	{

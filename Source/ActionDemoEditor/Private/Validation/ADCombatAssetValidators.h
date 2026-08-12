@@ -31,18 +31,7 @@ protected:
 	virtual EDataValidationResult ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context) override;
 };
 
-/** 敌人配置资产校验：敌人不得引用玩家角色目录下的 Ability（资产边界规则）。 */
-UCLASS()
-class UADAssetValidator_EnemyConfig : public UEditorValidatorBase
-{
-	GENERATED_BODY()
-
-protected:
-	virtual bool CanValidateAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& InContext) const override;
-	virtual EDataValidationResult ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context) override;
-};
-
-/** CharacterDefinition 校验：装配引用有效，DirectAbility 输入必须能在 AbilitySet 中找到授予方。 */
+/** CharacterDefinition 校验：装配引用有效，DirectAbility 输入必须能在 AbilitySet 中找到授予方，敌人定义不得授予玩家目录 Ability。 */
 UCLASS()
 class UADAssetValidator_CharacterDefinition : public UEditorValidatorBase
 {

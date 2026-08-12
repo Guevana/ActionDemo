@@ -63,10 +63,6 @@ public:
 	void RefreshConfiguredInputConfiguration();
 
 protected:
-	/** 玩家输入配置资产。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Config")
-	TObjectPtr<UADInputConfigData> InputConfig;
-
 	/** 移动输入动作。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input")
 	TObjectPtr<UInputAction> MoveInputAction;

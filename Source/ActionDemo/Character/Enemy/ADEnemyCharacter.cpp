@@ -1,13 +1,9 @@
 #include "Character/Enemy/ADEnemyCharacter.h"
 #include "Core/ADLog.h"
 
-#include "AbilitySystem/ADAbilitySystemComponent.h"
-#include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "AbilitySystem/Attributes/ADEnemyAttributeSet.h"
 #include "AI/ADEnemyAIController.h"
 #include "Character/Enemy/ADEnemyConfigData.h"
-#include "GameplayAbilitySpec.h"
-#include "GameplayEffect.h"
 
 AADEnemyCharacter::AADEnemyCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -17,25 +13,11 @@ AADEnemyCharacter::AADEnemyCharacter(const FObjectInitializer& ObjectInitializer
 	AttributeSetClass = UADEnemyAttributeSet::StaticClass();
 }
 
-void AADEnemyCharacter::BeginPlay()
-{
-	Super::BeginPlay();
-
-	if (!UsesCharacterDefinition())
-	{
-		GrantStartupAbilitiesFromConfig();
-	}
-}
-
 void AADEnemyCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
 
 	InitializeAbilityActorInfo();
-	if (!UsesCharacterDefinition())
-	{
-		GrantStartupAbilitiesFromConfig();
-	}
 }
 
 UADEnemyConfigData* AADEnemyCharacter::GetEnemyConfig() const
@@ -76,30 +58,5 @@ void AADEnemyCharacter::HandleDeath_Implementation()
 	if (!bWasDead && IsDead())
 	{
 		OnEnemyDeath.Broadcast(this);
-	}
-}
-
-void AADEnemyCharacter::GrantStartupAbilitiesFromConfig()
-{
-	if (bConfigStartupAbilitiesGranted || !HasAuthority() || GetADAbilitySystemComponent() == nullptr)
-	{
-		return;
-	}
-
-	ApplyStartupAttributeEffectsFromConfig();
-
-	if (EnemyConfig != nullptr)
-	{
-		GrantAbilityClasses(EnemyConfig->StartupAbilities);
-	}
-
-	bConfigStartupAbilitiesGranted = true;
-}
-
-void AADEnemyCharacter::ApplyStartupAttributeEffectsFromConfig()
-{
-	if (EnemyConfig != nullptr)
-	{
-		ApplyEffectClassesToSelf(EnemyConfig->StartupAttributeEffects);
 	}
 }

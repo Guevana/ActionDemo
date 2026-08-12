@@ -29,8 +29,7 @@
 |---|---|---|
 | `UADCombatActionData` | 自动播放 Montage 缺 `AD Attack Finished`；取消规则无匹配字段 | 没有取消规则；MotionWarping Target 名不一致 |
 | `UADInputConfigData` | 绑定缺 InputAction/InputTag；MappingContext 为空 | InputTag 重复 |
-| `UADEnemyConfigData` | StartupAbilities 引用玩家角色目录 Ability | StartupAbilities 空条目 |
-| `UADCharacterDefinition` | 缺 AttributeSet、空/重复授予、DirectAbility 无授予闭环、AbilitySet 动作映射缺失/不一致、空启动 GE、无效初始武器索引 | — |
+| `UADCharacterDefinition` | 缺 AttributeSet、空/重复授予、敌人 Definition 引用玩家角色目录 Ability、DirectAbility 无授予闭环、AbilitySet 动作映射缺失/不一致、空启动 GE、无效初始武器索引 | — |
 
 新增“配错会静默失效”的资产字段时，应同步增加校验规则，并把规则写入本表和文档契约。
 

@@ -68,9 +68,6 @@ public:
 	void FinalizeDefinitionWeaponSpawns();
 
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Weapon")
-	bool SpawnConfiguredWeapons();
-
-	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Weapon")
 	AADWeaponBase* SpawnWeaponFromConfig(const FADWeaponSpawnConfig& WeaponConfig);
 
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Weapon")
@@ -95,20 +92,11 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|Weapon")
+	UPROPERTY(Transient)
 	TArray<FADWeaponSpawnConfig> WeaponSpawnConfigs;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|Weapon")
-	bool bSpawnWeaponsOnBeginPlay = true;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|Weapon", meta = (ClampMin = "0"))
+	UPROPERTY(Transient)
 	int32 InitialWeaponIndex = 0;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|Weapon")
-	FName DefaultAttachSocketName = NAME_None;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|Weapon")
-	FTransform DefaultAttachRelativeTransform = FTransform::Identity;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|Weapon")
 	bool bHideUnequippedWeapons = true;
@@ -138,18 +126,14 @@ protected:
 	UPROPERTY(Transient)
 	bool bConfiguredWeaponsSpawned = false;
 
-	/** Definition 配置已写入，等待角色完成 Ability/GE 装配后再生成。 */
-	bool bDefinitionWeaponSpawnsPending = false;
-
 	void BindWeaponOwner(AADWeaponBase* Weapon) const;
 	void ClearWeaponOwner(AADWeaponBase* Weapon) const;
 	void RegisterWeaponInstance(AADWeaponBase* Weapon, const FADWeaponSpawnConfig& WeaponConfig, bool bGeneratedByManager);
+	bool SpawnDefinitionWeapons();
 	bool IsManagedWeapon(const AADWeaponBase* Weapon) const;
 	int32 FindWeaponIndex(const AADWeaponBase* Weapon) const;
 	bool EquipWeaponByDirection(int32 Direction);
 	void AttachWeaponToCharacter(AADWeaponBase* Weapon, const FADWeaponSpawnConfig& WeaponConfig) const;
 	void RefreshWeaponActivationStates() const;
 	void SetWeaponActive(AADWeaponBase* Weapon, bool bActive) const;
-	FName ResolveAttachSocketName(const FADWeaponSpawnConfig& WeaponConfig) const;
-	FTransform ResolveAttachRelativeTransform(const FADWeaponSpawnConfig& WeaponConfig) const;
 };

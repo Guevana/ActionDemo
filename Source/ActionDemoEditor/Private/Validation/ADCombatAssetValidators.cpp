@@ -5,7 +5,6 @@
 #include "Animation/AnimMontage.h"
 #include "Animation/Notifies/ADAnimNotify_AttackFinished.h"
 #include "AnimNotifyState_MotionWarping.h"
-#include "Character/Enemy/ADEnemyConfigData.h"
 #include "Character/Data/ADCharacterDefinition.h"
 #include "Input/Data/ADInputConfigData.h"
 #include "RootMotionModifier.h"
@@ -149,57 +148,6 @@ EDataValidationResult UADAssetValidator_InputConfig::ValidateLoadedAsset_Impleme
 }
 
 // ---------------------------------------------------------------------------
-// UADAssetValidator_EnemyConfig
-// ---------------------------------------------------------------------------
-
-bool UADAssetValidator_EnemyConfig::CanValidateAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& InContext) const
-{
-	return Cast<UADEnemyConfigData>(InAsset) != nullptr;
-}
-
-EDataValidationResult UADAssetValidator_EnemyConfig::ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context)
-{
-	const UADEnemyConfigData* EnemyConfig = CastChecked<UADEnemyConfigData>(InAsset);
-	bool bAnyError = false;
-
-	// 资产边界规则：敌人不得依赖玩家角色目录下的具体 Ability 资产（C++ 原生类除外）。
-	static const TArray<FString> ForbiddenPathPrefixes = {
-		TEXT("/Game/ActionDemo/Characters/BaseMan"),
-		TEXT("/Game/ActionDemo/Characters/Feixue")
-	};
-
-	for (const TSubclassOf<UADGameplayAbility>& AbilityClass : EnemyConfig->StartupAbilities)
-	{
-		const UClass* AbilityClassObject = AbilityClass.Get();
-		if (AbilityClassObject == nullptr)
-		{
-			AssetWarning(InAsset, LOCTEXT("NullStartupAbility", "StartupAbilities 存在空条目。"));
-			continue;
-		}
-
-		const FString ClassPackageName = AbilityClassObject->GetPackage() != nullptr ? AbilityClassObject->GetPackage()->GetName() : FString();
-		for (const FString& ForbiddenPrefix : ForbiddenPathPrefixes)
-		{
-			if (ClassPackageName.StartsWith(ForbiddenPrefix))
-			{
-				bAnyError = true;
-				AssetFails(InAsset, FText::Format(
-					LOCTEXT("CrossFactionAbility", "敌人配置引用了玩家角色目录下的 Ability：{0}。请改用共享目录或敌人专属 Ability。"),
-					FText::FromString(ClassPackageName)));
-				break;
-			}
-		}
-	}
-
-	if (!bAnyError)
-	{
-		AssetPasses(InAsset);
-	}
-
-	return bAnyError ? EDataValidationResult::Invalid : EDataValidationResult::Valid;
-}
-
-// ---------------------------------------------------------------------------
 // UADAssetValidator_CharacterDefinition
 // ---------------------------------------------------------------------------
 
@@ -218,6 +166,11 @@ EDataValidationResult UADAssetValidator_CharacterDefinition::ValidateLoadedAsset
 {
 	const UADCharacterDefinition* Definition = CastChecked<UADCharacterDefinition>(InAsset);
 	bool bAnyError = false;
+	const bool bIsEnemyDefinition = InAssetData.PackageName.ToString().StartsWith(TEXT("/Game/ActionDemo/Enemies/"));
+	static const TArray<FString> ForbiddenPlayerAbilityPathPrefixes = {
+		TEXT("/Game/ActionDemo/Characters/BaseMan"),
+		TEXT("/Game/ActionDemo/Characters/Feixue")
+	};
 
 	if (Definition->AttributeSetClass == nullptr)
 	{
@@ -265,6 +218,22 @@ EDataValidationResult UADAssetValidator_CharacterDefinition::ValidateLoadedAsset
 				continue;
 			}
 
+			if (bIsEnemyDefinition)
+			{
+				const FString ClassPackageName = AbilityClass->GetPackage() != nullptr ? AbilityClass->GetPackage()->GetName() : FString();
+				for (const FString& ForbiddenPrefix : ForbiddenPlayerAbilityPathPrefixes)
+				{
+					if (ClassPackageName.StartsWith(ForbiddenPrefix))
+					{
+						bAnyError = true;
+						AssetFails(InAsset, FText::Format(
+							LOCTEXT("EnemyDefinitionCrossFactionAbility", "敌人 CharacterDefinition 引用了玩家角色目录下的 Ability：{0}。请改用共享目录或敌人专属 Ability。"),
+							FText::FromString(ClassPackageName)));
+						break;
+					}
+				}
+			}
+
 			if (GrantedAbilityClasses.Contains(AbilityClass))
 			{
 				bAnyError = true;
@@ -275,7 +244,11 @@ EDataValidationResult UADAssetValidator_CharacterDefinition::ValidateLoadedAsset
 			GrantedAbilityClasses.Add(AbilityClass);
 			AbilityClassesInSet.Add(AbilityClass);
 
-			const UADGameplayAbility* AbilityCDO = Cast<UADGameplayAbility>(AbilityClass->GetDefaultObject());
+			// 校验测试可使用未完成链接的 UBlueprintGeneratedClass 验证路径边界；
+			// 这类类没有 CDO 构造函数，不能读取其 Ability 默认值。
+			const UADGameplayAbility* AbilityCDO = AbilityClass->ClassConstructor != nullptr
+				? Cast<UADGameplayAbility>(AbilityClass->GetDefaultObject())
+				: nullptr;
 			if (AbilityCDO != nullptr)
 			{
 				if (AbilityCDO->InputTag.IsValid())

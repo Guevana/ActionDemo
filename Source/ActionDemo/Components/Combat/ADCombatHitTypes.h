@@ -112,36 +112,3 @@ struct FADDamageResult
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Damage")
 	bool bKillingBlow = false;
 };
-
-/**
- * 旧版蓝图事件载荷。
- *
- * 保留此结构与 OnDamageDealt 的二进制/序列化兼容，避免已有蓝图在 R8 升级时出现
- * unknown struct。新代码应消费 FADDamageResult，完整请求快照由 OnDamageResolved 提供。
- */
-USTRUCT(BlueprintType)
-struct FADDamageDealtResult
-{
-	GENERATED_BODY()
-
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Damage")
-	TObjectPtr<AADCharacterBase> InstigatorCharacter = nullptr;
-
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Damage")
-	TObjectPtr<AADCharacterBase> TargetCharacter = nullptr;
-
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Damage")
-	float FinalDamage = 0.0f;
-
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Damage")
-	float DamageScale = 1.0f;
-
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Damage")
-	bool bKillingBlow = false;
-
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Damage")
-	FGameplayTag SourceActionTag;
-
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Damage")
-	TSubclassOf<UGameplayEffect> DamageEffectClass;
-};

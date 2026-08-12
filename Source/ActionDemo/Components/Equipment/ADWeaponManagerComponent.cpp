@@ -22,20 +22,6 @@ void UADWeaponManagerComponent::BeginPlay()
 		SetEquippedWeapon(EquippedWeapon);
 	}
 
-	if (bSpawnWeaponsOnBeginPlay)
-	{
-		SpawnConfiguredWeapons();
-	}
-
-	if (!HasEquippedWeapon() && !WeaponInstances.IsEmpty())
-	{
-		if (!EquipWeaponByIndex(InitialWeaponIndex))
-		{
-			EquipWeaponByDirection(1);
-		}
-	}
-
-	RefreshWeaponActivationStates();
 }
 
 void UADWeaponManagerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -56,8 +42,6 @@ void UADWeaponManagerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason
 	EquippedWeapon = nullptr;
 	EquippedWeaponIndex = INDEX_NONE;
 	bConfiguredWeaponsSpawned = false;
-	bDefinitionWeaponSpawnsPending = false;
-
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -112,20 +96,16 @@ void UADWeaponManagerComponent::ConfigureDefinitionWeaponSpawns(
 
 	WeaponSpawnConfigs = InWeaponSpawnConfigs;
 	InitialWeaponIndex = FMath::Max(0, InInitialWeaponIndex);
-	// Definition 的时序由 AADCharacterBase 收口，不能在组件 BeginPlay 抢先生成。
-	bSpawnWeaponsOnBeginPlay = false;
-	bDefinitionWeaponSpawnsPending = true;
 }
 
 void UADWeaponManagerComponent::FinalizeDefinitionWeaponSpawns()
 {
-	if (!bDefinitionWeaponSpawnsPending)
+	if (bConfiguredWeaponsSpawned)
 	{
 		return;
 	}
 
-	bDefinitionWeaponSpawnsPending = false;
-	SpawnConfiguredWeapons();
+	SpawnDefinitionWeapons();
 
 	if (!HasEquippedWeapon() && !WeaponInstances.IsEmpty())
 	{
@@ -138,7 +118,7 @@ void UADWeaponManagerComponent::FinalizeDefinitionWeaponSpawns()
 	RefreshWeaponActivationStates();
 }
 
-bool UADWeaponManagerComponent::SpawnConfiguredWeapons()
+bool UADWeaponManagerComponent::SpawnDefinitionWeapons()
 {
 	if (bConfiguredWeaponsSpawned)
 	{
@@ -380,15 +360,15 @@ void UADWeaponManagerComponent::AttachWeaponToCharacter(AADWeaponBase* Weapon, c
 	if (CharacterMesh == nullptr)
 	{
 		Weapon->AttachToActor(OwningCharacter, FAttachmentTransformRules::KeepRelativeTransform);
-		Weapon->SetActorRelativeTransform(ResolveAttachRelativeTransform(WeaponConfig));
+		Weapon->SetActorRelativeTransform(WeaponConfig.AttachRelativeTransform);
 		return;
 	}
 
 	Weapon->AttachToComponent(
 		CharacterMesh,
 		FAttachmentTransformRules::KeepRelativeTransform,
-		ResolveAttachSocketName(WeaponConfig));
-	Weapon->SetActorRelativeTransform(ResolveAttachRelativeTransform(WeaponConfig));
+		WeaponConfig.AttachSocketName);
+	Weapon->SetActorRelativeTransform(WeaponConfig.AttachRelativeTransform);
 }
 
 void UADWeaponManagerComponent::RefreshWeaponActivationStates() const
@@ -417,16 +397,4 @@ void UADWeaponManagerComponent::SetWeaponActive(AADWeaponBase* Weapon, bool bAct
 	}
 
 	Weapon->SetActorEnableCollision(bActive && bEnableEquippedWeaponCollision);
-}
-
-FName UADWeaponManagerComponent::ResolveAttachSocketName(const FADWeaponSpawnConfig& WeaponConfig) const
-{
-	return WeaponConfig.AttachSocketName.IsNone() ? DefaultAttachSocketName : WeaponConfig.AttachSocketName;
-}
-
-FTransform UADWeaponManagerComponent::ResolveAttachRelativeTransform(const FADWeaponSpawnConfig& WeaponConfig) const
-{
-	return WeaponConfig.AttachRelativeTransform.Equals(FTransform::Identity)
-		? DefaultAttachRelativeTransform
-		: WeaponConfig.AttachRelativeTransform;
 }

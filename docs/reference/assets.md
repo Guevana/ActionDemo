@@ -32,9 +32,9 @@
 ## 输入与敌人配置
 
 - `UADInputConfigData`：MappingContext 与战斗绑定；Move/Look 由 PlayerController 属性配置。
-- `UADCharacterDefinition`：角色的 AttributeSet、AbilitySet、启动 GE、StateTree、输入和武器配置；Definition 存在时是唯一装配来源，角色 EndPlay 按保存句柄回收其授予。
-- 角色基类旧启动字段和 `UADEnemyConfigData` 的 Ability/GE 字段只在 Definition 缺失时兼容；BaseMan、Feixue 和 CommonMelee 已由各自的 Definition 唯一装配，新内容不得使用旧字段。
-- `UADEnemyConfigData`：CommonMelee 只保留攻击距离、丢失目标距离和感知参数；Ability 与启动 GE 由 `DA_CommonMeleeDefinition` 的 AbilitySet 管理。
+- `UADCharacterDefinition`：角色的 AttributeSet、AbilitySet、启动 GE、StateTree、输入和武器配置，是唯一装配来源；角色 EndPlay 按保存句柄回收其授予。
+- BaseMan、Feixue 和 CommonMelee 分别由各自的 Definition 装配；动作、启动 GE 和武器不得配置在角色或组件蓝图字段。
+- `UADEnemyConfigData`：CommonMelee 的攻击距离、丢失目标距离和感知参数；Ability 与启动 GE 由 `DA_CommonMeleeDefinition` 的 AbilitySet 管理。
 
 ## 第三方内容与版本控制
 

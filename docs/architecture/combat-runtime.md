@@ -4,7 +4,7 @@
 
 ## 玩家输入
 
-`AADPlayerController` 优先从当前玩家 `CharacterDefinition` 读取 `UADInputConfigData`（Definition 未配置才回退 Controller 旧字段），并注入 MappingContext；换 Pawn 时只移除自身上一个 Definition 注入的映射和战斗绑定，再写入新配置。Move/Look 由 Controller 自身属性绑定，战斗输入统一经 `Ability_HandleConfiguredCombatInput` 按绑定的 `DispatchMode` 分发：
+`AADPlayerController` 从当前玩家 `CharacterDefinition` 读取 `UADInputConfigData` 并注入 MappingContext；换 Pawn 时只移除自身上一个 Definition 注入的映射和战斗绑定，再写入新配置。Move/Look 由 Controller 自身属性绑定，战斗输入统一经 `Ability_HandleConfiguredCombatInput` 按绑定的 `DispatchMode` 分发：
 
 - **BufferedStateTree**（连段类输入，如轻攻击）：写入 `AbilityQueueComponent`（默认 0.35s 有效期）并发送 StateTree 事件。
 - **DirectAbility**（即时输入，如闪避/锁敌）：ASC 先做取消规则判定再激活；失败且绑定配置了 `bBufferIfCancelRejected` 时缓冲，等窗口开启后由 Controller 的 `TryRetryBufferedDirectAbilityInput()` 重试。
@@ -36,7 +36,7 @@
 - 目标处于 `State.Dodge.Perfect` → 改发 `Event.Defense.PerfectDodge`，跳过伤害与硬直（极限闪避）。
 - 否则广播命中、发送 `Event.Hit.Confirm`、调用 Hit Receiver 接口。命中检测本身不扣血。
 
-目标侧 `UADGameplayAbility_ReceiveHit` 先冻结 `FADDamageRequest`（来源/目标、动作、效果、倍率、攻击力和防御），由无状态 `UADDamageExecutionCalculation::EvaluateDamageRequest()` 得到 `FADDamageResult`；GE 只消费 `Data.DamageAmount` 的明确结果，兼容旧资产时才回退到 `Data.DamageScale` 重算。完整结果以 `OnDamageResolved` 回传攻击方，不通过 Health 前后差值反推；旧 `OnDamageDealt` 只保留序列化兼容载荷。伤害接收器按数据映射发送反应事件，`UADGameplayAbility_HitReact` 等具体 Reaction Ability 独立处理 `State.Hit.React`、移动停止、攻击打断与 Montage；增加新反应只需授予 Ability 并增添映射。极限闪避仍在伤害请求之前改发 `Event.Defense.PerfectDodge`，不进入伤害或反应链。
+目标侧 `UADGameplayAbility_ReceiveHit` 先冻结 `FADDamageRequest`（来源/目标、动作、效果、倍率、攻击力和防御），由无状态 `UADDamageExecutionCalculation::EvaluateDamageRequest()` 得到 `FADDamageResult`；GE 只消费 `Data.DamageAmount` 的明确结果。完整结果仅以 `OnDamageResolved` 回传攻击方，不通过 Health 前后差值反推。伤害接收器按数据映射发送反应事件，`UADGameplayAbility_HitReact` 等具体 Reaction Ability 独立处理 `State.Hit.React`、移动停止、攻击打断与 Montage；增加新反应只需授予 Ability 并增添映射。极限闪避仍在伤害请求之前改发 `Event.Defense.PerfectDodge`，不进入伤害或反应链。
 
 ## 闪避
 

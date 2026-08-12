@@ -17,7 +17,6 @@
 #include "Components/StateTreeComponent.h"
 #include "Components/Target/ADTargetingComponent.h"
 #include "MotionWarpingComponent.h"
-#include "AbilitySystem/Abilities/ADGameplayAbility.h"
 
 AADCharacterBase::AADCharacterBase(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -55,16 +54,8 @@ void AADCharacterBase::BeginPlay()
 	// InitializeAbilityActorInfo 内部完成属性集注册与属性监听绑定，
 	// 必须先于启动 GE 应用，否则启动数值变化（包括直接归零）无人监听。
 	InitializeAbilityActorInfo();
-	if (UsesCharacterDefinition())
-	{
-		AssembleCharacterDefinition();
-		FinalizeCharacterDefinitionAssembly();
-	}
-	else
-	{
-		GrantStartupAbilities();
-		ApplyStartupAttributeEffects();
-	}
+	AssembleCharacterDefinition();
+	FinalizeCharacterDefinitionAssembly();
 	if (CharacterStateTagComponent != nullptr)
 	{
 		CharacterStateTagComponent->InitializeStateTags();
@@ -143,11 +134,6 @@ UADCharacterDefinition* AADCharacterBase::GetCharacterDefinition() const
 	return CharacterDefinition;
 }
 
-bool AADCharacterBase::UsesCharacterDefinition() const
-{
-	return CharacterDefinition != nullptr;
-}
-
 bool AADCharacterBase::IsCharacterDefinitionAssembled() const
 {
 	return bCharacterDefinitionAssembled;
@@ -205,70 +191,6 @@ void AADCharacterBase::InitializeAbilityActorInfo()
 	BindAttributeDelegates();
 }
 
-void AADCharacterBase::GrantStartupAbilities()
-{
-	if (bStartupAbilitiesGranted || !HasAuthority() || GetADAbilitySystemComponent() == nullptr)
-	{
-		return;
-	}
-
-	GrantAbilityClasses(StartupAbilities);
-	bStartupAbilitiesGranted = true;
-}
-
-void AADCharacterBase::ApplyStartupAttributeEffects()
-{
-	ApplyEffectClassesToSelf(StartupAttributeEffects);
-}
-
-void AADCharacterBase::GrantAbilityClasses(const TArray<TSubclassOf<UADGameplayAbility>>& AbilityClasses)
-{
-	UADAbilitySystemComponent* ASC = GetADAbilitySystemComponent();
-	if (ASC == nullptr)
-	{
-		return;
-	}
-
-	TSet<UClass*> GrantedAbilityClasses;
-	for (const TSubclassOf<UADGameplayAbility>& AbilityClass : AbilityClasses)
-	{
-		UClass* AbilityClassObject = AbilityClass.Get();
-		if (AbilityClassObject == nullptr || GrantedAbilityClasses.Contains(AbilityClassObject))
-		{
-			continue;
-		}
-
-		GrantedAbilityClasses.Add(AbilityClassObject);
-		FGameplayAbilitySpec AbilitySpec(AbilityClassObject, 1, INDEX_NONE, this);
-		ASC->GiveAbility(AbilitySpec);
-	}
-}
-
-void AADCharacterBase::ApplyEffectClassesToSelf(const TArray<TSubclassOf<UGameplayEffect>>& EffectClasses)
-{
-	UADAbilitySystemComponent* ASC = GetADAbilitySystemComponent();
-	if (ASC == nullptr)
-	{
-		return;
-	}
-
-	for (const TSubclassOf<UGameplayEffect>& EffectClass : EffectClasses)
-	{
-		if (EffectClass == nullptr)
-		{
-			continue;
-		}
-
-		FGameplayEffectContextHandle EffectContext = ASC->MakeEffectContext();
-		EffectContext.AddSourceObject(this);
-		FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(EffectClass, 1.0f, EffectContext);
-		if (SpecHandle.IsValid() && SpecHandle.Data.IsValid())
-		{
-			ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
-		}
-	}
-}
-
 UStateTreeComponent* AADCharacterBase::GetDefinitionStateTreeComponent() const
 {
 	return nullptr;
@@ -276,8 +198,14 @@ UStateTreeComponent* AADCharacterBase::GetDefinitionStateTreeComponent() const
 
 void AADCharacterBase::ConfigureCharacterDefinitionBeforeBeginPlay()
 {
-	if (bCharacterDefinitionConfigured || !UsesCharacterDefinition())
+	if (bCharacterDefinitionConfigured)
 	{
+		return;
+	}
+
+	if (CharacterDefinition == nullptr)
+	{
+		UE_LOG(LogActionDemo, Error, TEXT("[ActionDemo] CharacterDefinition is required. Character=%s"), *GetNameSafe(this));
 		return;
 	}
 
@@ -318,7 +246,7 @@ void AADCharacterBase::ConfigureCharacterDefinitionBeforeBeginPlay()
 
 void AADCharacterBase::AssembleCharacterDefinition()
 {
-	if (!UsesCharacterDefinition() || bCharacterDefinitionAssembled || AbilitySystemComponent == nullptr)
+	if (CharacterDefinition == nullptr || bCharacterDefinitionAssembled || AbilitySystemComponent == nullptr)
 	{
 		return;
 	}
@@ -363,7 +291,7 @@ void AADCharacterBase::AssembleCharacterDefinition()
 
 void AADCharacterBase::FinalizeCharacterDefinitionAssembly()
 {
-	if (!UsesCharacterDefinition() || !bCharacterDefinitionAssembled)
+	if (CharacterDefinition == nullptr || !bCharacterDefinitionAssembled)
 	{
 		return;
 	}
