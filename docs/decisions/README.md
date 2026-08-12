@@ -26,3 +26,4 @@
 | [0008](0008-dual-character-content.md) | 双角色内容拆分，Feixue 为主验证角色 | 已接受 |
 | [0009](0009-refactor-in-copy-and-docs-rebuild.md) | 重构在项目副本执行；文档系统重建 | 已接受 |
 | [0010](0010-docs-as-code-contracts.md) | 文档采用仓库内 Docs-as-Code 契约 | 已接受 |
+| [0011](0011-definition-driven-character-assembly.md) | Definition 驱动统一角色装配 | 已接受 |

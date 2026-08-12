@@ -45,6 +45,7 @@ nav:
       - ADR-0008: decisions/0008-dual-character-content.md
       - ADR-0009: decisions/0009-refactor-in-copy-and-docs-rebuild.md
       - ADR-0010: decisions/0010-docs-as-code-contracts.md
+      - ADR-0011: decisions/0011-definition-driven-character-assembly.md
   - 计划:
       - 路线图: plans/roadmap.md
       - R6-R9 架构收敛: plans/refactoring-plan.md
