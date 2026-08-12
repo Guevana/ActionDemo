@@ -25,7 +25,8 @@ struct FOnAttributeChangeData;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADCharacterDeathSignature, AADCharacterBase*, DeadCharacter);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FADAttributeChangedSignature, float, OldValue, float, NewValue);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADDamageDealtSignature, const FADDamageResult&, DamageResult);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADDamageDealtSignature, const FADDamageDealtResult&, DamageResult);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADDamageResolvedSignature, const FADDamageResult&, DamageResult);
 
 /**
  * 所有战斗实体的统一角色基类。
@@ -113,9 +114,13 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Attributes")
 	FADAttributeChangedSignature OnToughnessChanged;
 
-	/** 攻击方收到目标侧明确结算的伤害结果（不通过 Health 差值推断）。 */
+	/** 旧蓝图兼容事件；新逻辑使用 OnDamageResolved。 */
 	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Combat")
 	FADDamageDealtSignature OnDamageDealt;
+
+	/** 攻击方收到目标侧明确结算的完整伤害结果（不通过 Health 差值推断）。 */
+	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Combat")
+	FADDamageResolvedSignature OnDamageResolved;
 
 protected:
 	virtual void PreInitializeComponents() override;

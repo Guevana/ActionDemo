@@ -36,7 +36,7 @@
 - 目标处于 `State.Dodge.Perfect` → 改发 `Event.Defense.PerfectDodge`，跳过伤害与硬直（极限闪避）。
 - 否则广播命中、发送 `Event.Hit.Confirm`、调用 Hit Receiver 接口。命中检测本身不扣血。
 
-目标侧 `UADGameplayAbility_ReceiveHit` 先冻结 `FADDamageRequest`（来源/目标、动作、效果、倍率、攻击力和防御），由无状态 `UADDamageExecutionCalculation::EvaluateDamageRequest()` 得到 `FADDamageResult`；GE 只消费 `Data.DamageAmount` 的明确结果，兼容旧资产时才回退到 `Data.DamageScale` 重算。结果以 `OnDamageDealt` 回传攻击方，不通过 Health 前后差值反推。伤害接收器按数据映射发送反应事件，`UADGameplayAbility_HitReact` 等具体 Reaction Ability 独立处理 `State.Hit.React`、移动停止、攻击打断与 Montage；增加新反应只需授予 Ability 并增添映射。极限闪避仍在伤害请求之前改发 `Event.Defense.PerfectDodge`，不进入伤害或反应链。
+目标侧 `UADGameplayAbility_ReceiveHit` 先冻结 `FADDamageRequest`（来源/目标、动作、效果、倍率、攻击力和防御），由无状态 `UADDamageExecutionCalculation::EvaluateDamageRequest()` 得到 `FADDamageResult`；GE 只消费 `Data.DamageAmount` 的明确结果，兼容旧资产时才回退到 `Data.DamageScale` 重算。完整结果以 `OnDamageResolved` 回传攻击方，不通过 Health 前后差值反推；旧 `OnDamageDealt` 只保留序列化兼容载荷。伤害接收器按数据映射发送反应事件，`UADGameplayAbility_HitReact` 等具体 Reaction Ability 独立处理 `State.Hit.React`、移动停止、攻击打断与 Montage；增加新反应只需授予 Ability 并增添映射。极限闪避仍在伤害请求之前改发 `Event.Defense.PerfectDodge`，不进入伤害或反应链。
 
 ## 闪避
 
