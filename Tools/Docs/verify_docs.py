@@ -95,7 +95,8 @@ def check_gameplay_tags(validation: Validation) -> None:
 
 
 def check_automation_tests(validation: Validation) -> None:
-    source = (ROOT / "Source/ActionDemo/Tests/ADCombatRulesTests.cpp").read_text(encoding="utf-8")
+    test_sources = sorted((ROOT / "Source").glob("**/Tests/*.cpp"))
+    source = "\n".join(path.read_text(encoding="utf-8") for path in test_sources)
     source_tests = set(re.findall(r'"(ActionDemo\.[A-Za-z0-9_.]+)"', source))
     block = extract_contract_block(ROOT / "docs/reference/testing.md", "automation-tests")
     documented_tests = set(re.findall(r"`(ActionDemo\.[A-Za-z0-9_.]+)`", block))

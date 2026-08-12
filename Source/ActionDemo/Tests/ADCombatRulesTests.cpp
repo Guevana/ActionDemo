@@ -8,11 +8,31 @@
 
 #include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
 #include "AbilitySystem/Data/ADCombatActionData.h"
+#include "AbilitySystem/Effects/ADDamageExecutionCalculation.h"
 #include "Animation/AnimMontage.h"
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Core/Tags/ADGameplayTags.h"
 #include "Misc/ScopeExit.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADDamageFormulaBoundaryTest,
+	"ActionDemo.Combat.DamageFormulaBoundary",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADDamageFormulaBoundaryTest::RunTest(const FString& Parameters)
+{
+	TestEqual(TEXT("基础公式应扣除防御"), UADDamageExecutionCalculation::CalculateDamage(100.0f, 25.0f, 1.0f), 75.0f);
+	TestEqual(TEXT("倍率应先作用于攻击力"), UADDamageExecutionCalculation::CalculateDamage(100.0f, 25.0f, 0.5f), 25.0f);
+	TestEqual(TEXT("防御超过缩放攻击力时仍保留最低伤害"), UADDamageExecutionCalculation::CalculateDamage(10.0f, 100.0f, 1.0f), 1.0f);
+	TestEqual(TEXT("负防御按零处理"), UADDamageExecutionCalculation::CalculateDamage(10.0f, -20.0f, 1.0f), 10.0f);
+	TestEqual(TEXT("零攻击力不产生伤害"), UADDamageExecutionCalculation::CalculateDamage(0.0f, 0.0f, 1.0f), 0.0f);
+	TestEqual(TEXT("负攻击力不产生伤害"), UADDamageExecutionCalculation::CalculateDamage(-10.0f, 0.0f, 1.0f), 0.0f);
+	TestEqual(TEXT("零倍率不产生伤害"), UADDamageExecutionCalculation::CalculateDamage(100.0f, 0.0f, 0.0f), 0.0f);
+	TestEqual(TEXT("负倍率不产生伤害"), UADDamageExecutionCalculation::CalculateDamage(100.0f, 0.0f, -1.0f), 0.0f);
+
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FADActionSerialTest,

@@ -10,9 +10,11 @@
 | 测试路径 | 覆盖 |
 |---|---|
 | `ActionDemo.Combat.ActionSerial` | 过期 Serial 或错误 ActionTag 的结束通知不得污染当前动作 |
+| `ActionDemo.Combat.DamageFormulaBoundary` | 攻防公式、倍率、最低伤害以及零值/负值输入边界 |
 | `ActionDemo.Combat.CancelWindowAnimIsolation` | 迟到 NotifyEnd、同动画重叠计数及不同来源窗口隔离 |
 | `ActionDemo.Combat.CancelRuleMatrix` | 窗口、高优先级、时间范围、输入匹配、空规则和硬中断 |
 | `ActionDemo.Input.AbilityQueueBuffer` | 缓冲、覆盖、消费、DirectAbility 与高优先级标记 |
+| `ActionDemo.Validation.DeliberateMisconfiguration` | 三类资产校验器的 Error/Warning 故意注错样例 |
 <!-- contract:automation-tests:end -->
 
 改动动作上下文、窗口计数、取消规则或输入缓冲语义时，必须同步修改对应测试。当前覆盖缺口由 [roadmap](../plans/roadmap.md) 维护。
@@ -28,5 +30,7 @@
 | `UADEnemyConfigData` | StartupAbilities 引用玩家角色目录 Ability | StartupAbilities 空条目 |
 
 新增“配错会静默失效”的资产字段时，应同步增加校验规则，并把规则写入本表和文档契约。
+
+`ActionDemo.Validation.DeliberateMisconfiguration` 使用瞬态测试对象注错，不保存测试资产；测试结束后项目内容不需要人工撤销。
 
 Full 验证只允许 [`contracts.yml`](../_meta/contracts.yml) 中逐资产登记的已知 Warning；出现未知 Warning、Error 或过期允许项都会失败。

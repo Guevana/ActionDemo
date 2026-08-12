@@ -27,6 +27,19 @@ UADDamageExecutionCalculation::UADDamageExecutionCalculation()
 	RelevantAttributesToCapture.Add(ADDamageExecutionStatics().DefenseDef);
 }
 
+float UADDamageExecutionCalculation::CalculateDamage(float AttackPower, float Defense, float DamageScale)
+{
+	const float ClampedAttackPower = FMath::Max(0.0f, AttackPower);
+	const float ClampedDamageScale = FMath::Max(0.0f, DamageScale);
+	if (ClampedAttackPower <= 0.0f || ClampedDamageScale <= 0.0f)
+	{
+		return 0.0f;
+	}
+
+	const float ScaledAttackPower = ClampedAttackPower * ClampedDamageScale;
+	return FMath::Max(1.0f, ScaledAttackPower - FMath::Max(0.0f, Defense));
+}
+
 void UADDamageExecutionCalculation::Execute_Implementation(
 	const FGameplayEffectCustomExecutionParameters& ExecutionParams,
 	FGameplayEffectCustomExecutionOutput& OutExecutionOutput) const
@@ -49,22 +62,13 @@ void UADDamageExecutionCalculation::Execute_Implementation(
 		EvaluationParameters,
 		Defense);
 
-	const float ClampedAttackPower = FMath::Max(0.0f, AttackPower);
-	if (ClampedAttackPower <= 0.0f)
+	const float DamageScale = Spec.GetSetByCallerMagnitude(ADGameplayTags::Data_DamageScale, false, 1.0f);
+	const float FinalDamage = CalculateDamage(AttackPower, Defense, DamageScale);
+	if (FinalDamage <= 0.0f)
 	{
 		return;
 	}
 
-	const float DamageScale = FMath::Max(
-		0.0f,
-		Spec.GetSetByCallerMagnitude(ADGameplayTags::Data_DamageScale, false, 1.0f));
-	if (DamageScale <= 0.0f)
-	{
-		return;
-	}
-
-	const float ScaledAttackPower = ClampedAttackPower * DamageScale;
-	const float FinalDamage = FMath::Max(1.0f, ScaledAttackPower - FMath::Max(0.0f, Defense));
 	OutExecutionOutput.AddOutputModifier(FGameplayModifierEvaluatedData(
 		UADBaseAttributeSet::GetHealthAttribute(),
 		EGameplayModOp::Additive,

@@ -8,8 +8,6 @@
 |---|---|---|
 | 闪避与极限闪避内容配置、表现验收 | 资产待配 | Feixue 资产配置完成并通过 PIE 回归 |
 | Skill 输入闭环表现验收 | 待验证 | `IA_Skill → Input.Skill → GA_CommonSkill → DA_Feixue_CommonSkill` 在 PIE 中通过 |
-| 资产校验器故意注错验收 | 待验证 | 为每类 Error/Warning 注入样例并确认规则命中 |
-| 伤害公式边界自动化测试 | 计划中 | 覆盖公式、最低伤害及无效输入边界 |
 | DirectAbility 授予闭环校验 | 计划中 | 输入绑定缺少已授予 Ability 时 DataValidation 报 Error |
 | 已泄露 Android FileServer SecurityToken 处置 | 计划中 | 两个仓库历史中的令牌完成作废和重新生成 |
 

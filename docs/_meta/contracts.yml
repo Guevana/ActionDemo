@@ -40,6 +40,7 @@ documents:
     kind: reference
     sources:
       - Source/ActionDemo/Tests/ADCombatRulesTests.cpp
+      - Source/ActionDemoEditor/Private/Tests/ADCombatAssetValidatorTests.cpp
       - Source/ActionDemoEditor/Private/Validation/ADCombatAssetValidators.cpp
     checks:
       - sources_exist
