@@ -59,7 +59,9 @@ bool FADActionSerialTest::RunTest(const FString& Parameters)
 	// 正确上下文才能结束
 	Combat->NotifyActionEndedByContext(ActionTag, Serial1);
 	TestFalse(TEXT("正确上下文的结束通知应结束动作"), Combat->HasActiveAction());
-	TestTrue(TEXT("结束后应记录最近完成动作"), Combat->LastCompletedActionTag.MatchesTagExact(ActionTag));
+	const FADCombatSnapshot CompletedSnapshot = Combat->GetCombatSnapshot();
+	TestTrue(TEXT("结束后快照应记录最近完成动作"), CompletedSnapshot.LastCompletedActionTag.MatchesTagExact(ActionTag));
+	TestTrue(TEXT("快照应匹配最近完成的动作上下文"), CompletedSnapshot.MatchesLastCompletedAction(ActionTag, Serial1));
 
 	// 新动作 Serial 必须递增；旧 Serial 迟到回调不得污染新动作
 	const int32 Serial2 = Combat->NotifyActionStartedWithContext(ActionTag, UADGameplayAbility_AttackBase::StaticClass());
@@ -225,6 +227,22 @@ bool FADCancelRuleMatrixTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("硬中断应取消当前动作"), Decision.bShouldCancelCurrentAction);
 	}
 
+	// R7 解析器直接接受不可变快照；组件入口必须与同一解析器给出相同结果。
+	{
+		FADCombatCancelEvaluationSnapshot EvaluationSnapshot;
+		EvaluationSnapshot.CombatSnapshot = Combat->GetCombatSnapshot();
+		EvaluationSnapshot.bHasCurrentActionData = true;
+		EvaluationSnapshot.CancelRules = TestActionData->CancelRules;
+
+		FADCombatCancelRequest Request;
+		Request.InputTag = ADGameplayTags::Input_Dodge;
+		Request.bHighPriority = true;
+		const FADCombatCancelDecision ResolverDecision = FADCombatCancelResolver::Evaluate(EvaluationSnapshot, Request);
+		const FADCombatCancelDecision ComponentDecision = Combat->EvaluateCancelRequest(Request);
+		TestEqual(TEXT("无状态解析器与组件入口应给出相同许可结果"), ResolverDecision.bCanActivateTarget, ComponentDecision.bCanActivateTarget);
+		TestEqual(TEXT("无状态解析器与组件入口应给出相同取消结果"), ResolverDecision.bShouldCancelCurrentAction, ComponentDecision.bShouldCancelCurrentAction);
+	}
+
 	return true;
 }
 
@@ -251,7 +269,21 @@ bool FADAbilityQueueBufferTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("新输入应覆盖旧缓存"), Queue->GetBufferedInputTag().MatchesTagExact(ADGameplayTags::Input_Attack_Light));
 	TestFalse(TEXT("覆盖后 DirectAbility 标记应更新"), Queue->IsBufferedInputForDirectAbility());
 
-	// 消费清空
+	// 执行边界必须只消费与当前意图匹配的输入；不匹配时保留缓存给其他 StateTree 分支。
+	FGameplayTag ConditionallyConsumed;
+	bool bConditionallyConsumedHighPriority = true;
+	TestFalse(
+		TEXT("不匹配的执行意图不得消费缓存"),
+		Queue->ConsumeBufferedInputIfMatches(ADGameplayTags::Input_Dodge, ConditionallyConsumed, bConditionallyConsumedHighPriority));
+	TestTrue(TEXT("不匹配后应保留原始缓存"), Queue->GetBufferedInputTag().MatchesTagExact(ADGameplayTags::Input_Attack_Light));
+	TestTrue(
+		TEXT("匹配的执行意图应消费缓存"),
+		Queue->ConsumeBufferedInputIfMatches(ADGameplayTags::Input_Attack_Light, ConditionallyConsumed, bConditionallyConsumedHighPriority));
+	TestTrue(TEXT("条件消费应返回缓存标签"), ConditionallyConsumed.MatchesTagExact(ADGameplayTags::Input_Attack_Light));
+	TestFalse(TEXT("条件消费后不应再有缓存"), Queue->HasBufferedInput());
+
+	// 普通消费仍保留给非 StateTree 调用方。
+	Queue->BufferInputTagWithDispatch(ADGameplayTags::Input_Attack_Light, false, false);
 	FGameplayTag Consumed;
 	TestTrue(TEXT("消费应成功"), Queue->ConsumeBufferedInput(Consumed));
 	TestTrue(TEXT("消费返回的标签应为缓存值"), Consumed.MatchesTagExact(ADGameplayTags::Input_Attack_Light));

@@ -14,8 +14,8 @@
 | `ActionDemo.Combat.ActionSerial` | 过期 Serial 或错误 ActionTag 的结束通知不得污染当前动作 |
 | `ActionDemo.Combat.DamageFormulaBoundary` | 攻防公式、倍率、最低伤害以及零值/负值输入边界 |
 | `ActionDemo.Combat.CancelWindowAnimIsolation` | 迟到 NotifyEnd、同动画重叠计数及不同来源窗口隔离 |
-| `ActionDemo.Combat.CancelRuleMatrix` | 窗口、高优先级、时间范围、输入匹配、空规则和硬中断 |
-| `ActionDemo.Input.AbilityQueueBuffer` | 缓冲、覆盖、消费、DirectAbility 与高优先级标记 |
+| `ActionDemo.Combat.CancelRuleMatrix` | 窗口、高优先级、时间范围、输入匹配、空规则、硬中断及无状态解析器一致性 |
+| `ActionDemo.Input.AbilityQueueBuffer` | 缓冲、覆盖、按意图原子消费、DirectAbility 与高优先级标记 |
 | `ActionDemo.Validation.DeliberateMisconfiguration` | 三类资产校验器的 Error/Warning 故意注错样例 |
 <!-- contract:automation-tests:end -->
 

@@ -13,19 +13,19 @@ bool UADStateTreeCondition_CombatCurrentAction::TestCondition(FStateTreeExecutio
 		return false;
 	}
 
-	const UADCombatComponent* CombatComponent = Character->GetCombatComponent();
+	const FADCombatSnapshot CombatSnapshot = Character->GetCombatComponent()->GetCombatSnapshot();
 	switch (Mode)
 	{
 	case EADCombatCurrentActionConditionMode::HasAnyAction:
-		return CombatComponent->HasActiveAction();
+		return CombatSnapshot.bHasActiveAction;
 	case EADCombatCurrentActionConditionMode::HasNoAction:
-		return !CombatComponent->HasActiveAction();
+		return !CombatSnapshot.bHasActiveAction;
 	case EADCombatCurrentActionConditionMode::MatchesExpectedTag:
-		return CombatComponent->CurrentActionTag.MatchesTagExact(ExpectedActionTag);
+		return CombatSnapshot.CurrentActionTag.MatchesTagExact(ExpectedActionTag);
 	case EADCombatCurrentActionConditionMode::InCancelWindow:
-		return CombatComponent->bInComboWindow;
+		return CombatSnapshot.bInComboWindow;
 	case EADCombatCurrentActionConditionMode::NotInCancelWindow:
-		return !CombatComponent->bInComboWindow;
+		return !CombatSnapshot.bInComboWindow;
 	default:
 		return false;
 	}

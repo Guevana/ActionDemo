@@ -13,7 +13,7 @@
 
 ## 轻攻击连段
 
-`Input.Attack.Light` 进缓冲 → StateTree 用 `BufferedInputMatchesTag` + `CombatCurrentAction(In Combo Window)` 条件选择下一段 → `UADStateTreeTask_PlayCombatAbility` 消费输入并按 ActionTag 激活已授予 Ability。前提：当前动作的 `ActionData.CancelRules` 显式配置了"轻攻击 + `Window.Combo`"规则。
+`Input.Attack.Light` 进缓冲 → StateTree 用 `BufferedInputMatchesTag` + `CombatCurrentAction(In Combo Window)` 条件选择下一段 → `UADStateTreeTask_PlayCombatAbility` 仅提出 `(ActionTag, InputTag)` 意图 → `CombatComponent` 的执行边界校验并在激活成功后消费匹配输入。前提：当前动作的 `ActionData.CancelRules` 显式配置了"轻攻击 + `Window.Combo`"规则。
 
 ## 攻击 Ability 生命周期
 
@@ -25,7 +25,7 @@
 
 ## 取消判定
 
-输入或 StateTree 要激活声明了 `bRequiresActionCancelRule` 的 Ability 时，ASC 构造取消请求交给 `CombatComponent::EvaluateCancelRequest()`：按当前动作 `CancelRules` 依次匹配【输入/目标 Ability】→【动作时间范围】→【窗口开启或高优先级绕过】。通过则先取消旧攻击（可带淡出覆盖）再激活目标。锁敌等不占动作所有权的 Ability 不受阻塞；受击/死亡走 `bForceCancel` 硬中断。
+输入或 StateTree 要激活声明了 `bRequiresActionCancelRule` 的 Ability 时，ASC 构造取消请求交给 `CombatComponent::EvaluateCancelRequest()`。组件将当前动作、窗口与经过时间复制为 `FADCombatSnapshot`，再由无状态 `FADCombatCancelResolver` 按当前动作 `CancelRules` 匹配【输入/目标 Ability】→【动作时间范围】→【窗口开启或高优先级绕过】。通过则先取消旧攻击（可带淡出覆盖）再激活目标。锁敌等不占动作所有权的 Ability 不受阻塞；受击/死亡走 `bForceCancel` 硬中断。
 
 窗口计数按"窗口标签 + 来源动画"隔离：被打断旧 Montage 的迟到 NotifyEnd 不会关掉新动作的窗口。
 
@@ -48,7 +48,7 @@
 
 ## 敌人 AI
 
-`AADEnemyAIController` 持有感知与 `CombatTarget`（同步到 Pawn 的 TargetingComponent），敌人 StateTree 用 `EnemyCombatSnapshot`（目标/距离/攻击范围/硬直/死亡）驱动 Chase（`MoveToEnemyTarget`）与 Attack（`PlayCombatAbility`）。硬直期间追击任务停止移动等待；目标死亡清空。
+`AADEnemyAIController` 持有感知与 `CombatTarget`（同步到 Pawn 的 TargetingComponent），敌人 StateTree 用 `EnemyCombatSnapshot`（目标/距离/攻击范围/硬直/死亡）及角色 `FADCombatSnapshot` 驱动 Chase（`MoveToEnemyTarget`）与 Attack（`PlayCombatAbility`）。StateTree 只读快照并提出动作意图，不直接改写战斗事实。硬直期间追击任务停止移动等待；目标死亡清空。
 
 ## 死亡
 

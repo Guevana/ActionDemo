@@ -41,9 +41,10 @@ void UADStateTreeEvaluator_CombatSnapshot::RefreshSnapshot(FStateTreeExecutionCo
 
 	if (Character->GetCombatComponent() != nullptr)
 	{
-		CurrentActionTag = Character->GetCombatComponent()->CurrentActionTag;
-		LastCompletedActionTag = Character->GetCombatComponent()->LastCompletedActionTag;
-		bHasActiveAction = Character->GetCombatComponent()->HasActiveAction();
+		const FADCombatSnapshot CombatSnapshot = Character->GetCombatComponent()->GetCombatSnapshot();
+		CurrentActionTag = CombatSnapshot.CurrentActionTag;
+		LastCompletedActionTag = CombatSnapshot.LastCompletedActionTag;
+		bHasActiveAction = CombatSnapshot.bHasActiveAction;
 	}
 	else
 	{

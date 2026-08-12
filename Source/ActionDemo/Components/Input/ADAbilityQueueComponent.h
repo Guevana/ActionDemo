@@ -57,6 +57,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Input")
 	bool ConsumeBufferedInput(FGameplayTag& OutInputTag);
 
+	/**
+	 * 在执行边界原子地校验并消费预输入。
+	 * 标签不匹配时保留缓存，避免 StateTree 分支竞争时误丢其他动作输入。
+	 */
+	bool ConsumeBufferedInputIfMatches(
+		const FGameplayTag& ExpectedInputTag,
+		FGameplayTag& OutInputTag,
+		bool& bOutHighPriorityCancelInput);
+
 protected:
 	/** 最近一次写入输入缓存的世界时间。 */
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Input")

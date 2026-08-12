@@ -74,3 +74,18 @@ bool UADAbilityQueueComponent::ConsumeBufferedInput(FGameplayTag& OutInputTag)
 	ClearBufferedInput();
 	return true;
 }
+
+bool UADAbilityQueueComponent::ConsumeBufferedInputIfMatches(
+	const FGameplayTag& ExpectedInputTag,
+	FGameplayTag& OutInputTag,
+	bool& bOutHighPriorityCancelInput)
+{
+	bOutHighPriorityCancelInput = false;
+	if (!ExpectedInputTag.IsValid() || !HasBufferedInput() || !BufferedInputTag.MatchesTagExact(ExpectedInputTag))
+	{
+		return false;
+	}
+
+	bOutHighPriorityCancelInput = bBufferedInputHighPriority;
+	return ConsumeBufferedInput(OutInputTag);
+}

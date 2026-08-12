@@ -57,10 +57,10 @@ void UADGameplayAbility_ReceiveHit::ActivateAbility(
 			DamageResult.DamageScale = FMath::Max(0.0f, TriggerEventData->EventMagnitude);
 			DamageResult.bKillingBlow = TargetCharacter->IsDead();
 
-			if (const UADCombatComponent* InstigatorCombat = InstigatorCharacter->GetCombatComponent())
-			{
-				DamageResult.SourceActionTag = InstigatorCombat->CurrentActionTag;
-			}
+		if (const UADCombatComponent* InstigatorCombat = InstigatorCharacter->GetCombatComponent())
+		{
+			DamageResult.SourceActionTag = InstigatorCombat->GetCombatSnapshot().CurrentActionTag;
+		}
 
 			if (TriggerEventData->OptionalObject != nullptr)
 			{

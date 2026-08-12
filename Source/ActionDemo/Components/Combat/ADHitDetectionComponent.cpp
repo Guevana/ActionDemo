@@ -336,7 +336,7 @@ void UADHitDetectionComponent::ProcessHitResult(const FHitResult& HitResult)
 
 	if (const UADCombatComponent* CombatComponent = OwnerCharacter->GetCombatComponent())
 	{
-		HitData.SourceActionTag = CombatComponent->CurrentActionTag;
+		HitData.SourceActionTag = CombatComponent->GetCombatSnapshot().CurrentActionTag;
 		CombatComponent->FillHitDataFromCurrentAction(HitData);
 	}
 

@@ -27,46 +27,6 @@ class ACTIONDEMO_API UADCombatComponent : public UActorComponent
 public:
 	UADCombatComponent();
 
-	/** 当前正在执行的动作标签。 */
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
-	FGameplayTag CurrentActionTag;
-
-	/** 当前动作实例编号，用于识别旧 Ability / 旧 Notify 的过期回调。 */
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
-	int32 CurrentActionSerial = INDEX_NONE;
-
-	/** 当前动作对应的 Ability 类，供调试和后续 StateTree 精确跟踪使用。 */
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
-	TSubclassOf<UGameplayAbility> CurrentActionAbilityClass;
-
-	/** 当前动作开始时的世界时间。 */
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
-	float CurrentActionStartTime = -1.0f;
-
-	/** 最近一次完成的动作标签，供 StateTree 判定连段跳转。 */
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
-	FGameplayTag LastCompletedActionTag;
-
-	/** 最近一次完成的动作实例编号。 */
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
-	int32 LastCompletedActionSerial = INDEX_NONE;
-
-	/** 最近一次完成动作对应的 Ability 类，供表现层清理残留 Montage。 */
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
-	TSubclassOf<UGameplayAbility> LastCompletedActionAbilityClass;
-
-	/** 当前是否处于连段窗口。 */
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
-	bool bInComboWindow = false;
-
-	/** 当前是否处于广义动作取消窗口。 */
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
-	bool bInActionCancelWindow = false;
-
-	/** 当前激活的窗口标签。 */
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
-	FGameplayTagContainer ActiveCancelWindowTags;
-
 	/** 标准命中确认事件，供表现层和蓝图监听。 */
 	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Combat")
 	FADCombatHitConfirmedSignature OnCombatHitConfirmed;
@@ -90,6 +50,13 @@ public:
 	/** 当前动作实例是否仍然匹配。 */
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Combat")
 	bool IsCurrentActionContext(const FGameplayTag& ActionTag, int32 ActionSerial) const;
+
+	/** 读取当前帧的战斗事实；StateTree、命中检测和表现层必须经此接口读取。 */
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Combat")
+	FADCombatSnapshot GetCombatSnapshot() const;
+
+	/** 在执行边界激活指定动作；StateTree 只提出意图，不拥有输入缓冲。 */
+	bool TryExecuteCombatAbility(const FGameplayTag& ActionTag, const FGameplayTag& SourceInputTag = FGameplayTag(), bool bHighPriorityCancelInput = false);
 
 	/** 由 AD Combo Window 动画通知状态驱动连段窗口开启；SourceAnimation 用于隔离不同 Montage 的窗口计数。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
@@ -157,8 +124,6 @@ protected:
 
 	void EndCancelWindowInternal(FGameplayTag WindowTag, UAnimSequenceBase* SourceAnimation);
 
-	bool DoesCancelRuleMatchRequest(const FADCombatCancelRule& Rule, const FADCombatCancelRequest& Request) const;
-
 	bool IsAnyCancelWindowActive() const;
 
 	void RefreshWindowBooleans();
@@ -186,4 +151,16 @@ protected:
 
 	/** 动作实例编号生成器，只在动作开始时递增。 */
 	int32 NextActionSerial = 0;
+
+	/** 下列字段只由 CombatComponent 写入；外部消费者统一读取 FADCombatSnapshot。 */
+	FGameplayTag CurrentActionTag;
+	int32 CurrentActionSerial = INDEX_NONE;
+	TSubclassOf<UGameplayAbility> CurrentActionAbilityClass;
+	float CurrentActionStartTime = -1.0f;
+	FGameplayTag LastCompletedActionTag;
+	int32 LastCompletedActionSerial = INDEX_NONE;
+	TSubclassOf<UGameplayAbility> LastCompletedActionAbilityClass;
+	bool bInComboWindow = false;
+	bool bInActionCancelWindow = false;
+	FGameplayTagContainer ActiveCancelWindowTags;
 };

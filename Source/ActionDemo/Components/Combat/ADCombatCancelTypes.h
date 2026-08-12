@@ -109,3 +109,72 @@ struct FADCombatCancelDecision
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat|Cancel")
 	FADCombatCancelRule MatchedRule;
 };
+
+/**
+ * 供 StateTree、命中检测和调试读取的战斗运行态快照。
+ * 消费者不得直接读取 UADCombatComponent 的内部字段；同一帧内的判断应使用同一份快照。
+ */
+USTRUCT(BlueprintType)
+struct FADCombatSnapshot
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
+	FGameplayTag CurrentActionTag;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
+	int32 CurrentActionSerial = INDEX_NONE;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
+	TSubclassOf<UGameplayAbility> CurrentActionAbilityClass;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
+	FGameplayTag LastCompletedActionTag;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
+	int32 LastCompletedActionSerial = INDEX_NONE;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
+	TSubclassOf<UGameplayAbility> LastCompletedActionAbilityClass;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
+	FGameplayTagContainer ActiveCancelWindowTags;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
+	float ActionElapsedTime = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
+	bool bHasActiveAction = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
+	bool bInComboWindow = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Combat")
+	bool bInActionCancelWindow = false;
+
+	bool MatchesActiveAction(const FGameplayTag& ActionTag, int32 ActionSerial) const;
+	bool MatchesLastCompletedAction(const FGameplayTag& ActionTag, int32 ActionSerial) const;
+	bool IsCancelWindowActive(const FGameplayTag& WindowTag) const;
+};
+
+/**
+ * 取消解析所需的不可变输入。规则从当前 ActionData 复制进来，解析器不接触 World、组件或资产 UObject。
+ */
+struct FADCombatCancelEvaluationSnapshot
+{
+	FADCombatSnapshot CombatSnapshot;
+	TArray<FADCombatCancelRule> CancelRules;
+	bool bHasCurrentActionData = false;
+};
+
+/** 无状态取消规则解析器；所有普通取消决策必须经由此处得出。 */
+class ACTIONDEMO_API FADCombatCancelResolver final
+{
+public:
+	static FADCombatCancelDecision Evaluate(
+		const FADCombatCancelEvaluationSnapshot& Snapshot,
+		const FADCombatCancelRequest& Request);
+
+private:
+	static bool DoesCancelRuleMatchRequest(const FADCombatCancelRule& Rule, const FADCombatCancelRequest& Request);
+};

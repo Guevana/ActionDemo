@@ -1,11 +1,8 @@
 #include "Tree/StateTree/Tasks/ADStateTreeTask_PlayCombatAbility.h"
 #include "Core/ADLog.h"
 
-#include "AbilitySystem/ADAbilitySystemComponent.h"
-#include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Components/Combat/ADCombatComponent.h"
-#include "Components/Input/ADAbilityQueueComponent.h"
 #include "Tree/StateTree/ADStateTreeContextHelpers.h"
 #include "StateTreeExecutionContext.h"
 
@@ -22,7 +19,7 @@ EStateTreeRunStatus UADStateTreeTask_PlayCombatAbility::EnterState(FStateTreeExe
 	TrackedActionTag = FGameplayTag();
 
 	AADCharacterBase* Character = ADStateTreeContextHelpers::ResolveCharacter(GetOwnerActor(Context));
-	if (Character == nullptr || Character->GetADAbilitySystemComponent() == nullptr || Character->GetAbilityQueueComponent() == nullptr || Character->GetCombatComponent() == nullptr)
+	if (Character == nullptr || Character->GetCombatComponent() == nullptr)
 	{
 		return EStateTreeRunStatus::Failed;
 	}
@@ -37,28 +34,20 @@ EStateTreeRunStatus UADStateTreeTask_PlayCombatAbility::EnterState(FStateTreeExe
 		return EStateTreeRunStatus::Failed;
 	}
 
-	if (ConsumedInputTag.IsValid())
-	{
-		FGameplayTag BufferedInputTag;
-		if (!Character->GetAbilityQueueComponent()->ConsumeBufferedInput(BufferedInputTag) || !BufferedInputTag.MatchesTagExact(ConsumedInputTag))
-		{
-			return EStateTreeRunStatus::Failed;
-		}
-	}
-
-	if (!Character->GetADAbilitySystemComponent()->TryActivateGrantedAbilityByActionTag(ActionTag, ConsumedInputTag))
+	UADCombatComponent* CombatComponent = Character->GetCombatComponent();
+	if (!CombatComponent->TryExecuteCombatAbility(ActionTag, ConsumedInputTag))
 	{
 		return EStateTreeRunStatus::Failed;
 	}
 
-	const UADCombatComponent* CombatComponent = Character->GetCombatComponent();
-	if (!CombatComponent->CurrentActionTag.MatchesTagExact(ActionTag))
+	const FADCombatSnapshot CombatSnapshot = CombatComponent->GetCombatSnapshot();
+	if (!CombatSnapshot.CurrentActionTag.MatchesTagExact(ActionTag))
 	{
 		return EStateTreeRunStatus::Failed;
 	}
 
-	TrackedActionTag = CombatComponent->CurrentActionTag;
-	TrackedActionSerial = CombatComponent->CurrentActionSerial;
+	TrackedActionTag = CombatSnapshot.CurrentActionTag;
+	TrackedActionSerial = CombatSnapshot.CurrentActionSerial;
 
 	return EStateTreeRunStatus::Running;
 }
@@ -73,23 +62,23 @@ EStateTreeRunStatus UADStateTreeTask_PlayCombatAbility::Tick(FStateTreeExecution
 		return EStateTreeRunStatus::Failed;
 	}
 
-	const UADCombatComponent* CombatComponent = Character->GetCombatComponent();
+	const FADCombatSnapshot CombatSnapshot = Character->GetCombatComponent()->GetCombatSnapshot();
 	if (!TrackedActionTag.IsValid() || TrackedActionSerial == INDEX_NONE)
 	{
 		return EStateTreeRunStatus::Failed;
 	}
 
-	if (CombatComponent->IsCurrentActionContext(TrackedActionTag, TrackedActionSerial))
+	if (CombatSnapshot.MatchesActiveAction(TrackedActionTag, TrackedActionSerial))
 	{
 		return EStateTreeRunStatus::Running;
 	}
 
-	if (CombatComponent->LastCompletedActionTag.MatchesTagExact(TrackedActionTag) && CombatComponent->LastCompletedActionSerial == TrackedActionSerial)
+	if (CombatSnapshot.MatchesLastCompletedAction(TrackedActionTag, TrackedActionSerial))
 	{
 		return EStateTreeRunStatus::Succeeded;
 	}
 
-	if (CombatComponent->HasActiveAction())
+	if (CombatSnapshot.bHasActiveAction)
 	{
 		return EStateTreeRunStatus::Succeeded;
 	}

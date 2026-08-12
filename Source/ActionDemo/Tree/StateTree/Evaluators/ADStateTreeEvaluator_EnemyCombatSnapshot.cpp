@@ -48,7 +48,8 @@ void UADStateTreeEvaluator_EnemyCombatSnapshot::RefreshSnapshot(FStateTreeExecut
 		bIsDead = false;
 	}
 
-	bHasActiveAction = Character != nullptr && Character->GetCombatComponent() != nullptr && Character->GetCombatComponent()->HasActiveAction();
+	bHasActiveAction = Character != nullptr && Character->GetCombatComponent() != nullptr &&
+		Character->GetCombatComponent()->GetCombatSnapshot().bHasActiveAction;
 	if (Character != nullptr)
 	{
 		bIsHitReacting = bIsHitReacting || Character->IsHitReacting();

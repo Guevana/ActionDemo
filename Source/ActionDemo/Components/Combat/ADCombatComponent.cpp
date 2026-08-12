@@ -8,6 +8,7 @@
 #include "Animation/AnimInstance.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Components/Combat/ADCombatHitReceiverInterface.h"
+#include "Components/Input/ADAbilityQueueComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Core/Tags/ADGameplayTags.h"
 #include "GameFramework/Actor.h"
@@ -64,12 +65,68 @@ void UADCombatComponent::NotifyActionEndedByContext(const FGameplayTag& ActionTa
 
 bool UADCombatComponent::IsCurrentActionContext(const FGameplayTag& ActionTag, int32 ActionSerial) const
 {
-	if (!CurrentActionTag.MatchesTagExact(ActionTag))
+	return GetCombatSnapshot().MatchesActiveAction(ActionTag, ActionSerial);
+}
+
+FADCombatSnapshot UADCombatComponent::GetCombatSnapshot() const
+{
+	FADCombatSnapshot Snapshot;
+	Snapshot.CurrentActionTag = CurrentActionTag;
+	Snapshot.CurrentActionSerial = CurrentActionSerial;
+	Snapshot.CurrentActionAbilityClass = CurrentActionAbilityClass;
+	Snapshot.LastCompletedActionTag = LastCompletedActionTag;
+	Snapshot.LastCompletedActionSerial = LastCompletedActionSerial;
+	Snapshot.LastCompletedActionAbilityClass = LastCompletedActionAbilityClass;
+	Snapshot.ActiveCancelWindowTags = ActiveCancelWindowTags;
+	Snapshot.bHasActiveAction = CurrentActionTag.IsValid();
+	Snapshot.bInComboWindow = bInComboWindow;
+	Snapshot.bInActionCancelWindow = bInActionCancelWindow;
+
+	const float CurrentTime = GetWorld() != nullptr ? GetWorld()->GetTimeSeconds() : -1.0f;
+	Snapshot.ActionElapsedTime = CurrentActionStartTime >= 0.0f && CurrentTime >= 0.0f
+		? FMath::Max(0.0f, CurrentTime - CurrentActionStartTime)
+		: 0.0f;
+	return Snapshot;
+}
+
+bool UADCombatComponent::TryExecuteCombatAbility(
+	const FGameplayTag& ActionTag,
+	const FGameplayTag& SourceInputTag,
+	bool bHighPriorityCancelInput)
+{
+	const AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner());
+	if (!ActionTag.IsValid() || Character == nullptr || Character->GetADAbilitySystemComponent() == nullptr)
 	{
 		return false;
 	}
 
-	return ActionSerial == INDEX_NONE || CurrentActionSerial == ActionSerial;
+	FGameplayTag ResolvedInputTag = SourceInputTag;
+	bool bResolvedHighPriority = bHighPriorityCancelInput;
+	UADAbilityQueueComponent* AbilityQueue = nullptr;
+	if (SourceInputTag.IsValid())
+	{
+		AbilityQueue = Character->GetAbilityQueueComponent();
+		if (AbilityQueue == nullptr || !AbilityQueue->HasBufferedInput() ||
+			!AbilityQueue->GetBufferedInputTag().MatchesTagExact(SourceInputTag))
+		{
+			return false;
+		}
+		bResolvedHighPriority = AbilityQueue->IsBufferedInputHighPriority();
+	}
+
+	if (!Character->GetADAbilitySystemComponent()->TryActivateGrantedAbilityByActionTag(ActionTag, ResolvedInputTag, bResolvedHighPriority))
+	{
+		return false;
+	}
+
+	if (AbilityQueue != nullptr)
+	{
+		FGameplayTag ConsumedInputTag;
+		bool bConsumedHighPriority = false;
+		return AbilityQueue->ConsumeBufferedInputIfMatches(SourceInputTag, ConsumedInputTag, bConsumedHighPriority);
+	}
+
+	return true;
 }
 
 void UADCombatComponent::BeginComboWindowFromNotify(UAnimSequenceBase* SourceAnimation)
@@ -184,81 +241,26 @@ void UADCombatComponent::ResetCombatState()
 
 bool UADCombatComponent::HasActiveAction() const
 {
-	return CurrentActionTag.IsValid();
+	return GetCombatSnapshot().bHasActiveAction;
 }
 
 FADCombatCancelDecision UADCombatComponent::EvaluateCancelRequest(const FADCombatCancelRequest& Request) const
 {
-	FADCombatCancelDecision Decision;
-
-	// 无动作占用时直接放行；此处 FailureReason 仅作诊断标注（bCanActivateTarget 已为 true），
-	// 调用方只应在 bCanActivateTarget 为 false 时把 FailureReason 当失败原因使用。
-	if (!HasActiveAction())
-	{
-		Decision.bCanActivateTarget = true;
-		Decision.FailureReason = EADCancelFailureReason::NoActiveAction;
-		return Decision;
-	}
-
-	if (Request.bForceCancel)
-	{
-		Decision.bCanActivateTarget = true;
-		Decision.bShouldCancelCurrentAction = true;
-		return Decision;
-	}
-
+	FADCombatCancelEvaluationSnapshot EvaluationSnapshot;
+	EvaluationSnapshot.CombatSnapshot = GetCombatSnapshot();
 	const UADGameplayAbility_AttackBase* AttackCDO = nullptr;
 	if (CurrentActionAbilityClass != nullptr)
 	{
 		AttackCDO = Cast<UADGameplayAbility_AttackBase>(CurrentActionAbilityClass->GetDefaultObject());
 	}
 
-	if (AttackCDO == nullptr || AttackCDO->ActionData == nullptr)
+	if (AttackCDO != nullptr && AttackCDO->ActionData != nullptr)
 	{
-		Decision.FailureReason = EADCancelFailureReason::NoCurrentActionData;
-		return Decision;
+		EvaluationSnapshot.bHasCurrentActionData = true;
+		EvaluationSnapshot.CancelRules = AttackCDO->ActionData->CancelRules;
 	}
 
-	const float CurrentTime = GetWorld() != nullptr ? GetWorld()->GetTimeSeconds() : -1.0f;
-	const float ElapsedTime = CurrentActionStartTime >= 0.0f && CurrentTime >= 0.0f ? CurrentTime - CurrentActionStartTime : 0.0f;
-	bool bFoundMatchingRule = false;
-	bool bFoundRuleInTimeRange = false;
-
-	// 规则判定分三层：① 输入/目标 Ability 匹配 → ② 动作时间范围 → ③ 窗口满足或高优先级绕过；
-	// 任一层不满足则继续尝试下一条规则，最终失败原因取"走得最深"的那一层。
-	for (const FADCombatCancelRule& Rule : AttackCDO->ActionData->CancelRules)
-	{
-		if (!DoesCancelRuleMatchRequest(Rule, Request))
-		{
-			continue;
-		}
-
-		bFoundMatchingRule = true;
-		if (ElapsedTime < Rule.MinActionElapsedTime || (Rule.MaxActionElapsedTime >= 0.0f && ElapsedTime > Rule.MaxActionElapsedTime))
-		{
-			continue;
-		}
-
-		bFoundRuleInTimeRange = true;
-		const bool bWindowSatisfied = !Rule.bRequiresWindow ||
-			(Rule.RequiredWindowTag.IsValid() ? IsCancelWindowActive(Rule.RequiredWindowTag) : IsAnyCancelWindowActive());
-		const bool bBypassWindow = Request.bHighPriority && Rule.bAllowHighPriorityBypassWindow;
-		if (!bWindowSatisfied && !bBypassWindow)
-		{
-			continue;
-		}
-
-		Decision.bCanActivateTarget = true;
-		Decision.bShouldCancelCurrentAction = true;
-		Decision.FailureReason = EADCancelFailureReason::None;
-		Decision.MatchedRule = Rule;
-		return Decision;
-	}
-
-	Decision.FailureReason = bFoundMatchingRule
-		? (bFoundRuleInTimeRange ? EADCancelFailureReason::WindowNotOpen : EADCancelFailureReason::OutsideActionTimeRange)
-		: EADCancelFailureReason::NoMatchingRule;
-	return Decision;
+	return FADCombatCancelResolver::Evaluate(EvaluationSnapshot, Request);
 }
 
 void UADCombatComponent::SetPendingCancelBlendOutOverride(float BlendOutTime)
@@ -396,40 +398,6 @@ void UADCombatComponent::BroadcastCancelWindowOpenedIfNeeded(FGameplayTag Window
 			OnComboWindowOpened.Broadcast();
 		}
 	}
-}
-
-bool UADCombatComponent::DoesCancelRuleMatchRequest(const FADCombatCancelRule& Rule, const FADCombatCancelRequest& Request) const
-{
-	bool bHasAnyMatchField = false;
-
-	if (Rule.InputTag.IsValid())
-	{
-		bHasAnyMatchField = true;
-		if (!Request.InputTag.MatchesTagExact(Rule.InputTag))
-		{
-			return false;
-		}
-	}
-
-	if (Rule.TargetAbilityTag.IsValid())
-	{
-		bHasAnyMatchField = true;
-		if (!Request.TargetAbilityTag.MatchesTagExact(Rule.TargetAbilityTag))
-		{
-			return false;
-		}
-	}
-
-	if (Rule.TargetAbilityClass != nullptr)
-	{
-		bHasAnyMatchField = true;
-		if (Request.TargetAbilityClass == nullptr || !Request.TargetAbilityClass->IsChildOf(Rule.TargetAbilityClass))
-		{
-			return false;
-		}
-	}
-
-	return bHasAnyMatchField;
 }
 
 bool UADCombatComponent::IsAnyCancelWindowActive() const
