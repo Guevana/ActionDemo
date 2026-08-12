@@ -2,20 +2,6 @@
 
 本文只保留尚未执行的架构工作。R0–R5 的审计与执行历史可从 Git 查看；当前进度由 [roadmap.md](roadmap.md) 维护。
 
-## R6：角色装配统一
-
-目标：玩家与敌人使用相同的初始化协议和可回收授予模型。
-
-工作项：
-
-1. 引入 `UADAbilitySet`，保存 Ability/GE 与动作映射，授予时返回可回收句柄。
-2. 引入 `UADCharacterDefinition`，集中角色配置、AbilitySet、启动 GE、StateTree、输入和武器配置。
-3. 统一初始化顺序：创建属性集 → 初始化 ActorInfo → 应用 AbilitySet → 应用启动 GE → 配置 StateTree/输入/武器 → Ready。
-4. 删除玩家与敌人之间重复的授予管线。
-5. 明确 Possess、UnPossess 与重生的幂等性。
-
-验收：新建测试角色只需 Definition 与复用 AbilitySet；玩家和敌人各只剩一条授予路径；完整验证通过。
-
 ## R7：决策与执行解耦
 
 目标：StateTree 只产生意图，规则解析和事实写入拥有单一入口。
