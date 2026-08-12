@@ -2,20 +2,6 @@
 
 本文只保留尚未执行的架构工作。R0–R5 的审计与执行历史可从 Git 查看；当前进度由 [roadmap.md](roadmap.md) 维护。
 
-## R7：决策与执行解耦
-
-目标：StateTree 只产生意图，规则解析和事实写入拥有单一入口。
-
-工作项：
-
-1. 将取消规则解析抽成无状态函数：输入当前动作快照与取消请求，输出允许/拒绝及淡出参数。
-2. StateTree 条件和任务只读取 CombatSnapshot/EnemyCombatSnapshot。
-3. `PlayCombatAbility` 不直接承担输入缓冲所有权；输入消费移到解析/执行边界。
-4. 命中确认收敛为标准命中数据的单一通道。
-5. 稳定状态标签统一经 CharacterStateTagComponent 写入。
-
-验收：项目中没有对 CombatComponent 公共运行态字段的直接读取；StateTree 不直接修改战斗事实；取消规则测试复用同一解析器。
-
 ## R8：伤害与反应分离
 
 目标：取消 Health 前后差值推断，把伤害结果作为显式数据传递。
