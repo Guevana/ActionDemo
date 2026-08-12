@@ -32,8 +32,9 @@
 ## 输入与敌人配置
 
 - `UADInputConfigData`：MappingContext 与战斗绑定；Move/Look 由 PlayerController 属性配置。
-- 启动 Ability 和属性 GE：配置在角色基类或 `UADEnemyConfigData`，授予走角色基类管线。
-- `UADEnemyConfigData`：敌人启动 Ability、GE、攻击距离、丢失目标距离和感知参数。
+- `UADCharacterDefinition`：角色的 AttributeSet、AbilitySet、启动 GE、StateTree、输入和武器配置；Definition 存在时是唯一装配来源，角色 EndPlay 按保存句柄回收其授予。
+- 角色基类旧启动字段和 `UADEnemyConfigData` 的 Ability/GE 字段只在 Definition 缺失时兼容；迁移结束后不得继续作为新内容入口。
+- `UADEnemyConfigData`：迁移期间的旧授予与敌人 AI 参数；目标状态是只保留攻击距离、丢失目标距离和感知参数。
 
 ## 第三方内容与版本控制
 

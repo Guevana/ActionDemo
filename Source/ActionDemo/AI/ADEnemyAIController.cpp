@@ -2,6 +2,7 @@
 #include "Core/ADLog.h"
 
 #include "Character/Base/ADCharacterBase.h"
+#include "Character/Data/ADCharacterDefinition.h"
 #include "Character/Enemy/ADEnemyCharacter.h"
 #include "Character/Enemy/ADEnemyConfigData.h"
 #include "Components/StateTreeComponent.h"
@@ -256,6 +257,22 @@ void AADEnemyAIController::ConfigureFromEnemyConfig()
 {
 	const AADEnemyCharacter* EnemyCharacter = GetControlledEnemy();
 	const UADEnemyConfigData* EnemyConfig = EnemyCharacter != nullptr ? EnemyCharacter->GetEnemyConfig() : nullptr;
+	const UADCharacterDefinition* CharacterDefinition = EnemyCharacter != nullptr
+		? EnemyCharacter->GetCharacterDefinition()
+		: nullptr;
+
+	// Enemy 的 StateTree 归 AIController 持有，不能由 Pawn 组件抢占。
+	// 在 OnPossess 启动逻辑之前读取 Definition，仍与玩家同样由 Definition 提供决策资产。
+	if (CombatStateTreeComponent != nullptr && CharacterDefinition != nullptr && CharacterDefinition->CombatStateTree != nullptr)
+	{
+		if (CombatStateTreeComponent->IsRunning())
+		{
+			CombatStateTreeComponent->StopLogic(TEXT("Reconfigure enemy CharacterDefinition"));
+		}
+		CombatStateTreeComponent->SetStartLogicAutomatically(false);
+		CombatStateTreeComponent->SetStateTree(CharacterDefinition->CombatStateTree);
+	}
+
 	if (EnemyConfig != nullptr)
 	{
 		AttackRange = EnemyConfig->AttackRange;

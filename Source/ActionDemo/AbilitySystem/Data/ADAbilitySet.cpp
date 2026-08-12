@@ -37,6 +37,14 @@ void FADAbilitySetGrantedHandles::TakeFromAbilitySystem(UADAbilitySystemComponen
 	GameplayEffectHandles.Reset();
 }
 
+void FADAbilitySetGrantedHandles::AddGameplayEffectHandle(FActiveGameplayEffectHandle Handle)
+{
+	if (Handle.IsValid())
+	{
+		GameplayEffectHandles.Add(Handle);
+	}
+}
+
 void UADAbilitySet::GiveToAbilitySystem(
 	UADAbilitySystemComponent* AbilitySystemComponent,
 	FADAbilitySetGrantedHandles& OutGrantedHandles,
@@ -61,7 +69,11 @@ void UADAbilitySet::GiveToAbilitySystem(
 			FMath::Max(1, AbilityEntry.AbilityLevel),
 			INDEX_NONE,
 			SourceObject);
-		OutGrantedHandles.AbilitySpecHandles.Add(AbilitySystemComponent->GiveAbility(AbilitySpec));
+		const FGameplayAbilitySpecHandle GrantedHandle = AbilitySystemComponent->GiveAbility(AbilitySpec);
+		if (GrantedHandle.IsValid())
+		{
+			OutGrantedHandles.AbilitySpecHandles.Add(GrantedHandle);
+		}
 	}
 
 	for (const FADAbilitySetGameplayEffect& EffectEntry : GameplayEffects)
@@ -83,9 +95,6 @@ void UADAbilitySet::GiveToAbilitySystem(
 		}
 
 		const FActiveGameplayEffectHandle ActiveHandle = AbilitySystemComponent->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
-		if (ActiveHandle.IsValid())
-		{
-			OutGrantedHandles.GameplayEffectHandles.Add(ActiveHandle);
-		}
+		OutGrantedHandles.AddGameplayEffectHandle(ActiveHandle);
 	}
 }

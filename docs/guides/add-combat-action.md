@@ -26,7 +26,7 @@
 
 ## 5. 授予与接线
 
-- 把 GA 加进角色的启动授予（角色蓝图 `StartupAbilities` 或敌人 `EnemyConfig`）。
+- 把 GA 加进角色 `CharacterDefinition` 引用的 `UADAbilitySet.Abilities`；若 GA 配置了 `AbilityTag`，同一 AbilitySet 必须添加同标签、同 GA 的 `ActionBindings`。旧 `StartupAbilities`/`EnemyConfig` 只用于尚未迁移角色的兼容，不得作为新动作入口。
 - 连段动作：在角色的 Combat StateTree 中加状态，用 `BufferedInputMatchesTag` + `CombatCurrentAction(In Combo Window)` 条件进入，任务 `PlayCombatAbility` 填动作标签。
 - 即时动作：在 `DA_<角色>Config` 输入绑定中加一行（DispatchMode 按需选 DirectAbility / BufferedStateTree）。
 

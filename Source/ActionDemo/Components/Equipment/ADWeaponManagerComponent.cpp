@@ -56,6 +56,7 @@ void UADWeaponManagerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason
 	EquippedWeapon = nullptr;
 	EquippedWeaponIndex = INDEX_NONE;
 	bConfiguredWeaponsSpawned = false;
+	bDefinitionWeaponSpawnsPending = false;
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -93,6 +94,48 @@ int32 UADWeaponManagerComponent::GetWeaponInstanceCount() const
 AADWeaponBase* UADWeaponManagerComponent::GetWeaponInstanceAtIndex(int32 WeaponIndex) const
 {
 	return WeaponInstances.IsValidIndex(WeaponIndex) ? WeaponInstances[WeaponIndex] : nullptr;
+}
+
+void UADWeaponManagerComponent::ConfigureDefinitionWeaponSpawns(
+	const TArray<FADWeaponSpawnConfig>& InWeaponSpawnConfigs,
+	int32 InInitialWeaponIndex)
+{
+	if (bConfiguredWeaponsSpawned)
+	{
+		UE_LOG(
+			LogActionDemo,
+			Warning,
+			TEXT("[ActionDemo] Definition weapon configuration ignored after weapons were spawned. Owner=%s"),
+			*GetNameSafe(GetOwner()));
+		return;
+	}
+
+	WeaponSpawnConfigs = InWeaponSpawnConfigs;
+	InitialWeaponIndex = FMath::Max(0, InInitialWeaponIndex);
+	// Definition 的时序由 AADCharacterBase 收口，不能在组件 BeginPlay 抢先生成。
+	bSpawnWeaponsOnBeginPlay = false;
+	bDefinitionWeaponSpawnsPending = true;
+}
+
+void UADWeaponManagerComponent::FinalizeDefinitionWeaponSpawns()
+{
+	if (!bDefinitionWeaponSpawnsPending)
+	{
+		return;
+	}
+
+	bDefinitionWeaponSpawnsPending = false;
+	SpawnConfiguredWeapons();
+
+	if (!HasEquippedWeapon() && !WeaponInstances.IsEmpty())
+	{
+		if (!EquipWeaponByIndex(InitialWeaponIndex))
+		{
+			EquipWeaponByDirection(1);
+		}
+	}
+
+	RefreshWeaponActivationStates();
 }
 
 bool UADWeaponManagerComponent::SpawnConfiguredWeapons()

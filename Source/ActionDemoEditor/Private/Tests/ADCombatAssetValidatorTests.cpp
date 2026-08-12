@@ -3,6 +3,9 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
+#include "AbilitySystem/Abilities/ADGameplayAbility_Dodge.h"
+#include "AbilitySystem/Attributes/ADBaseAttributeSet.h"
+#include "AbilitySystem/Data/ADAbilitySet.h"
 #include "AbilitySystem/Data/ADCombatActionData.h"
 #include "Animation/AnimMontage.h"
 #include "Character/Enemy/ADEnemyConfigData.h"
@@ -111,6 +114,25 @@ bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CharacterDefinition>(), Definition);
 		TestEqual(TEXT("缺 AttributeSet 和 DirectAbility 授予闭环应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
 		TestTrue(TEXT("Definition 注错应产生两个 Error"), Result.Errors >= 2);
+	}
+
+	{
+		UADCharacterDefinition* Definition = NewObject<UADCharacterDefinition>();
+		Definition->AttributeSetClass = UADBaseAttributeSet::StaticClass();
+		UADAbilitySet* AbilitySet = NewObject<UADAbilitySet>(Definition);
+		FADAbilitySetAbility AbilityEntry;
+		AbilityEntry.AbilityClass = UADGameplayAbility_Dodge::StaticClass();
+		AbilitySet->Abilities.Add(AbilityEntry);
+
+		FADAbilitySetActionBinding InvalidActionBinding;
+		InvalidActionBinding.ActionTag = FGameplayTag::RequestGameplayTag(TEXT("Ability.CommonAttack.1"));
+		InvalidActionBinding.AbilityClass = UADGameplayAbility_Dodge::StaticClass();
+		AbilitySet->ActionBindings.Add(InvalidActionBinding);
+		Definition->AbilitySets.Add(AbilitySet);
+
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CharacterDefinition>(), Definition);
+		TestEqual(TEXT("动作映射与 AbilityTag 不一致应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("错误动作映射应产生 Error"), Result.Errors >= 1);
 	}
 
 	return true;

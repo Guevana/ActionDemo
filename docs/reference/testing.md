@@ -10,6 +10,7 @@
 | 测试路径 | 覆盖 |
 |---|---|
 | `ActionDemo.AbilitySystem.AbilitySetGrantAndRevoke` | AbilitySet 授予、句柄回收与重复回收幂等性 |
+| `ActionDemo.Character.CharacterDefinitionAssembly` | Definition 通过复用 AbilitySet 装配、反装配和重装不得累计 Ability |
 | `ActionDemo.Combat.ActionSerial` | 过期 Serial 或错误 ActionTag 的结束通知不得污染当前动作 |
 | `ActionDemo.Combat.DamageFormulaBoundary` | 攻防公式、倍率、最低伤害以及零值/负值输入边界 |
 | `ActionDemo.Combat.CancelWindowAnimIsolation` | 迟到 NotifyEnd、同动画重叠计数及不同来源窗口隔离 |
@@ -29,7 +30,7 @@
 | `UADCombatActionData` | 自动播放 Montage 缺 `AD Attack Finished`；取消规则无匹配字段 | 没有取消规则；MotionWarping Target 名不一致 |
 | `UADInputConfigData` | 绑定缺 InputAction/InputTag；MappingContext 为空 | InputTag 重复 |
 | `UADEnemyConfigData` | StartupAbilities 引用玩家角色目录 Ability | StartupAbilities 空条目 |
-| `UADCharacterDefinition` | 缺 AttributeSet、空/重复授予、DirectAbility 无授予闭环、空启动 GE、无效初始武器索引 | — |
+| `UADCharacterDefinition` | 缺 AttributeSet、空/重复授予、DirectAbility 无授予闭环、AbilitySet 动作映射缺失/不一致、空启动 GE、无效初始武器索引 | — |
 
 新增“配错会静默失效”的资产字段时，应同步增加校验规则，并把规则写入本表和文档契约。
 

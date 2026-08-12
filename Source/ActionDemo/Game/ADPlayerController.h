@@ -8,6 +8,7 @@
 
 class UADInputConfigData;
 class UInputAction;
+class UInputMappingContext;
 struct FADAbilityInputBinding;
 
 UENUM(BlueprintType)
@@ -58,6 +59,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Movement")
 	EADPlayerMovementMode GetPlayerMovementMode() const;
 
+	/** Pawn 的 CharacterDefinition 就绪或切换时，原子地刷新其战斗输入绑定和 MappingContext。 */
+	void RefreshConfiguredInputConfiguration();
+
 protected:
 	/** 玩家输入配置资产。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Config")
@@ -88,7 +92,9 @@ protected:
 	void Ability_HandleConfiguredCombatInput(FInputActionValue ActionValue, float ElapsedTime, float TriggeredTime, const UInputAction* SourceAction);
 
 	void BindConfiguredInputActions();
+	void RebindConfiguredCombatInputActions();
 	void InitializeConfiguredInputMappings();
+	void ResetConfiguredInputMappings();
 
 	void HandleFreeMoveInput(class AADPlayerCharacter* PlayerCharacter, const FVector2D& MovementInput);
 	bool TryHandleLockOnMoveInput(class AADPlayerCharacter* PlayerCharacter, const FVector2D& MovementInput);
@@ -108,6 +114,12 @@ protected:
 
 	bool bInputActionsBound = false;
 	bool bInputMappingsInitialized = false;
+
+	/** 仅记录本 Controller 为当前配置添加的绑定，切换 Pawn 时不得清理其他系统绑定。 */
+	TArray<uint32> ConfiguredCombatInputBindingHandles;
+
+	/** 仅记录本 Controller 注入的 MappingContext，保证角色切换不会残留旧角色映射。 */
+	TArray<TObjectPtr<UInputMappingContext>> AppliedInputMappingContexts;
 
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "ActionDemo|Movement")
 	EADPlayerMovementMode PlayerMovementMode = EADPlayerMovementMode::Free;

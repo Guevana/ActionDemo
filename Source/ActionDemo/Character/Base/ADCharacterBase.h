@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AbilitySystem/Data/ADAbilitySet.h"
 #include "AbilitySystemInterface.h"
 #include "GameFramework/Character.h"
 #include "Components/Combat/ADCombatHitTypes.h"
@@ -15,7 +16,9 @@ class UADHitDetectionComponent;
 class UADTargetingComponent;
 class UADWeaponManagerComponent;
 class UADCharacterStateTagComponent;
+class UADCharacterDefinition;
 class UMotionWarpingComponent;
+class UStateTreeComponent;
 class AADWeaponBase;
 class AADCharacterBase;
 struct FOnAttributeChangeData;
@@ -65,6 +68,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	UADBaseAttributeSet* GetADBaseAttributeSet() const;
 
+	/** 当前角色使用的不可变装配配方；为空时才走旧启动字段兼容路径。 */
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character|Definition")
+	UADCharacterDefinition* GetCharacterDefinition() const;
+
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character|Definition")
+	bool UsesCharacterDefinition() const;
+
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character|Definition")
+	bool IsCharacterDefinitionAssembled() const;
+
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	bool IsDead() const;
 
@@ -105,7 +118,9 @@ public:
 	FADDamageDealtSignature OnDamageDealt;
 
 protected:
+	virtual void PreInitializeComponents() override;
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode = 0) override;
 
 	/** 角色的 GAS 组件。 */
@@ -115,6 +130,13 @@ protected:
 	/** 当前角色运行时使用的 AttributeSet 类型，可在蓝图子类中选择 Player/Enemy/其他派生属性集。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Attributes")
 	TSubclassOf<UADBaseAttributeSet> AttributeSetClass;
+
+	/**
+	 * 角色的统一装配配方。Definition 存在时，它是 AttributeSet、Ability、GE、StateTree、输入和武器配置的唯一来源；
+	 * 旧 Startup 字段仅在它为空时保留兼容。
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Character|Definition")
+	TObjectPtr<UADCharacterDefinition> CharacterDefinition = nullptr;
 
 	/** 运行时由 ASC 创建并注册的属性集实例。 */
 	UPROPERTY()
@@ -172,6 +194,24 @@ protected:
 	/** 以自身为来源把一组 GE 应用到自身 ASC；启动属性配置统一走这里。 */
 	void ApplyEffectClassesToSelf(const TArray<TSubclassOf<UGameplayEffect>>& EffectClasses);
 
+	/** Player 子类覆盖以让基类在统一时序内配置并启动其 StateTree。 */
+	virtual UStateTreeComponent* GetDefinitionStateTreeComponent() const;
+
+	/** PreInitializeComponents 阶段只写配置，不授予 Ability/GE，也不启动逻辑。 */
+	void ConfigureCharacterDefinitionBeforeBeginPlay();
+
+	/** 按 Definition 授予 AbilitySet 和专属启动 GE，并保存可回收句柄。 */
+	void AssembleCharacterDefinition();
+
+	/** 在 Ability/GE 就绪后启动 Definition 配置的 StateTree，并完成武器生成。 */
+	void FinalizeCharacterDefinitionAssembly();
+
+	/** Definition 装配就绪后由具体角色刷新其所属系统（例如 PlayerController 的输入映射）。 */
+	virtual void HandleCharacterDefinitionAssemblyReady();
+
+	/** 显式反装配或 EndPlay 时回收本实例由 Definition 创建的所有运行时句柄。 */
+	void DeassembleCharacterDefinition();
+
 	void BindAttributeDelegates();
 
 	void HandleHealthChanged(const FOnAttributeChangeData& ChangeData);
@@ -186,4 +226,17 @@ protected:
 	bool bAttributeDelegatesBound = false;
 	
 	bool bStartupAbilitiesGranted = false;
+
+	/** 每个 AbilitySet 的授予句柄必须随角色实例释放，不能跨重生复用。 */
+	TArray<FADAbilitySetGrantedHandles> DefinitionAbilitySetGrantedHandles;
+
+	/** Definition 专属 StartupGameplayEffects 的可回收句柄。 */
+	FADAbilitySetGrantedHandles DefinitionStartupGameplayEffectGrantedHandles;
+
+	bool bCharacterDefinitionConfigured = false;
+	bool bCharacterDefinitionAssembled = false;
+
+#if WITH_DEV_AUTOMATION_TESTS
+	friend class FADCharacterDefinitionAssemblyTest;
+#endif
 };

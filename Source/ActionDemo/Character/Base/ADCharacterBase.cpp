@@ -2,7 +2,9 @@
 
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "AbilitySystem/Attributes/ADBaseAttributeSet.h"
+#include "Character/Data/ADCharacterDefinition.h"
 #include "Components/CapsuleComponent.h"
+#include "Core/ADLog.h"
 #include "Core/Tags/ADGameplayTags.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
@@ -12,6 +14,7 @@
 #include "Components/Equipment/ADWeaponManagerComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Components/State/ADCharacterStateTagComponent.h"
+#include "Components/StateTreeComponent.h"
 #include "Components/Target/ADTargetingComponent.h"
 #include "MotionWarpingComponent.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
@@ -36,6 +39,15 @@ AADCharacterBase::AADCharacterBase(const FObjectInitializer& ObjectInitializer)
 	GetMesh()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 }
 
+void AADCharacterBase::PreInitializeComponents()
+{
+	Super::PreInitializeComponents();
+
+	// Definition 必须在组件 BeginPlay 前写入：武器生成和 StateTree 自动启动都由组件持有，
+	// 若等到 Actor BeginPlay 才配置，会产生已经启动或重复生成的竞态。
+	ConfigureCharacterDefinitionBeforeBeginPlay();
+}
+
 void AADCharacterBase::BeginPlay()
 {
 	Super::BeginPlay();
@@ -43,12 +55,27 @@ void AADCharacterBase::BeginPlay()
 	// InitializeAbilityActorInfo 内部完成属性集注册与属性监听绑定，
 	// 必须先于启动 GE 应用，否则启动数值变化（包括直接归零）无人监听。
 	InitializeAbilityActorInfo();
-	GrantStartupAbilities();
-	ApplyStartupAttributeEffects();
+	if (UsesCharacterDefinition())
+	{
+		AssembleCharacterDefinition();
+		FinalizeCharacterDefinitionAssembly();
+	}
+	else
+	{
+		GrantStartupAbilities();
+		ApplyStartupAttributeEffects();
+	}
 	if (CharacterStateTagComponent != nullptr)
 	{
 		CharacterStateTagComponent->InitializeStateTags();
 	}
+}
+
+void AADCharacterBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	DeassembleCharacterDefinition();
+
+	Super::EndPlay(EndPlayReason);
 }
 
 void AADCharacterBase::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode)
@@ -109,6 +136,21 @@ UMotionWarpingComponent* AADCharacterBase::GetMotionWarpingComponent() const
 UADBaseAttributeSet* AADCharacterBase::GetADBaseAttributeSet() const
 {
 	return AttributeSet;
+}
+
+UADCharacterDefinition* AADCharacterBase::GetCharacterDefinition() const
+{
+	return CharacterDefinition;
+}
+
+bool AADCharacterBase::UsesCharacterDefinition() const
+{
+	return CharacterDefinition != nullptr;
+}
+
+bool AADCharacterBase::IsCharacterDefinitionAssembled() const
+{
+	return bCharacterDefinitionAssembled;
 }
 
 bool AADCharacterBase::IsDead() const
@@ -225,6 +267,149 @@ void AADCharacterBase::ApplyEffectClassesToSelf(const TArray<TSubclassOf<UGamepl
 			ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
 		}
 	}
+}
+
+UStateTreeComponent* AADCharacterBase::GetDefinitionStateTreeComponent() const
+{
+	return nullptr;
+}
+
+void AADCharacterBase::ConfigureCharacterDefinitionBeforeBeginPlay()
+{
+	if (bCharacterDefinitionConfigured || !UsesCharacterDefinition())
+	{
+		return;
+	}
+
+	if (AttributeSet != nullptr && AttributeSet->GetClass() != CharacterDefinition->AttributeSetClass)
+	{
+		UE_LOG(
+			LogActionDemo,
+			Error,
+			TEXT("[ActionDemo] CharacterDefinition cannot replace an initialized AttributeSet. Character=%s Definition=%s"),
+			*GetNameSafe(this),
+			*GetNameSafe(CharacterDefinition));
+		return;
+	}
+
+	if (CharacterDefinition->AttributeSetClass != nullptr)
+	{
+		AttributeSetClass = CharacterDefinition->AttributeSetClass;
+	}
+
+	if (UStateTreeComponent* StateTreeComponent = GetDefinitionStateTreeComponent())
+	{
+		if (CharacterDefinition->CombatStateTree != nullptr)
+		{
+			StateTreeComponent->SetStartLogicAutomatically(false);
+			StateTreeComponent->SetStateTree(CharacterDefinition->CombatStateTree);
+		}
+	}
+
+	if (WeaponManagerComponent != nullptr)
+	{
+		WeaponManagerComponent->ConfigureDefinitionWeaponSpawns(
+			CharacterDefinition->WeaponSpawnConfigs,
+			CharacterDefinition->InitialWeaponIndex);
+	}
+
+	bCharacterDefinitionConfigured = true;
+}
+
+void AADCharacterBase::AssembleCharacterDefinition()
+{
+	if (!UsesCharacterDefinition() || bCharacterDefinitionAssembled || AbilitySystemComponent == nullptr)
+	{
+		return;
+	}
+
+	// Ability/GE 的权威事实属于 ASC；客户端只完成配置和就绪阶段，不能复制授予。
+	if (HasAuthority())
+	{
+		for (const UADAbilitySet* AbilitySet : CharacterDefinition->AbilitySets)
+		{
+			if (AbilitySet == nullptr)
+			{
+				continue;
+			}
+
+			FADAbilitySetGrantedHandles& GrantedHandles = DefinitionAbilitySetGrantedHandles.AddDefaulted_GetRef();
+			AbilitySet->GiveToAbilitySystem(AbilitySystemComponent, GrantedHandles, this);
+		}
+
+		for (const FADAbilitySetGameplayEffect& EffectEntry : CharacterDefinition->StartupGameplayEffects)
+		{
+			if (EffectEntry.GameplayEffectClass == nullptr)
+			{
+				continue;
+			}
+
+			FGameplayEffectContextHandle EffectContext = AbilitySystemComponent->MakeEffectContext();
+			EffectContext.AddSourceObject(this);
+			const FGameplayEffectSpecHandle SpecHandle = AbilitySystemComponent->MakeOutgoingSpec(
+				EffectEntry.GameplayEffectClass,
+				FMath::Max(0.0f, EffectEntry.EffectLevel),
+				EffectContext);
+			if (SpecHandle.IsValid() && SpecHandle.Data.IsValid())
+			{
+				DefinitionStartupGameplayEffectGrantedHandles.AddGameplayEffectHandle(
+					AbilitySystemComponent->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get()));
+			}
+		}
+	}
+
+	bCharacterDefinitionAssembled = true;
+}
+
+void AADCharacterBase::FinalizeCharacterDefinitionAssembly()
+{
+	if (!UsesCharacterDefinition() || !bCharacterDefinitionAssembled)
+	{
+		return;
+	}
+
+	if (UStateTreeComponent* StateTreeComponent = GetDefinitionStateTreeComponent())
+	{
+		if (CharacterDefinition->CombatStateTree != nullptr && !StateTreeComponent->IsRunning())
+		{
+			StateTreeComponent->StartLogic();
+		}
+	}
+
+	if (WeaponManagerComponent != nullptr)
+	{
+		WeaponManagerComponent->FinalizeDefinitionWeaponSpawns();
+	}
+
+	HandleCharacterDefinitionAssemblyReady();
+}
+
+void AADCharacterBase::HandleCharacterDefinitionAssemblyReady()
+{
+}
+
+void AADCharacterBase::DeassembleCharacterDefinition()
+{
+	if (!bCharacterDefinitionAssembled)
+	{
+		return;
+	}
+
+	if (UStateTreeComponent* StateTreeComponent = GetDefinitionStateTreeComponent())
+	{
+		if (StateTreeComponent->IsRunning())
+		{
+			StateTreeComponent->StopLogic(TEXT("CharacterDefinition deassembly"));
+		}
+	}
+
+	DefinitionStartupGameplayEffectGrantedHandles.TakeFromAbilitySystem(AbilitySystemComponent);
+	for (int32 SetIndex = DefinitionAbilitySetGrantedHandles.Num() - 1; SetIndex >= 0; --SetIndex)
+	{
+		DefinitionAbilitySetGrantedHandles[SetIndex].TakeFromAbilitySystem(AbilitySystemComponent);
+	}
+	DefinitionAbilitySetGrantedHandles.Reset();
+	bCharacterDefinitionAssembled = false;
 }
 
 void AADCharacterBase::BindAttributeDelegates()

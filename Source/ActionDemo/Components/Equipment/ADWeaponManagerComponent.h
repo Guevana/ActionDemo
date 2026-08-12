@@ -58,6 +58,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Weapon")
 	AADWeaponBase* GetWeaponInstanceAtIndex(int32 WeaponIndex) const;
 
+	/**
+	 * 在角色 PreInitializeComponents 中写入 Definition 的武器配方。
+	 * 配置后会延迟生成，直到角色的 Ability/GE 装配完成，避免组件 BeginPlay 抢跑。
+	 */
+	void ConfigureDefinitionWeaponSpawns(const TArray<FADWeaponSpawnConfig>& InWeaponSpawnConfigs, int32 InInitialWeaponIndex);
+
+	/** 由角色 Definition 装配的最终阶段调用；重复调用不会重复生成武器。 */
+	void FinalizeDefinitionWeaponSpawns();
+
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Weapon")
 	bool SpawnConfiguredWeapons();
 
@@ -128,6 +137,9 @@ protected:
 
 	UPROPERTY(Transient)
 	bool bConfiguredWeaponsSpawned = false;
+
+	/** Definition 配置已写入，等待角色完成 Ability/GE 装配后再生成。 */
+	bool bDefinitionWeaponSpawnsPending = false;
 
 	void BindWeaponOwner(AADWeaponBase* Weapon) const;
 	void ClearWeaponOwner(AADWeaponBase* Weapon) const;

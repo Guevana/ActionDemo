@@ -3,6 +3,7 @@
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "Character/Base/ADCharacterBase.h"
+#include "Character/Data/ADCharacterDefinition.h"
 #include "Character/Player/ADPlayerCharacter.h"
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
@@ -30,8 +31,7 @@ void AADPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 
-	BindConfiguredInputActions();
-	InitializeConfiguredInputMappings();
+	RefreshConfiguredInputConfiguration();
 }
 
 void AADPlayerController::SetPawn(APawn* InPawn)
@@ -46,13 +46,13 @@ void AADPlayerController::SetPawn(APawn* InPawn)
 		SetFreeMovementMode();
 	}
 
-	BindConfiguredInputActions();
-	InitializeConfiguredInputMappings();
+	RefreshConfiguredInputConfiguration();
 }
 
 void AADPlayerController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
+	RefreshConfiguredInputConfiguration();
 }
 
 void AADPlayerController::SetFreeMovementMode()
@@ -78,6 +78,14 @@ void AADPlayerController::SetLockOnMovementMode(AActor* TargetActor, float MinTa
 EADPlayerMovementMode AADPlayerController::GetPlayerMovementMode() const
 {
 	return PlayerMovementMode;
+}
+
+void AADPlayerController::RefreshConfiguredInputConfiguration()
+{
+	BindConfiguredInputActions();
+	RebindConfiguredCombatInputActions();
+	ResetConfiguredInputMappings();
+	InitializeConfiguredInputMappings();
 }
 
 void AADPlayerController::BindConfiguredInputActions()
@@ -106,25 +114,43 @@ void AADPlayerController::BindConfiguredInputActions()
 			GET_FUNCTION_NAME_CHECKED(AADPlayerController, Ability_HandleLookInput));
 	}
 
-	UADInputConfigData* ResolvedInputConfig = GetResolvedInputConfig();
-	if (ResolvedInputConfig != nullptr)
-	{
-		for (const FADAbilityInputBinding& Binding : ResolvedInputConfig->AbilityInputBindings)
-		{
-			if (Binding.InputAction == nullptr || !Binding.InputTag.IsValid())
-			{
-				continue;
-			}
+	bInputActionsBound = true;
+}
 
-			EnhancedInputComponent->BindAction(
-				Binding.InputAction.Get(),
-				Binding.TriggerEvent,
-				this,
-				GET_FUNCTION_NAME_CHECKED(AADPlayerController, Ability_HandleConfiguredCombatInput));
-		}
+void AADPlayerController::RebindConfiguredCombatInputActions()
+{
+	UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent);
+	if (EnhancedInputComponent == nullptr)
+	{
+		return;
 	}
 
-	bInputActionsBound = true;
+	for (const uint32 BindingHandle : ConfiguredCombatInputBindingHandles)
+	{
+		EnhancedInputComponent->RemoveBindingByHandle(BindingHandle);
+	}
+	ConfiguredCombatInputBindingHandles.Reset();
+
+	const UADInputConfigData* ResolvedInputConfig = GetResolvedInputConfig();
+	if (ResolvedInputConfig == nullptr)
+	{
+		return;
+	}
+
+	for (const FADAbilityInputBinding& Binding : ResolvedInputConfig->AbilityInputBindings)
+	{
+		if (Binding.InputAction == nullptr || !Binding.InputTag.IsValid())
+		{
+			continue;
+		}
+
+		const FEnhancedInputActionEventBinding& InputBinding = EnhancedInputComponent->BindAction(
+			Binding.InputAction.Get(),
+			Binding.TriggerEvent,
+			this,
+			GET_FUNCTION_NAME_CHECKED(AADPlayerController, Ability_HandleConfiguredCombatInput));
+		ConfiguredCombatInputBindingHandles.Add(InputBinding.GetHandle());
+	}
 }
 
 void AADPlayerController::Ability_HandleConfiguredCombatInput(
@@ -381,14 +407,47 @@ void AADPlayerController::InitializeConfiguredInputMappings()
 		if (Entry.MappingContext != nullptr)
 		{
 			InputSubsystem->AddMappingContext(Entry.MappingContext, Entry.Priority);
+			AppliedInputMappingContexts.Add(Entry.MappingContext);
 		}
 	}
 
 	bInputMappingsInitialized = true;
 }
 
+void AADPlayerController::ResetConfiguredInputMappings()
+{
+	ULocalPlayer* LocalPlayer = GetLocalPlayer();
+	UEnhancedInputLocalPlayerSubsystem* InputSubsystem = LocalPlayer != nullptr
+		? LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>()
+		: nullptr;
+	if (InputSubsystem != nullptr)
+	{
+		for (const UInputMappingContext* MappingContext : AppliedInputMappingContexts)
+		{
+			if (MappingContext != nullptr)
+			{
+				InputSubsystem->RemoveMappingContext(MappingContext);
+			}
+		}
+	}
+
+	AppliedInputMappingContexts.Reset();
+	bInputMappingsInitialized = false;
+}
+
 UADInputConfigData* AADPlayerController::GetResolvedInputConfig() const
 {
+	if (const AADPlayerCharacter* PlayerCharacter = GetControlledPlayerCharacter())
+	{
+		if (const UADCharacterDefinition* Definition = PlayerCharacter->GetCharacterDefinition())
+		{
+			if (Definition->InputConfig != nullptr)
+			{
+				return Definition->InputConfig;
+			}
+		}
+	}
+
 	if (InputConfig != nullptr)
 	{
 		return InputConfig;

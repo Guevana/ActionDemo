@@ -6,6 +6,8 @@
 #include "AbilitySystem/Abilities/ADGameplayAbility_Dodge.h"
 #include "AbilitySystem/Data/ADAbilitySet.h"
 #include "Character/Base/ADCharacterBase.h"
+#include "Character/Data/ADCharacterDefinition.h"
+#include "AbilitySystem/Attributes/ADBaseAttributeSet.h"
 #include "Engine/World.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -47,6 +49,58 @@ bool FADAbilitySetGrantAndRevokeTest::RunTest(const FString& Parameters)
 	// 二次回收必须安全，保证 EndPlay/显式反装配重复进入时幂等。
 	GrantedHandles.TakeFromAbilitySystem(AbilitySystemComponent);
 	TestTrue(TEXT("重复回收应保持空集合"), GrantedHandles.IsEmpty());
+
+	TestWorld->DestroyWorld(false);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADCharacterDefinitionAssemblyTest,
+	"ActionDemo.Character.CharacterDefinitionAssembly",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADCharacterDefinitionAssemblyTest::RunTest(const FString& Parameters)
+{
+	UWorld* TestWorld = UWorld::CreateWorld(EWorldType::Game, false);
+	if (!TestNotNull(TEXT("应能创建 Definition 装配测试 World"), TestWorld))
+	{
+		return false;
+	}
+
+	AADCharacterBase* Character = TestWorld->SpawnActor<AADCharacterBase>();
+	if (!TestNotNull(TEXT("应能生成 Definition 装配测试角色"), Character))
+	{
+		TestWorld->DestroyWorld(false);
+		return false;
+	}
+
+	UADAbilitySet* AbilitySet = NewObject<UADAbilitySet>();
+	FADAbilitySetAbility AbilityEntry;
+	AbilityEntry.AbilityClass = UADGameplayAbility_Dodge::StaticClass();
+	AbilitySet->Abilities.Add(AbilityEntry);
+
+	UADCharacterDefinition* Definition = NewObject<UADCharacterDefinition>();
+	Definition->AttributeSetClass = UADBaseAttributeSet::StaticClass();
+	Definition->AbilitySets.Add(AbilitySet);
+
+	// 真实路径由 PreInitializeComponents 调用；测试在受控 World 中显式执行同一阶段。
+	Character->CharacterDefinition = Definition;
+	Character->ConfigureCharacterDefinitionBeforeBeginPlay();
+	Character->InitializeAbilityActorInfo();
+	Character->AssembleCharacterDefinition();
+
+	UADAbilitySystemComponent* AbilitySystemComponent = Character->GetADAbilitySystemComponent();
+	TestTrue(TEXT("Definition 授予后应进入已装配状态"), Character->IsCharacterDefinitionAssembled());
+	TestEqual(TEXT("Definition 应通过 AbilitySet 授予一项 Ability"), AbilitySystemComponent->GetActivatableAbilities().Num(), 1);
+
+	Character->DeassembleCharacterDefinition();
+	TestFalse(TEXT("反装配后应离开已装配状态"), Character->IsCharacterDefinitionAssembled());
+	TestEqual(TEXT("反装配后不应残留 Ability"), AbilitySystemComponent->GetActivatableAbilities().Num(), 0);
+
+	// 新实例的重生/显式重装路径必须稳定，不得累计重复 Spec。
+	Character->AssembleCharacterDefinition();
+	TestEqual(TEXT("再次装配只能授予一次 Ability"), AbilitySystemComponent->GetActivatableAbilities().Num(), 1);
+	Character->DeassembleCharacterDefinition();
 
 	TestWorld->DestroyWorld(false);
 	return true;

@@ -51,6 +51,19 @@ void AADPlayerCharacter::PossessedBy(AController* NewController)
 	InitializeAbilityActorInfo();
 }
 
+UStateTreeComponent* AADPlayerCharacter::GetDefinitionStateTreeComponent() const
+{
+	return CombatStateTreeComponent;
+}
+
+void AADPlayerCharacter::HandleCharacterDefinitionAssemblyReady()
+{
+	if (AADPlayerController* PlayerController = Cast<AADPlayerController>(GetController()))
+	{
+		PlayerController->RefreshConfiguredInputConfiguration();
+	}
+}
+
 UStateTreeComponent* AADPlayerCharacter::GetCombatStateTreeComponent() const
 {
 	return CombatStateTreeComponent;

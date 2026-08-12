@@ -4,7 +4,7 @@
 
 ## 玩家输入
 
-`AADPlayerController` 读取 `UADInputConfigData` 注入 MappingContext；Move/Look 由 Controller 自身属性绑定，战斗输入统一经 `Ability_HandleConfiguredCombatInput` 按绑定的 `DispatchMode` 分发：
+`AADPlayerController` 优先从当前玩家 `CharacterDefinition` 读取 `UADInputConfigData`（Definition 未配置才回退 Controller 旧字段），并注入 MappingContext；换 Pawn 时只移除自身上一个 Definition 注入的映射和战斗绑定，再写入新配置。Move/Look 由 Controller 自身属性绑定，战斗输入统一经 `Ability_HandleConfiguredCombatInput` 按绑定的 `DispatchMode` 分发：
 
 - **BufferedStateTree**（连段类输入，如轻攻击）：写入 `AbilityQueueComponent`（默认 0.35s 有效期）并发送 StateTree 事件。
 - **DirectAbility**（即时输入，如闪避/锁敌）：ASC 先做取消规则判定再激活；失败且绑定配置了 `bBufferIfCancelRejected` 时缓冲，等窗口开启后由 Controller 的 `TryRetryBufferedDirectAbilityInput()` 重试。

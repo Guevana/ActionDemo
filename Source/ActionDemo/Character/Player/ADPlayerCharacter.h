@@ -33,6 +33,8 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void PossessedBy(AController* NewController) override;
+	virtual UStateTreeComponent* GetDefinitionStateTreeComponent() const override;
+	virtual void HandleCharacterDefinitionAssemblyReady() override;
 
 	/** 连段窗口开启时，将仍然有效的预输入重新发送给 StateTree。 */
 	UFUNCTION()

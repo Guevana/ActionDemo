@@ -250,6 +250,8 @@ EDataValidationResult UADAssetValidator_CharacterDefinition::ValidateLoadedAsset
 		}
 		SeenAbilitySets.Add(AbilitySet);
 
+		TSet<UClass*> AbilityClassesInSet;
+		TMap<UClass*, FGameplayTag> AbilityActionTags;
 		for (int32 AbilityIndex = 0; AbilityIndex < AbilitySet->Abilities.Num(); ++AbilityIndex)
 		{
 			UClass* AbilityClass = AbilitySet->Abilities[AbilityIndex].AbilityClass.Get();
@@ -271,11 +273,92 @@ EDataValidationResult UADAssetValidator_CharacterDefinition::ValidateLoadedAsset
 					FText::FromString(GetNameSafe(AbilityClass))));
 			}
 			GrantedAbilityClasses.Add(AbilityClass);
+			AbilityClassesInSet.Add(AbilityClass);
 
 			const UADGameplayAbility* AbilityCDO = Cast<UADGameplayAbility>(AbilityClass->GetDefaultObject());
-			if (AbilityCDO != nullptr && AbilityCDO->InputTag.IsValid())
+			if (AbilityCDO != nullptr)
 			{
-				GrantedInputTags.Add(AbilityCDO->InputTag);
+				if (AbilityCDO->InputTag.IsValid())
+				{
+					GrantedInputTags.Add(AbilityCDO->InputTag);
+				}
+				if (AbilityCDO->AbilityTag.IsValid())
+				{
+					AbilityActionTags.Add(AbilityClass, AbilityCDO->AbilityTag);
+				}
+			}
+		}
+
+		TSet<FGameplayTag> SeenActionTags;
+		TSet<UClass*> MappedAbilityClasses;
+		for (int32 BindingIndex = 0; BindingIndex < AbilitySet->ActionBindings.Num(); ++BindingIndex)
+		{
+			const FADAbilitySetActionBinding& ActionBinding = AbilitySet->ActionBindings[BindingIndex];
+			UClass* AbilityClass = ActionBinding.AbilityClass.Get();
+			if (!ActionBinding.ActionTag.IsValid() || AbilityClass == nullptr)
+			{
+				bAnyError = true;
+				AssetFails(InAsset, FText::Format(
+					LOCTEXT("InvalidActionBinding", "AbilitySet {0} 的 ActionBindings #{1} 缺少 ActionTag 或 AbilityClass。"),
+					FText::FromString(GetNameSafe(AbilitySet)),
+					FText::AsNumber(BindingIndex)));
+				continue;
+			}
+
+			if (!AbilityClassesInSet.Contains(AbilityClass))
+			{
+				bAnyError = true;
+				AssetFails(InAsset, FText::Format(
+					LOCTEXT("ActionBindingNotGranted", "AbilitySet {0} 的 ActionBinding {1} 指向未在 Abilities 中授予的 Ability {2}。"),
+					FText::FromString(GetNameSafe(AbilitySet)),
+					FText::FromName(ActionBinding.ActionTag.GetTagName()),
+					FText::FromString(GetNameSafe(AbilityClass))));
+			}
+
+			bool bDuplicateActionTag = false;
+			SeenActionTags.Add(ActionBinding.ActionTag, &bDuplicateActionTag);
+			if (bDuplicateActionTag)
+			{
+				bAnyError = true;
+				AssetFails(InAsset, FText::Format(
+					LOCTEXT("DuplicateActionBindingTag", "AbilitySet {0} 的动作标签 {1} 被重复映射。"),
+					FText::FromString(GetNameSafe(AbilitySet)),
+					FText::FromName(ActionBinding.ActionTag.GetTagName())));
+			}
+
+			bool bDuplicateAbilityClass = false;
+			MappedAbilityClasses.Add(AbilityClass, &bDuplicateAbilityClass);
+			if (bDuplicateAbilityClass)
+			{
+				bAnyError = true;
+				AssetFails(InAsset, FText::Format(
+					LOCTEXT("DuplicateActionBindingAbility", "AbilitySet {0} 的 Ability {1} 被映射到多个动作标签。"),
+					FText::FromString(GetNameSafe(AbilitySet)),
+					FText::FromString(GetNameSafe(AbilityClass))));
+			}
+
+			if (const FGameplayTag* ExpectedActionTag = AbilityActionTags.Find(AbilityClass);
+				ExpectedActionTag == nullptr || *ExpectedActionTag != ActionBinding.ActionTag)
+			{
+				bAnyError = true;
+				AssetFails(InAsset, FText::Format(
+					LOCTEXT("ActionBindingTagMismatch", "AbilitySet {0} 的 ActionBinding {1} 与 Ability {2} CDO 的 AbilityTag 不一致。"),
+					FText::FromString(GetNameSafe(AbilitySet)),
+					FText::FromName(ActionBinding.ActionTag.GetTagName()),
+					FText::FromString(GetNameSafe(AbilityClass))));
+			}
+		}
+
+		for (const TPair<UClass*, FGameplayTag>& AbilityActionTag : AbilityActionTags)
+		{
+			if (!MappedAbilityClasses.Contains(AbilityActionTag.Key))
+			{
+				bAnyError = true;
+				AssetFails(InAsset, FText::Format(
+					LOCTEXT("MissingActionBinding", "AbilitySet {0} 的 Ability {1} 声明了 AbilityTag {2}，但没有 ActionBinding。"),
+					FText::FromString(GetNameSafe(AbilitySet)),
+					FText::FromString(GetNameSafe(AbilityActionTag.Key)),
+					FText::FromName(AbilityActionTag.Value.GetTagName())));
 			}
 		}
 	}

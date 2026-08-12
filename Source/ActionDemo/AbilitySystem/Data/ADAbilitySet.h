@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "ActiveGameplayEffectHandle.h"
 #include "Engine/DataAsset.h"
+#include "GameplayTagContainer.h"
 #include "GameplayAbilitySpecHandle.h"
 #include "ADAbilitySet.generated.h"
 
@@ -36,6 +37,21 @@ struct FADAbilitySetGameplayEffect
 	float EffectLevel = 1.0f;
 };
 
+/** AbilitySet 中动作标签到已授予 Ability 的显式映射。 */
+USTRUCT(BlueprintType)
+struct FADAbilitySetActionBinding
+{
+	GENERATED_BODY()
+
+	/** StateTree 和 AI 用来请求激活的动作标签。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|AbilitySet")
+	FGameplayTag ActionTag;
+
+	/** 必须同时出现在 Abilities 中，且 CDO 的 AbilityTag 必须与 ActionTag 一致。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|AbilitySet")
+	TSubclassOf<UADGameplayAbility> AbilityClass;
+};
+
 /**
  * 一次 AbilitySet 授予产生的可回收句柄。
  * 句柄只属于接收授予的 ASC，不得跨角色实例复用。
@@ -47,6 +63,9 @@ struct ACTIONDEMO_API FADAbilitySetGrantedHandles
 
 	bool IsEmpty() const;
 	void TakeFromAbilitySystem(UADAbilitySystemComponent* AbilitySystemComponent);
+
+	/** 供 CharacterDefinition 记录自身启动 GE 的回收句柄。 */
+	void AddGameplayEffectHandle(FActiveGameplayEffectHandle Handle);
 
 private:
 	friend class UADAbilitySet;
@@ -76,4 +95,11 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|AbilitySet")
 	TArray<FADAbilitySetGameplayEffect> GameplayEffects;
+
+	/**
+	 * 显式记录 StateTree/AI 使用的动作标签与已授予 Ability 的对应关系。
+	 * 运行时仍由 ASC 按 Ability CDO 的 AbilityTag 激活；该表为配置审计和校验提供可见闭环。
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|AbilitySet")
+	TArray<FADAbilitySetActionBinding> ActionBindings;
 };

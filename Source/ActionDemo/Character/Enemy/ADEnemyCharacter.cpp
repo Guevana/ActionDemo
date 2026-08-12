@@ -21,7 +21,10 @@ void AADEnemyCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
-	GrantStartupAbilitiesFromConfig();
+	if (!UsesCharacterDefinition())
+	{
+		GrantStartupAbilitiesFromConfig();
+	}
 }
 
 void AADEnemyCharacter::PossessedBy(AController* NewController)
@@ -29,7 +32,10 @@ void AADEnemyCharacter::PossessedBy(AController* NewController)
 	Super::PossessedBy(NewController);
 
 	InitializeAbilityActorInfo();
-	GrantStartupAbilitiesFromConfig();
+	if (!UsesCharacterDefinition())
+	{
+		GrantStartupAbilitiesFromConfig();
+	}
 }
 
 UADEnemyConfigData* AADEnemyCharacter::GetEnemyConfig() const
