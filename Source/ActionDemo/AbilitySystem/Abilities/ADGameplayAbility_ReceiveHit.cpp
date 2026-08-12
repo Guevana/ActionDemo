@@ -13,7 +13,6 @@
 
 UADGameplayAbility_ReceiveHit::UADGameplayAbility_ReceiveHit()
 {
-	AbilityTag = ADGameplayTags::Ability_Hit_React;
 	bRetriggerInstancedAbility = true;
 	DefaultDamageEffectClass = UADGameplayEffect_Damage::StaticClass();
 	ActivationBlockedTags.AddTag(ADGameplayTags::State_Dead);
