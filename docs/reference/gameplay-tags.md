@@ -1,41 +1,65 @@
 # GameplayTag 表
 
-> 类型：Reference。**事实源是 `Source/ActionDemo/Core/Tags/ADGameplayTags.h/.cpp`**，全部标签为 Native 声明；`Config/DefaultGameplayTags.ini` 只含引擎设置，无标签定义、无重定向。
-> 维护规则：增删核心标签 = 同一提交内改 `ADGameplayTags.*` + 本表。核对方式：`grep UE_DECLARE ADGameplayTags.h` 与本表逐行对照。
-> 最后核对：2026-07-26
+事实源是 `Source/ActionDemo/Core/Tags/ADGameplayTags.h` 与 `ADGameplayTags.cpp`。核心标签全部使用 Native 声明；增删标签必须同步本表，并通过文档契约检查。
 
-## 状态与窗口
+<!-- contract:gameplay-tags:start -->
+## 状态、窗口与标记
 
 | Tag | 用途 | 写入方 |
 |---|---|---|
-| `State.Dead` | 死亡 | CharacterStateTagComponent（死亡入口） |
-| `State.InAir` / `State.OnGround` | 移动状态互斥对 | CharacterStateTagComponent（MovementMode 同步） |
-| `State.Idle` / `State.Combat` / `State.Combat.CommonStyle` / `State.Combat.BurstStyle` | StateTree 宏观层级（C++ 未引用，供 StateTree 资产条件用） | StateTree 资产 |
+| `State.Dead` | 死亡事实 | CharacterStateTagComponent |
+| `State.Idle` | StateTree 宏观空闲状态 | StateTree 资产 |
+| `State.Combat` | StateTree 宏观战斗状态 | StateTree 资产 |
+| `State.InAir` | 空中移动状态 | CharacterStateTagComponent |
+| `State.OnGround` | 地面移动状态 | CharacterStateTagComponent |
+| `State.Combat.CommonStyle` | StateTree 常规风格层级 | StateTree 资产 |
+| `State.Combat.BurstStyle` | StateTree 爆发风格层级 | StateTree 资产 |
 | `State.Dodge.Perfect` | 极限闪避判定窗口 | Dodge Ability |
 | `State.Hit.React` | 受击硬直 | ReceiveHit Ability |
 | `Status.Invincible` | 无敌帧 | Dodge Ability |
-| `Window.Combo` | 连段衔接窗口 | CombatComponent（由 AD Combo Window 通知驱动） |
-| `Window.Cancel.Action` | 动作取消窗口 | CombatComponent（由 AD Action Cancel Window 通知驱动） |
+| `Window.Combo` | 连段衔接窗口 | CombatComponent |
+| `Window.Cancel.Action` | 动作取消窗口 | CombatComponent |
 
-## 动作身份（资产侧 AbilityTag 使用）
+## 动作身份
 
 | Tag | 用途 |
 |---|---|
-| `Ability.CommonAttack.1/2/3` | 常规普攻三段 |
-| `Ability.Enemy.CommonAttack.1` | 通用近战敌人第一段攻击；与玩家动作身份隔离 |
-| `Ability.BurstAttack.1-5`、`Ability.BurstAirAttack.1-3`、`Ability.BurstSpAttack.1-3` | 爆发/空中/特殊攻击段（**占位**，系统未接入） |
-| `Ability.CommonSkill` | Feixue 通用技能；由 `Input.Skill` 直接激活 |
-| `Ability.BurstSkill.1/2` | 爆发技能段（**占位**，系统未接入） |
-| `Ability.Dodge` / `Ability.LockTarget` / `Ability.Hit.React` | 闪避 / 锁敌 / 受击 |
+| `Ability.CommonAttack.1` | 常规普攻第一段 |
+| `Ability.CommonAttack.2` | 常规普攻第二段 |
+| `Ability.CommonAttack.3` | 常规普攻第三段 |
+| `Ability.Enemy.CommonAttack.1` | 通用近战敌人第一段攻击 |
+| `Ability.BurstAttack.1` | 爆发攻击第一段预留语义 |
+| `Ability.BurstAttack.2` | 爆发攻击第二段预留语义 |
+| `Ability.BurstAttack.3` | 爆发攻击第三段预留语义 |
+| `Ability.BurstAttack.4` | 爆发攻击第四段预留语义 |
+| `Ability.BurstAttack.5` | 爆发攻击第五段预留语义 |
+| `Ability.BurstAirAttack.1` | 爆发空中攻击第一段预留语义 |
+| `Ability.BurstAirAttack.2` | 爆发空中攻击第二段预留语义 |
+| `Ability.BurstAirAttack.3` | 爆发空中攻击第三段预留语义 |
+| `Ability.BurstSpAttack.1` | 爆发特殊攻击第一段预留语义 |
+| `Ability.BurstSpAttack.2` | 爆发特殊攻击第二段预留语义 |
+| `Ability.BurstSpAttack.3` | 爆发特殊攻击第三段预留语义 |
+| `Ability.CommonSkill` | Feixue 通用技能 |
+| `Ability.BurstSkill.1` | 爆发技能第一段预留语义 |
+| `Ability.BurstSkill.2` | 爆发技能第二段预留语义 |
+| `Ability.Dodge` | 闪避 Ability 身份 |
+| `Ability.LockTarget` | 锁敌 Ability 身份 |
+| `Ability.Hit.React` | 受击 Ability 身份 |
 
 ## 输入、事件与数据
 
 | Tag | 用途 |
 |---|---|
-| `Input.Attack.Light` / `Input.Dodge` / `Input.LockTarget` | 按键语义 |
-| `Input.Skill` | 技能输入；当前直达 `GA_CommonSkill` |
+| `Data.DamageScale` | 动作伤害系数 SetByCaller |
+| `Event.Defense.PerfectDodge` | 极限闪避成功事件 |
 | `Event.Attack.Finished` | 攻击完成通知事件 |
 | `Event.Hit.Confirm` | 命中确认事件 |
-| `Event.Defense.PerfectDodge` | 极限闪避成功事件 |
-| `Event.Target.Locked` / `Event.Target.Unlocked` | **删除候选**：目标变更实际走组件委托，C++ 未使用 |
-| `Data.DamageScale` | 动作伤害系数 SetByCaller |
+| `Event.Target.Locked` | 目标锁定事件预留语义 |
+| `Event.Target.Unlocked` | 目标解锁事件预留语义 |
+| `Input.Attack.Light` | 轻攻击输入语义 |
+| `Input.Dodge` | 闪避输入语义 |
+| `Input.Skill` | 技能输入语义 |
+| `Input.LockTarget` | 锁敌输入语义 |
+<!-- contract:gameplay-tags:end -->
+
+标签是否拥有运行时消费者以源码和资产为准；未接入的预留语义由 [roadmap](../plans/roadmap.md) 决定是否进入具体功能范围。

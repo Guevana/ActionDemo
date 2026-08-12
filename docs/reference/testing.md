@@ -1,29 +1,32 @@
 # 测试与资产校验
 
-> 类型：Reference。运行方式见 [guides/build-and-verify.md](../guides/build-and-verify.md)。
-> 最后核对：2026-07-26（4 项自动化测试全部通过）
+运行方式和通过标准见 [构建与验收](../guides/build-and-verify.md)。本文件只记录当前存在的测试与校验规则。
 
 ## 纯逻辑自动化测试
 
-位置：`Source/ActionDemo/Tests/ADCombatRulesTests.cpp`（`WITH_DEV_AUTOMATION_TESTS`，不依赖 PIE/世界）。
+位置：`Source/ActionDemo/Tests/ADCombatRulesTests.cpp`，使用 `WITH_DEV_AUTOMATION_TESTS`，不依赖 PIE 世界。
 
-| 测试 | 覆盖 |
+<!-- contract:automation-tests:start -->
+| 测试路径 | 覆盖 |
 |---|---|
-| `ActionDemo.Combat.ActionSerial` | 过期 Serial/错误 ActionTag 的结束通知不得影响当前或更新的动作 |
-| `ActionDemo.Combat.CancelWindowAnimIsolation` | 迟到 NotifyEnd 不得关闭其他动画开启的窗口；同动画重叠计数；无来源与有来源互不干扰 |
-| `ActionDemo.Combat.CancelRuleMatrix` | 窗口门槛、高优先级绕过、时间范围、输入不匹配、空规则数据错误、硬中断、无动作放行 |
-| `ActionDemo.Input.AbilityQueueBuffer` | 缓冲/覆盖/消费与 DirectAbility、高优先级标记；无世界时钟时的保守过期行为 |
+| `ActionDemo.Combat.ActionSerial` | 过期 Serial 或错误 ActionTag 的结束通知不得污染当前动作 |
+| `ActionDemo.Combat.CancelWindowAnimIsolation` | 迟到 NotifyEnd、同动画重叠计数及不同来源窗口隔离 |
+| `ActionDemo.Combat.CancelRuleMatrix` | 窗口、高优先级、时间范围、输入匹配、空规则和硬中断 |
+| `ActionDemo.Input.AbilityQueueBuffer` | 缓冲、覆盖、消费、DirectAbility 与高优先级标记 |
+<!-- contract:automation-tests:end -->
 
-约定：改动取消规则、动作上下文、窗口计数或输入缓冲的语义时，必须同步补/改对应测试用例。依赖世界时钟或 PIE 的行为（缓冲过期、完整连段）由编辑器功能测试覆盖（战斗测试地图重建后补）。
+改动动作上下文、窗口计数、取消规则或输入缓冲语义时，必须同步修改对应测试。当前覆盖缺口由 [roadmap](../plans/roadmap.md) 维护。
 
 ## 资产校验器
 
-位置：`Source/ActionDemoEditor/Private/Validation/ADCombatAssetValidators.*`，随资产保存自动触发，也可全量跑 DataValidation commandlet。
+位置：`Source/ActionDemoEditor/Private/Validation/ADCombatAssetValidators.*`。保存资产时自动触发，也可运行 DataValidation Commandlet。
 
 | 资产 | Error | Warning |
 |---|---|---|
-| `UADCombatActionData` | 自动播放 Montage 缺 `AD Attack Finished` 通知；取消规则无任何匹配字段 | 未配任何取消规则；MotionWarping Target 名与 `LockOnWarpTargetName` 不一致 |
-| `UADInputConfigData` | 绑定缺 InputAction/InputTag；MappingContext 为空 | InputTag 重复绑定 |
-| `UADEnemyConfigData` | StartupAbilities 引用玩家角色目录下的 Ability（资产边界规则） | 空条目 |
+| `UADCombatActionData` | 自动播放 Montage 缺 `AD Attack Finished`；取消规则无匹配字段 | 没有取消规则；MotionWarping Target 名不一致 |
+| `UADInputConfigData` | 绑定缺 InputAction/InputTag；MappingContext 为空 | InputTag 重复 |
+| `UADEnemyConfigData` | StartupAbilities 引用玩家角色目录 Ability | StartupAbilities 空条目 |
 
-约定：新增"配错会静默失效"的资产字段时，同步给校验器加规则；校验器状态"C++ 首版已编译，待编辑器故意注错验证"。
+新增“配错会静默失效”的资产字段时，应同步增加校验规则，并把规则写入本表和文档契约。
+
+Full 验证只允许 [`contracts.yml`](../_meta/contracts.yml) 中逐资产登记的已知 Warning；出现未知 Warning、Error 或过期允许项都会失败。

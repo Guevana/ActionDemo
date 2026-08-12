@@ -1,0 +1,9 @@
+extends: existence
+message: "'%s' 不是项目首选术语，请使用 conventions 中的权威拼写。"
+level: warning
+ignorecase: false
+tokens:
+  - UnrealEngine
+  - State Tree
+  - Gameplay Tag
+  - LogTemp

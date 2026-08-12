@@ -1,7 +1,6 @@
 # 模块与类职责
 
-> 类型：Reference。事实源是源码本身；本表只记录"从单个文件读不出来的职责边界"。发现不符以源码为准并修表。
-> 核对方式：对照 `Source/ActionDemo` 目录树。最后核对：2026-07-26
+> 事实源是源码本身；本表只记录从单个文件读不出来的职责边界。发现不符时以源码为准并修表。
 
 ## Runtime 模块 `Source/ActionDemo`
 
@@ -12,7 +11,9 @@
 | `Character/Base/ADCharacterBase.*` | 战斗实体基类：组装 ASC/属性集/全部战斗组件，单次 `InitStats` + 可重复 ActorInfo 刷新，统一授予入口 `GrantAbilityClasses`/`ApplyEffectClassesToSelf`，死亡入口与清理，`IsAliveCombatTarget` 全局目标校验 | 战斗细节逻辑 |
 | `Character/Player/ADPlayerCharacter.*` | 相机、玩家 StateTree 组件挂载、把窗口时机转发给 Controller | 输入分发（归 Controller） |
 | `Character/Enemy/ADEnemyCharacter.*` | 敌人配置引用、按 `EnemyConfig` 授予启动 Ability/GE（走基类管线）、受击入口、死亡广播 | 感知/目标/决策（归 AIController） |
+| `Character/Enemy/ADEnemyConfigData.h` | 敌人启动 Ability/GE、攻击距离、失去目标距离与感知配置 | 运行时感知事实 |
 | `Game/ADPlayerController.*` | Enhanced Input 绑定与 MappingContext、战斗输入 DispatchMode 分发、缓冲输入重发/重试、Free/LockOn 移动模式解释 | Ability 授予（归角色） |
+| `Game/ADGameModeBase.*` | 项目 GameMode C++ 基类 | 开发地图的具体资产配置 |
 | `AI/ADEnemyAIController.*` | 感知、`CombatTarget` 事实与同步、敌人 StateTree 宿主、死亡停机 | 动作执行 |
 | `AbilitySystem/ADAbilitySystemComponent.*` | 按 InputTag/ActionTag 激活已授予 Ability（统一谓词循环）、激活前取消规则判定、取消活跃攻击 | 取消规则内容（归 CombatComponent/ActionData） |
 | `AbilitySystem/Abilities/ADGameplayAbility.*` | Ability 基类：InputTag/AbilityTag/重复输入取消/是否需要取消规则 | — |
@@ -28,6 +29,7 @@
 | `Components/Combat/ADCombatHitTypes.h`、`ADCombatHitReceiverInterface.h` | 标准命中数据与同步受击接口 | — |
 | `Components/Combat/ADCombatCancelTypes.*` | 取消规则/请求/决策值类型 | — |
 | `Components/Input/ADAbilityQueueComponent.*` | 输入缓冲（有效期、DirectAbility/高优先级标记、消费） | 分发决策 |
+| `Input/Data/ADInputConfigData.h` | MappingContext 与战斗输入绑定数据结构 | 输入执行与重试 |
 | `Components/Target/ADTargetingComponent.*` | 候选搜索/评分/切换、`CurrentTarget` 唯一事实、目标死亡自动解锁（EndPlay 解绑） | 镜头/移动控制 |
 | `Components/Target/ADLockOnControlComponent.*` | 锁定朝向/镜头插值、移动模式切换协调 | 目标事实 |
 | `Components/Equipment/ADWeaponManagerComponent.*` | 武器生成/附着/切换/显隐碰撞/装备广播的唯一事实源 | 命中判定 |

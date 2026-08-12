@@ -1,8 +1,6 @@
 # 战斗运行时链路
 
-> 类型：Explanation。逐条说明战斗的实际运行链路；类职责查 [reference/modules.md](../reference/modules.md)。
-> 状态口径见 [plans/roadmap.md](../plans/roadmap.md)；本文只写"链路怎么走"，不维护验收状态。
-> 最后核对：2026-07-26
+> 逐条说明战斗的实际运行链路；类职责查 [reference/modules.md](../reference/modules.md)。本文只写链路，不维护实施进度。
 
 ## 玩家输入
 

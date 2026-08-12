@@ -1,0 +1,27 @@
+schema_version: 1
+
+status_terms:
+  - 已验收
+  - 待验证
+  - C++ 首版
+  - 资产待配
+  - 计划中
+  - 已废弃
+
+status_locations:
+  - docs/plans/roadmap.md
+  - docs/reference/*.md
+
+legacy_doc_names:
+  - ProjectWiki.md
+  - ProjectContext.md
+
+legacy_name_locations:
+  - docs/decisions/0009-refactor-in-copy-and-docs-rebuild.md
+
+preferred_terms:
+  product_english: ActionDemo
+  engine: Unreal Engine
+  primary_character: Feixue
+  gameplay_ability_system: GAS
+  state_tree: StateTree

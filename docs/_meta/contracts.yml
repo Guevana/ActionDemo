@@ -1,0 +1,88 @@
+schema_version: 1
+
+documents:
+  docs/architecture/combat-runtime.md:
+    kind: explanation
+    sources:
+      - Source/ActionDemo/AbilitySystem
+      - Source/ActionDemo/Components/Combat
+      - Source/ActionDemo/Game/ADPlayerController.cpp
+    checks:
+      - sources_exist
+
+  docs/reference/modules.md:
+    kind: reference
+    sources:
+      - Source/ActionDemo
+      - Source/ActionDemoEditor
+    checks:
+      - sources_exist
+
+  docs/reference/gameplay-tags.md:
+    kind: reference
+    sources:
+      - Source/ActionDemo/Core/Tags/ADGameplayTags.h
+      - Source/ActionDemo/Core/Tags/ADGameplayTags.cpp
+    checks:
+      - sources_exist
+      - native_gameplay_tags_match
+
+  docs/reference/assets.md:
+    kind: reference
+    sources:
+      - Content/ActionDemo
+    checks:
+      - sources_exist
+      - critical_asset_paths_exist
+      - tracked_assets_use_lfs
+
+  docs/reference/testing.md:
+    kind: reference
+    sources:
+      - Source/ActionDemo/Tests/ADCombatRulesTests.cpp
+      - Source/ActionDemoEditor/Private/Validation/ADCombatAssetValidators.cpp
+    checks:
+      - sources_exist
+      - automation_test_names_match
+
+  docs/decisions/README.md:
+    kind: reference
+    sources:
+      - docs/decisions
+    checks:
+      - sources_exist
+      - adr_index_matches
+
+critical_asset_paths:
+  - Content/ActionDemo/Maps/DevelopMap_1.umap
+  - Content/ActionDemo/Maps/CombatTestMap.umap
+  - Content/ActionDemo/Core/Blueprints/BP_GameMode_Dev.uasset
+  - Content/ActionDemo/Characters/Shared/Blueprints/BP_PlayerCharacterBase.uasset
+  - Content/ActionDemo/Characters/Feixue/Blueprints/BP_Feixue.uasset
+  - Content/ActionDemo/Characters/Feixue/Blueprints/ABP_Feixue.uasset
+  - Content/ActionDemo/Characters/Feixue/GAS/DA_FeixueConfig.uasset
+  - Content/ActionDemo/Characters/Feixue/GAS/DA_Feixue_CommonSkill.uasset
+  - Content/ActionDemo/Characters/Feixue/GAS/GA_CommonSkill.uasset
+  - Content/ActionDemo/Characters/Feixue/StateTree/ST_Feixue_Combat.uasset
+  - Content/ActionDemo/Characters/Shared/GAS/GA_Dodge.uasset
+  - Content/ActionDemo/Characters/Shared/GAS/GA_LockTarget.uasset
+  - Content/ActionDemo/Enemies/CommonMelee/Animations/Montages/AM_Enemy_NormalAttack.uasset
+
+global_checks:
+  - local_markdown_links_resolve
+  - status_terms_are_scoped
+  - legacy_doc_names_are_scoped
+
+data_validation_warning_allowlist:
+  - asset: Content/ActionDemo/Characters/BaseMan/GAS/DA_ActionData_LightAttack_1.uasset
+    contains: 未配置任何取消规则
+  - asset: Content/ActionDemo/Characters/BaseMan/GAS/DA_ActionData_LightAttack_2.uasset
+    contains: 未配置任何取消规则
+  - asset: Content/ActionDemo/Characters/BaseMan/GAS/DA_ActionData_LightAttack_3.uasset
+    contains: 未配置任何取消规则
+  - asset: Content/ActionDemo/Characters/Feixue/GAS/DA_Feixue_CommonAttack_3.uasset
+    contains: 未配置任何取消规则
+  - asset: Content/ActionDemo/Characters/Feixue/GAS/DA_Feixue_CommonSkill.uasset
+    contains: 未配置任何取消规则
+  - asset: Content/ActionDemo/Enemies/CommonMelee/GAS/DA_Enemy_NormalAttack.uasset
+    contains: 未配置任何取消规则

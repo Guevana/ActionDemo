@@ -1,37 +1,55 @@
 # AGENTS.md
 
-面向所有 AI 编码代理（Claude Code、Codex 等）的权威协作规范。人类贡献者同样适用。
+面向所有 AI 编码代理和人类贡献者的权威协作规范。
 
 ## 项目一句话
 
 ActionDemo：UE 5.8 高机动 ARPG 战斗 Demo，GAS 执行动作、StateTree 宏观决策、组件持有事实、动画通知提供时机；主验证角色 Feixue。
 
-## 动手前读什么
+## 动手前读取
 
-1. `README.md` → 文档地图。
-2. 改战斗逻辑：`docs/architecture/combat-runtime.md` + `docs/reference/modules.md` 对应条目。
-3. 改/加资产：`docs/reference/assets.md` + `docs/guides/add-combat-action.md`。
-4. 拿不准"为什么这么设计"：`docs/decisions/`（ADR 索引）。
+1. `README.md` 与 `docs/index.md`：入口和文档地图。
+2. `docs/_meta/contracts.yml`：本次修改会影响哪些文档与检查。
+3. 战斗逻辑：`docs/architecture/combat-runtime.md` + `docs/reference/modules.md`。
+4. 资产或动作：`docs/reference/assets.md` + `docs/guides/add-combat-action.md`。
+5. 设计原因：`docs/decisions/README.md`。
 
-事实源优先级：**代码/资产 > docs/reference > 其他**。发现文档与代码不符：以代码为准，并在同一提交修正文档。
+事实源优先级：**代码/资产 > docs/reference > 其他文档**。发现不符时以代码或资产为准，并在同一提交修正文档。
 
-## 规则（完整版见 docs/guides/conventions.md）
+## 实现规则
 
-- 不得虚构模块/类/函数/GameplayTag/资产路径；不确定先查源码。
-- 关键函数与不直观逻辑用中文注释；未定事项 `//TODO`。
-- UObject 成员用 `TObjectPtr<T>`；日志只用 `LogActionDemo`；异步回调必须做动作 Serial/来源校验。
-- 取消/连段关系只允许配在 `ActionData.CancelRules` 与 StateTree 资产，不写死在代码。
-- 资产操作只在编辑器内（Redirector 纪律）；资产移动与逻辑修改不混提交。
-- 状态词汇（已验收/待验证/C++ 首版/资产待配/计划中/已废弃）只写在 `docs/plans/roadmap.md` 和 reference 状态列。
+- 不得虚构模块、类、函数、GameplayTag 或资产路径；不确定先查事实源。
+- 关键函数和不直观逻辑用中文注释；未定事项使用 `//TODO`。
+- UObject 成员使用 `TObjectPtr<T>`；日志只用 `LogActionDemo`。
+- 异步回调必须校验动作 Serial 或来源。
+- 取消和连段关系只配置在 `ActionData.CancelRules` 与 StateTree 资产，不写死在代码。
+- 资产移动或改名只在编辑器内完成并处理 Redirector；资产移动与逻辑修改不混提交。
 
-## 验收
+## 文档规则
 
-任何代码改动合入前跑 `docs/guides/build-and-verify.md` 的清单：Editor 编译 → `CompileAllBlueprints`（0 errors / 0 failed loads）→ `Automation RunTests ActionDemo` 全绿 → 涉及资产时校验器无 Error → 关键链路 PIE 冒烟。
+- 文档分类、术语和状态位置以 `docs/guides/conventions.md` 与 `docs/_meta/terminology.yml` 为准。
+- 修改前读取 contracts 中匹配的事实源；修改后只更新受影响文档。
+- 可从源码或资产机械提取的事实不得复制成无人校验的手写清单。
+- 当前进度只进入 roadmap；已完成计划从 plans 删除，历史交给 Git。
+- 新的架构级决策新增 ADR；已接受 ADR 不直接重写，推翻时新增 ADR 并标记取代关系。
+- 不恢复旧 Wiki、项目上下文或手写变更台账体系。
 
-## 文档义务
+## 验证
 
-改动影响到的 `docs/` 文件在**同一提交**内更新（最小改动，不做全量巡检）；新的架构级决策新增一个 ADR；**不要**创建手写变更日志或恢复已废弃的 ProjectWiki/ProjectContext 体系（背景见 [ADR-0009](docs/decisions/0009-refactor-in-copy-and-docs-rebuild.md)）。
+文档或代码修改至少运行：
 
-## Unreal Engine MCP（可用时）
+```powershell
+.\Scripts\Docs\Verify-Docs.ps1 -Mode Fast
+```
 
-涉及编辑器状态、关卡、Actor、蓝图、资产注册表、日志或自动化测试时，优先使用 UE MCP 服务器 `ue-editor`（仓库根 `.mcp.json`，`http://localhost:8000/mcp`，需编辑器打开本项目并启动 MCP 服务）：先 `list_toolsets` 确认可用性，按需 `load_toolset`（SceneTools/ActorTools/AssetTools/BlueprintTools/ObjectTools/LogsToolset）。MCP 不可用时明确说明并回退到本地文件；**做资产操作前先确认编辑器打开的是本仓库的 uproject**。
+涉及 UE 资产、战斗链路或合入验收时运行 `docs/guides/build-and-verify.md` 的完整清单；可用统一入口：
+
+```powershell
+.\Scripts\Docs\Verify-Docs.ps1 -Mode Full
+```
+
+验证没有完成时，不得把对应事项写成完成状态。
+
+## Unreal Engine MCP
+
+涉及编辑器状态、关卡、Actor、蓝图、资产注册表、日志或自动化测试时，优先使用仓库根 `.mcp.json` 中的 `ue-editor`。先调用 `list_toolsets`，再按需使用 `describe_toolset` 与 `call_tool`。MCP 不可用时明确说明并回退到本地文件或 Commandlet；做资产操作前必须确认编辑器打开的是本仓库的 `ActionDemo.uproject`。

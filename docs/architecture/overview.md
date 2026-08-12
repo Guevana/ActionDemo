@@ -1,7 +1,6 @@
 # 架构总览
 
-> 类型：Explanation（解释性文档）。描述系统为什么长成这样；具体类职责查 [reference/modules.md](../reference/modules.md)，运行链路查 [combat-runtime.md](combat-runtime.md)。
-> 最后核对：2026-07-26（refactor 分支 R0-R5 完成后）
+> 描述系统为什么长成这样；具体类职责查 [reference/modules.md](../reference/modules.md)，运行链路查 [combat-runtime.md](combat-runtime.md)。
 
 ## 一句话定义
 
@@ -60,6 +59,6 @@ flowchart LR
 | 伤害 | `AttackPower * DamageScale - Defense`，最低 1 点；实际伤害按 Health 前后差值回传攻击方 | [ADR-0005](../decisions/0005-attribute-split-and-damage-formula.md) |
 | 双角色内容 | BaseMan（Mannequin 验证用）与 Feixue（主验证角色）各一套蓝图/GAS/StateTree 资产 | [ADR-0008](../decisions/0008-dual-character-content.md) |
 
-## 演进方向（重构 R6-R9，未实施）
+## 演进方向
 
-架构收敛目标见 [plans/refactoring-plan.md](../plans/refactoring-plan.md) §2：统一角色装配（CharacterDefinition + AbilitySet）、取消规则解析抽为无状态可测函数、StateTree 全面走快照读、伤害与受击反应分离（DamageRequest/Result + Reaction 选择）、最后按依赖方向拆物理模块。在此之前，新代码应"靠近而不是远离"这些方向。
+架构收敛目标见 [R6–R9 计划](../plans/refactoring-plan.md)：统一角色装配（CharacterDefinition + AbilitySet）、取消规则解析无状态化、StateTree 全面使用快照、伤害与受击反应分离，最后依据真实依赖方向评估物理模块拆分。执行状态只在 [roadmap](../plans/roadmap.md) 维护。

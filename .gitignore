@@ -46,6 +46,14 @@ Desktop.ini
 # Claude Code internal directory
 .claude/
 
+# Documentation tool outputs and local dependencies
+.docsite/
+.venv-docs/
+node_modules/
+.lycheecache
+__pycache__/
+*.py[cod]
+
 # UE per-user editor settings
 Config/DefaultEditorPerProjectUserSettings.ini
 

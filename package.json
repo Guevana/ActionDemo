@@ -1,0 +1,10 @@
+{
+  "name": "actiondemo-docs",
+  "private": true,
+  "scripts": {
+    "docs:lint": "markdownlint-cli2 \"README.md\" \"AGENTS.md\" \"CLAUDE.md\" \"docs/**/*.md\""
+  },
+  "devDependencies": {
+    "markdownlint-cli2": "^0.19.0"
+  }
+}
