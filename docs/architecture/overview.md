@@ -56,9 +56,9 @@ flowchart LR
 | 动作时机 | `AD Combo Window` / `AD Action Cancel Window` / `AD Hit Detection` / `AD Attack Finished` 四种动画通知 | [ADR-0003](../decisions/0003-notify-driven-timing.md) |
 | 取消与连段 | 当前动作的 `ActionData.CancelRules` 声明谁能取消它；连段跳转由 StateTree 选择下一段 ActionTag | [ADR-0004](../decisions/0004-cancel-rules-in-action-data.md) |
 | StateTree→Ability | 任务只发 ActionTag，ASC 在已授予 Ability 中按 `AbilityTag` 解析 | [ADR-0007](../decisions/0007-statetree-activates-by-actiontag.md) |
-| 伤害 | `AttackPower * DamageScale - Defense`，最低 1 点；实际伤害按 Health 前后差值回传攻击方 | [ADR-0005](../decisions/0005-attribute-split-and-damage-formula.md) |
+| 伤害 | `FADDamageRequest` 冻结攻防与倍率，统一公式产出 `FADDamageResult`；GE 消费明确数值，`OnDamageResolved` 回传攻击方 | [ADR-0005](../decisions/0005-attribute-split-and-damage-formula.md) |
 | 双角色内容 | BaseMan（Mannequin 验证用）与 Feixue（主验证角色）各一套蓝图/GAS/StateTree 资产 | [ADR-0008](../decisions/0008-dual-character-content.md) |
 
 ## 演进方向
 
-架构收敛目标见 [R6–R9 计划](../plans/refactoring-plan.md)：统一角色装配（CharacterDefinition + AbilitySet）、取消规则解析无状态化、StateTree 全面使用快照、伤害与受击反应分离，最后依据真实依赖方向评估物理模块拆分。执行状态只在 [roadmap](../plans/roadmap.md) 维护。
+R6–R9 架构收敛已完成：角色统一由 CharacterDefinition + AbilitySet 装配，StateTree 只消费快照并提出意图，伤害与受击反应分离。R9 的源码依赖审计确认当前仍有双向 include，因此保持组件化单体；约束见 [ADR-0012](../decisions/0012-retain-componentized-monolith.md)。未完成工作只在 [roadmap](../plans/roadmap.md) 维护。

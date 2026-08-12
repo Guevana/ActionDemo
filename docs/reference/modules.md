@@ -4,6 +4,8 @@
 
 ## Runtime 模块 `Source/ActionDemo`
 
+当前保持组件化单体：目录表达职责而非独立编译模块。R9 审计发现 AbilitySystem、Character 与 Components 之间仍有双向 include，故不拆出物理 Runtime 模块；详见 [ADR-0012](../decisions/0012-retain-componentized-monolith.md)。
+
 | 目录/类 | 职责 | 不负责 |
 |---|---|---|
 | `Core/Tags/ADGameplayTags.*` | Native GameplayTag 唯一集中声明处 | — |
