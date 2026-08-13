@@ -17,13 +17,16 @@
 | StateTree | `Characters/BaseMan/StateTree/` | `Characters/Feixue/StateTree/` |
 | 美术 | `Characters/Shared/Mannequin/` | `Characters/Feixue/` |
 
-通用玩家基类位于 `Characters/Shared/Blueprints/BP_PlayerCharacterBase`；通用闪避与锁敌 Ability 位于 `Characters/Shared/GAS/`。敌人逻辑和表现位于 `Enemies/CommonMelee/`，Gameplay 资产不得引用具体玩家角色目录。
+通用玩家基类位于 `Characters/Shared/Blueprints/BP_PlayerCharacterBase`；共享闪避与锁敌 Ability 位于 `Characters/Shared/GAS/`。敌人逻辑和表现位于 `Enemies/CommonMelee/`；共享与敌人 Gameplay 资产不得反向引用具体玩家角色目录。
+
+Feixue 的普通闪避由 `Characters/Feixue/GAS/GA_Feixue_Dodge` 配置，前向与后向表现分别使用 `AM_Feixue_Move_F`、`AM_Feixue_Move_B`。完美闪避 Montage 与判定仍属于 [roadmap](../plans/roadmap.md) 中的未完成项。
 
 ## Montage 通知约定
 
 | 通知 | 用途 | 要求 |
 |---|---|---|
 | `AD Attack Finished` | 释放攻击动作所有权 | 每个自动播放的攻击 Montage 必配；长收刀时放在收刀段前 |
+| `AD Dodge Finished` | 标记闪避段完成并决定移动/站定衔接 | 每个闪避 Montage 放在闪避段与站定段分界；有输入时 Ability 在此退出，无输入时继续站定段 |
 | `AD Combo Window` | 连段衔接时机 | 只提供窗口，取消权限由 CancelRules 决定 |
 | `AD Action Cancel Window` | 技能和闪避取消时机 | 只提供窗口，取消权限由 CancelRules 决定 |
 | `AD Hit Detection` | 命中窗口 | 配置角色或装备武器来源、双插槽和盒体截面 |

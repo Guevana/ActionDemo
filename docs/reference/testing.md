@@ -4,12 +4,13 @@
 
 ## 纯逻辑自动化测试
 
-位置：`Source/ActionDemo/Tests/ADCombatRulesTests.cpp`，使用 `WITH_DEV_AUTOMATION_TESTS`，不依赖 PIE 世界。
+位置：`Source/ActionDemo/Tests/ADAbilitySetTests.cpp` 与 `ADCombatRulesTests.cpp`，使用 `WITH_DEV_AUTOMATION_TESTS`；纯选择和规则测试不依赖 PIE 世界，装配测试使用瞬态测试 World。
 
 <!-- contract:automation-tests:start -->
 | 测试路径 | 覆盖 |
 |---|---|
 | `ActionDemo.AbilitySystem.AbilitySetGrantAndRevoke` | AbilitySet 授予、句柄回收与重复回收幂等性 |
+| `ActionDemo.AbilitySystem.DodgeMontageSelection` | Pending/Last 移动输入回退，以及有/无输入 × 普通/完美判定的四类闪避 Montage 选择矩阵 |
 | `ActionDemo.Character.CharacterDefinitionAssembly` | Definition 通过复用 AbilitySet 装配、反装配和重装不得累计 Ability |
 | `ActionDemo.Combat.ActionSerial` | 过期 Serial 或错误 ActionTag 的结束通知不得污染当前动作 |
 | `ActionDemo.Combat.DamageFormulaBoundary` | 攻防公式、倍率、最低伤害、零值/负值输入，以及 Request→Result 结果边界 |

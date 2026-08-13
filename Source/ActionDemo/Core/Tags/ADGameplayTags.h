@@ -53,6 +53,7 @@ namespace ADGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Hit_React);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Target_Locked);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Target_Unlocked);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Dodge_Finished);
 	
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Attack_Light);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Dodge);

@@ -40,7 +40,9 @@
 
 ## 闪避
 
-`Input.Dodge` 直接激活 `UADGameplayAbility_Dodge`；能否打断当前攻击由当前攻击的 `CancelRules` 决定。激活时从 `PendingMovementInputVector` 捕获方向（无输入不兜底），维护 `Status.Invincible` 与 `State.Dodge.Perfect` 两个计时窗口；激活时先终止上一激活周期的残留任务。位移与表现交给蓝图/资产。
+`Input.Dodge` 直接激活 `UADGameplayAbility_Dodge`；能否打断当前攻击由当前攻击的 `CancelRules` 决定。激活时优先从 `PendingMovementInputVector` 捕获方向；若该输入已在本帧被 CharacterMovement 消费，则回退到 `LastMovementInputVector`。有输入则转向输入方向并选前向 Montage，两者都为空才保持朝向并选后向 Montage。普通/完美由激活瞬间的可扩展判定组成四类 Montage；当前可靠运行链只选择并配置普通前/后类型，完美类型保留接口，后续接入受击前判定信号。Ability 维护 `Status.Invincible` 与 `State.Dodge.Perfect` 两个独立计时窗口，完美命中事件只触发表现回调，不在运行中切换 Montage。
+
+闪避 Montage 以 `AD Dodge Finished` 标记闪避段与站定段的分界。Ability 校验 `Event.Dodge.Finished` 携带的来源 Montage：通知时有移动输入则淡出并衔接移动，无输入则继续播放站定段；站定期间首次出现移动输入也会立即退出，完整播放则在 Montage 自然结束时结束 Ability。Montage 未经过该通知便播完时记 Error 并保持 Ability 活跃，避免错误时机被静默接受。
 
 ## 锁敌与锁定控制
 

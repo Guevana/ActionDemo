@@ -46,6 +46,8 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Event_Hit_React, "Event.Hit.React");
 	UE_DEFINE_GAMEPLAY_TAG(Event_Target_Locked, "Event.Target.Locked");
 	UE_DEFINE_GAMEPLAY_TAG(Event_Target_Unlocked, "Event.Target.Unlocked");
+	UE_DEFINE_GAMEPLAY_TAG(Event_Dodge_Finished, "Event.Dodge.Finished");
+
 	UE_DEFINE_GAMEPLAY_TAG(Input_Attack_Light, "Input.Attack.Light");
 	UE_DEFINE_GAMEPLAY_TAG(Input_Dodge, "Input.Dodge");
 	UE_DEFINE_GAMEPLAY_TAG(Input_Skill, "Input.Skill");

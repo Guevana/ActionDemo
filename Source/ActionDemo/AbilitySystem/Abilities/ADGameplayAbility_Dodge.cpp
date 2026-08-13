@@ -1,11 +1,17 @@
 #include "AbilitySystem/Abilities/ADGameplayAbility_Dodge.h"
 
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
-#include "AbilitySystemComponent.h"
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
+#include "AbilitySystemComponent.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Core/ADLog.h"
 #include "Core/Tags/ADGameplayTags.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
+#include "Math/RotationMatrix.h"
 
 UADGameplayAbility_Dodge::UADGameplayAbility_Dodge()
 {
@@ -24,56 +30,68 @@ void UADGameplayAbility_Dodge::ActivateAbility(
 {
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 
+	// InstancedPerActor 会复用同一对象；先终止上一周期残留任务，避免迟到回调污染本次标签和 Montage。
+	UnbindMovementUpdates();
+	CleanupTasks();
+	RemoveInvincibleTag();
+	RemovePerfectDodgeTag();
+	ResetActivationState();
+
+	APawn* AvatarPawn = ActorInfo != nullptr ? Cast<APawn>(ActorInfo->AvatarActor.Get()) : nullptr;
+	if (AvatarPawn == nullptr)
+	{
+		UE_LOG(LogActionDemo, Error, TEXT("[ActionDemo] Dodge ability %s requires a Pawn avatar."), *GetNameSafe(GetClass()));
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	CaptureDodgeInputDirection(ActorInfo);
+	const bool bUsePerfectMontage = ShouldUsePerfectDodgeMontage();
+	ActiveDodgeMontageType = ResolveDodgeMontageType(bHasDodgeInputDirection, bUsePerfectMontage);
+	ActiveDodgeMontage = ResolveConfiguredMontage(ActiveDodgeMontageType);
+	if (ActiveDodgeMontage == nullptr)
+	{
+		UE_LOG(
+			LogActionDemo,
+			Error,
+			TEXT("[ActionDemo] Dodge ability %s has no Montage configured for type %d."),
+			*GetNameSafe(GetClass()),
+			static_cast<int32>(ActiveDodgeMontageType));
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
 	if (!CommitAbility(Handle, ActorInfo, ActivationInfo))
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
 
-	CaptureDodgeInputDirection(ActorInfo);
-
-	// 终止上一激活周期可能残留的窗口/事件/Montage 任务，
-	// 避免迟到回调摘掉本次激活刚加上的无敌与极限闪避标签。
-	if (InvincibleDelayTask != nullptr)
+	if (bHasDodgeInputDirection)
 	{
-		InvincibleDelayTask->EndTask();
-		InvincibleDelayTask = nullptr;
-	}
-	if (PerfectDodgeDelayTask != nullptr)
-	{
-		PerfectDodgeDelayTask->EndTask();
-		PerfectDodgeDelayTask = nullptr;
-	}
-	if (PerfectDodgeEventTask != nullptr)
-	{
-		PerfectDodgeEventTask->EndTask();
-		PerfectDodgeEventTask = nullptr;
-	}
-	if (DodgeMontageTask != nullptr)
-	{
-		DodgeMontageTask->EndTask();
-		DodgeMontageTask = nullptr;
+		// 只使用水平 Yaw 对齐移动输入；无输入的后撤闪避保持原朝向。
+		AvatarPawn->SetActorRotation(FRotationMatrix::MakeFromX(DodgeInputWorldDirection).Rotator());
 	}
 
-	bPerfectDodgeTriggered = false;
+	if (!CreateDodgeMontageTask(ActiveDodgeMontage))
+	{
+		UE_LOG(
+			LogActionDemo,
+			Error,
+			TEXT("[ActionDemo] Dodge ability %s failed to create Montage task for %s."),
+			*GetNameSafe(GetClass()),
+			*GetNameSafe(ActiveDodgeMontage));
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	StartDodgeFinishedEventTask();
+	StartPerfectDodgeEventTask();
 	BeginDodgeWindows(ActorInfo);
+	BindMovementUpdates();
 
-	PerfectDodgeEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
-		this,
-		ADGameplayTags::Event_Defense_PerfectDodge,
-		nullptr,
-		false,
-		false);
-	if (PerfectDodgeEventTask != nullptr)
-	{
-		PerfectDodgeEventTask->EventReceived.AddDynamic(this, &UADGameplayAbility_Dodge::HandlePerfectDodgeEvent);
-		PerfectDodgeEventTask->ReadyForActivation();
-	}
-
+	DodgeMontageTask->ReadyForActivation();
 	K2_OnAbilityActivated();
-	PlayDodgeMontage();
-
-	TryFinishDodge();
 }
 
 void UADGameplayAbility_Dodge::EndAbility(
@@ -83,51 +101,230 @@ void UADGameplayAbility_Dodge::EndAbility(
 	bool bReplicateEndAbility,
 	bool bWasCancelled)
 {
+	if (bWasCancelled)
+	{
+		bIgnoreMontageAbort = true;
+		StopActiveDodgeMontage(CancelMontageBlendOutTime);
+	}
+
+	UnbindMovementUpdates();
 	RemoveInvincibleTag();
 	RemovePerfectDodgeTag();
-
-	InvincibleDelayTask = nullptr;
-	PerfectDodgeDelayTask = nullptr;
-	PerfectDodgeEventTask = nullptr;
-	DodgeMontageTask = nullptr;
+	CleanupTasks();
 
 	K2_OnDodgeFinished(bWasCancelled);
 	K2_OnAbilityEnded(bWasCancelled);
 
+	ActiveDodgeMontage = nullptr;
+	bDodgeFinishedReceived = false;
+	bPerfectDodgeTriggered = false;
+	bIgnoreMontageAbort = false;
+
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
 
-void UADGameplayAbility_Dodge::CaptureDodgeInputDirection(const FGameplayAbilityActorInfo* ActorInfo)
+EADDodgeMontageType UADGameplayAbility_Dodge::ResolveDodgeMontageType(bool bHasMovementInput, bool bPerfectDodge)
+{
+	if (bPerfectDodge)
+	{
+		return bHasMovementInput ? EADDodgeMontageType::PerfectForward : EADDodgeMontageType::PerfectBackward;
+	}
+
+	return bHasMovementInput ? EADDodgeMontageType::NormalForward : EADDodgeMontageType::NormalBackward;
+}
+
+FVector UADGameplayAbility_Dodge::ResolveDodgeInputDirection(
+	const FVector& PendingMovementInput,
+	const FVector& LastMovementInput)
+{
+	FVector InputDirection = PendingMovementInput;
+	InputDirection.Z = 0.0f;
+	if (InputDirection.Normalize())
+	{
+		return InputDirection;
+	}
+
+	InputDirection = LastMovementInput;
+	InputDirection.Z = 0.0f;
+	return InputDirection.GetSafeNormal();
+}
+
+bool UADGameplayAbility_Dodge::ShouldUsePerfectDodgeMontage_Implementation() const
+{
+	return false;
+}
+
+void UADGameplayAbility_Dodge::ResetActivationState()
 {
 	bHasDodgeInputDirection = false;
 	DodgeInputWorldDirection = FVector::ZeroVector;
 	DodgeInputLocalDirection = FVector::ZeroVector;
 	DodgeBlendSpaceInput = FVector2D::ZeroVector;
+	ActiveDodgeMontageType = EADDodgeMontageType::NormalBackward;
+	ActiveDodgeMontage = nullptr;
+	bPerfectDodgeTriggered = false;
+	bDodgeFinishedReceived = false;
+	bIgnoreMontageAbort = false;
+}
 
-	if (ActorInfo == nullptr)
+void UADGameplayAbility_Dodge::CleanupTasks()
+{
+	auto EndAndResetTask = [](auto& Task)
 	{
-		return;
-	}
+		if (Task != nullptr)
+		{
+			Task->EndTask();
+			Task = nullptr;
+		}
+	};
 
-	APawn* AvatarPawn = Cast<APawn>(ActorInfo->AvatarActor.Get());
+	EndAndResetTask(DodgeMontageTask);
+	EndAndResetTask(DodgeFinishedEventTask);
+	EndAndResetTask(PerfectDodgeEventTask);
+	EndAndResetTask(InvincibleDelayTask);
+	EndAndResetTask(PerfectDodgeDelayTask);
+}
+
+void UADGameplayAbility_Dodge::BindMovementUpdates()
+{
+	BoundMovementCharacter = Cast<ACharacter>(GetAvatarActorFromActorInfo());
+	if (BoundMovementCharacter != nullptr)
+	{
+		BoundMovementCharacter->OnCharacterMovementUpdated.AddDynamic(this, &UADGameplayAbility_Dodge::HandleMovementUpdated);
+	}
+}
+
+void UADGameplayAbility_Dodge::UnbindMovementUpdates()
+{
+	if (BoundMovementCharacter != nullptr)
+	{
+		BoundMovementCharacter->OnCharacterMovementUpdated.RemoveDynamic(this, &UADGameplayAbility_Dodge::HandleMovementUpdated);
+		BoundMovementCharacter = nullptr;
+	}
+}
+
+void UADGameplayAbility_Dodge::CaptureDodgeInputDirection(const FGameplayAbilityActorInfo* ActorInfo)
+{
+	APawn* AvatarPawn = ActorInfo != nullptr ? Cast<APawn>(ActorInfo->AvatarActor.Get()) : nullptr;
 	if (AvatarPawn == nullptr)
 	{
 		return;
 	}
 
-	FVector CurrentInputDirection = AvatarPawn->GetPendingMovementInputVector();
-	CurrentInputDirection.Z = 0.0f;
-	if (!CurrentInputDirection.Normalize())
+	const FVector InputDirection = ResolveDodgeInputDirection(
+		AvatarPawn->GetPendingMovementInputVector(),
+		AvatarPawn->GetLastMovementInputVector());
+	if (InputDirection.IsNearlyZero())
 	{
 		return;
 	}
 
-	DodgeInputWorldDirection = CurrentInputDirection;
-	DodgeInputLocalDirection = AvatarPawn->GetActorTransform().InverseTransformVectorNoScale(DodgeInputWorldDirection);
+	DodgeInputWorldDirection = InputDirection;
+	DodgeInputLocalDirection = AvatarPawn->GetActorTransform().InverseTransformVectorNoScale(InputDirection);
 	DodgeInputLocalDirection.Z = 0.0f;
 	DodgeInputLocalDirection.Normalize();
 	DodgeBlendSpaceInput = FVector2D(DodgeInputLocalDirection.Y, DodgeInputLocalDirection.X);
 	bHasDodgeInputDirection = true;
+}
+
+bool UADGameplayAbility_Dodge::HasCurrentMovementInput() const
+{
+	const APawn* AvatarPawn = Cast<APawn>(GetAvatarActorFromActorInfo());
+	if (AvatarPawn == nullptr)
+	{
+		return false;
+	}
+
+	if (!ResolveDodgeInputDirection(
+		AvatarPawn->GetPendingMovementInputVector(),
+		AvatarPawn->GetLastMovementInputVector()).IsNearlyZero())
+	{
+		return true;
+	}
+
+	if (const ACharacter* Character = Cast<ACharacter>(AvatarPawn))
+	{
+		if (const UCharacterMovementComponent* MovementComponent = Character->GetCharacterMovement())
+		{
+			FVector CurrentAcceleration = MovementComponent->GetCurrentAcceleration();
+			CurrentAcceleration.Z = 0.0f;
+			return !CurrentAcceleration.IsNearlyZero();
+		}
+	}
+
+	return false;
+}
+
+UAnimMontage* UADGameplayAbility_Dodge::ResolveConfiguredMontage(EADDodgeMontageType MontageType) const
+{
+	switch (MontageType)
+	{
+	case EADDodgeMontageType::NormalForward:
+		return NormalForwardDodgeMontage;
+	case EADDodgeMontageType::NormalBackward:
+		return NormalBackwardDodgeMontage;
+	case EADDodgeMontageType::PerfectForward:
+		return PerfectForwardDodgeMontage;
+	case EADDodgeMontageType::PerfectBackward:
+		return PerfectBackwardDodgeMontage;
+	default:
+		return nullptr;
+	}
+}
+
+bool UADGameplayAbility_Dodge::CreateDodgeMontageTask(UAnimMontage* Montage)
+{
+	if (Montage == nullptr)
+	{
+		return false;
+	}
+
+	DodgeMontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
+		this,
+		TEXT("DodgeMontage"),
+		Montage,
+		DodgeMontageRate,
+		NAME_None,
+		false);
+	if (DodgeMontageTask == nullptr)
+	{
+		return false;
+	}
+
+	DodgeMontageTask->OnCompleted.AddDynamic(this, &UADGameplayAbility_Dodge::HandleDodgeMontageCompleted);
+	DodgeMontageTask->OnInterrupted.AddDynamic(this, &UADGameplayAbility_Dodge::HandleDodgeMontageAborted);
+	DodgeMontageTask->OnCancelled.AddDynamic(this, &UADGameplayAbility_Dodge::HandleDodgeMontageAborted);
+	return true;
+}
+
+void UADGameplayAbility_Dodge::StartDodgeFinishedEventTask()
+{
+	DodgeFinishedEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
+		this,
+		ADGameplayTags::Event_Dodge_Finished,
+		nullptr,
+		false,
+		true);
+	if (DodgeFinishedEventTask != nullptr)
+	{
+		DodgeFinishedEventTask->EventReceived.AddDynamic(this, &UADGameplayAbility_Dodge::HandleDodgeFinishedEvent);
+		DodgeFinishedEventTask->ReadyForActivation();
+	}
+}
+
+void UADGameplayAbility_Dodge::StartPerfectDodgeEventTask()
+{
+	PerfectDodgeEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
+		this,
+		ADGameplayTags::Event_Defense_PerfectDodge,
+		nullptr,
+		false,
+		true);
+	if (PerfectDodgeEventTask != nullptr)
+	{
+		PerfectDodgeEventTask->EventReceived.AddDynamic(this, &UADGameplayAbility_Dodge::HandlePerfectDodgeEvent);
+		PerfectDodgeEventTask->ReadyForActivation();
+	}
 }
 
 void UADGameplayAbility_Dodge::BeginDodgeWindows(const FGameplayAbilityActorInfo* ActorInfo)
@@ -139,12 +336,11 @@ void UADGameplayAbility_Dodge::BeginDodgeWindows(const FGameplayAbilityActorInfo
 
 	if (InvincibleDuration > 0.0f)
 	{
-		ActorInfo->AbilitySystemComponent->AddLooseGameplayTag(ADGameplayTags::Status_Invincible);
-		bInvincibleTagAdded = true;
-
 		InvincibleDelayTask = UAbilityTask_WaitDelay::WaitDelay(this, InvincibleDuration);
 		if (InvincibleDelayTask != nullptr)
 		{
+			ActorInfo->AbilitySystemComponent->AddLooseGameplayTag(ADGameplayTags::Status_Invincible);
+			bInvincibleTagAdded = true;
 			InvincibleDelayTask->OnFinish.AddDynamic(this, &UADGameplayAbility_Dodge::HandleInvincibleWindowFinished);
 			InvincibleDelayTask->ReadyForActivation();
 		}
@@ -152,26 +348,15 @@ void UADGameplayAbility_Dodge::BeginDodgeWindows(const FGameplayAbilityActorInfo
 
 	if (PerfectDodgeDuration > 0.0f)
 	{
-		ActorInfo->AbilitySystemComponent->AddLooseGameplayTag(ADGameplayTags::State_Dodge_Perfect);
-		bPerfectDodgeTagAdded = true;
-
 		PerfectDodgeDelayTask = UAbilityTask_WaitDelay::WaitDelay(this, PerfectDodgeDuration);
 		if (PerfectDodgeDelayTask != nullptr)
 		{
+			ActorInfo->AbilitySystemComponent->AddLooseGameplayTag(ADGameplayTags::State_Dodge_Perfect);
+			bPerfectDodgeTagAdded = true;
 			PerfectDodgeDelayTask->OnFinish.AddDynamic(this, &UADGameplayAbility_Dodge::HandlePerfectDodgeWindowFinished);
 			PerfectDodgeDelayTask->ReadyForActivation();
 		}
 	}
-}
-
-void UADGameplayAbility_Dodge::RemoveInvincibleTag()
-{
-	RemoveDodgeWindowTag(ADGameplayTags::Status_Invincible, bInvincibleTagAdded);
-}
-
-void UADGameplayAbility_Dodge::RemovePerfectDodgeTag()
-{
-	RemoveDodgeWindowTag(ADGameplayTags::State_Dodge_Perfect, bPerfectDodgeTagAdded);
 }
 
 void UADGameplayAbility_Dodge::RemoveDodgeWindowTag(const FGameplayTag& WindowTag, bool& bTagAddedFlag)
@@ -192,34 +377,70 @@ void UADGameplayAbility_Dodge::RemoveDodgeWindowTag(const FGameplayTag& WindowTa
 	bTagAddedFlag = false;
 }
 
-void UADGameplayAbility_Dodge::TryFinishDodge()
+void UADGameplayAbility_Dodge::RemoveInvincibleTag()
 {
-	if (!bIsAbilityEnding && !bInvincibleTagAdded && !bPerfectDodgeTagAdded)
+	RemoveDodgeWindowTag(ADGameplayTags::Status_Invincible, bInvincibleTagAdded);
+}
+
+void UADGameplayAbility_Dodge::RemovePerfectDodgeTag()
+{
+	RemoveDodgeWindowTag(ADGameplayTags::State_Dodge_Perfect, bPerfectDodgeTagAdded);
+}
+
+void UADGameplayAbility_Dodge::StopActiveDodgeMontage(float BlendOutTime) const
+{
+	const ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo());
+	if (Character == nullptr || Character->GetMesh() == nullptr || ActiveDodgeMontage == nullptr)
 	{
-		EndAbility(CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, false);
+		return;
+	}
+
+	if (UAnimInstance* AnimInstance = Character->GetMesh()->GetAnimInstance())
+	{
+		if (AnimInstance->Montage_IsActive(ActiveDodgeMontage))
+		{
+			AnimInstance->Montage_Stop(FMath::Max(0.0f, BlendOutTime), ActiveDodgeMontage);
+		}
 	}
 }
 
-void UADGameplayAbility_Dodge::HandleInvincibleWindowFinished()
+void UADGameplayAbility_Dodge::FinishForMovementInput()
 {
 	if (bIsAbilityEnding)
 	{
 		return;
 	}
 
-	RemoveInvincibleTag();
-	TryFinishDodge();
+	bIgnoreMontageAbort = true;
+	StopActiveDodgeMontage(MovementExitMontageBlendOutTime);
+	EndAbility(CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, false);
 }
 
-void UADGameplayAbility_Dodge::HandlePerfectDodgeWindowFinished()
+void UADGameplayAbility_Dodge::HandleDodgeFinishedEvent(FGameplayEventData Payload)
 {
-	if (bIsAbilityEnding)
+	if (bIsAbilityEnding || bDodgeFinishedReceived || ActiveDodgeMontage == nullptr)
 	{
 		return;
 	}
 
-	RemovePerfectDodgeTag();
-	TryFinishDodge();
+	const UObject* EventSourceObject = Payload.OptionalObject.Get();
+	if (EventSourceObject != ActiveDodgeMontage)
+	{
+		UE_LOG(
+			LogActionDemo,
+			Verbose,
+			TEXT("[ActionDemo] Ignore dodge finished notify from mismatched animation. Ability=%s ExpectedMontage=%s EventSource=%s"),
+			*GetNameSafe(GetClass()),
+			*GetNameSafe(ActiveDodgeMontage),
+			*GetNameSafe(EventSourceObject));
+		return;
+	}
+
+	bDodgeFinishedReceived = true;
+	if (HasCurrentMovementInput())
+	{
+		FinishForMovementInput();
+	}
 }
 
 void UADGameplayAbility_Dodge::HandlePerfectDodgeEvent(FGameplayEventData Payload)
@@ -233,20 +454,57 @@ void UADGameplayAbility_Dodge::HandlePerfectDodgeEvent(FGameplayEventData Payloa
 	K2_OnPerfectDodgeTriggered(Payload);
 }
 
-bool UADGameplayAbility_Dodge::PlayDodgeMontage()
+void UADGameplayAbility_Dodge::HandleInvincibleWindowFinished()
 {
-	DodgeMontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
-		this,
-		TEXT("DodgeMontage"),
-		DodgeAnimMontage,
-		1.0f,
-		NAME_None,
-		false);
-
-	if (DodgeMontageTask == nullptr)
+	if (!bIsAbilityEnding)
 	{
-		return false;
+		RemoveInvincibleTag();
 	}
-	DodgeMontageTask->ReadyForActivation();
-	return true;
+}
+
+void UADGameplayAbility_Dodge::HandlePerfectDodgeWindowFinished()
+{
+	if (!bIsAbilityEnding)
+	{
+		RemovePerfectDodgeTag();
+	}
+}
+
+void UADGameplayAbility_Dodge::HandleDodgeMontageCompleted()
+{
+	if (bIsAbilityEnding)
+	{
+		return;
+	}
+
+	if (!bDodgeFinishedReceived)
+	{
+		UE_LOG(
+			LogActionDemo,
+			Error,
+			TEXT("[ActionDemo] Dodge montage completed without AD Dodge Finished notify. Ability=%s Montage=%s. Ability will remain active until cancelled."),
+			*GetNameSafe(GetClass()),
+			*GetNameSafe(ActiveDodgeMontage));
+		return;
+	}
+
+	EndAbility(CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, false);
+}
+
+void UADGameplayAbility_Dodge::HandleDodgeMontageAborted()
+{
+	if (bIsAbilityEnding || bIgnoreMontageAbort)
+	{
+		return;
+	}
+
+	EndAbility(CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, true);
+}
+
+void UADGameplayAbility_Dodge::HandleMovementUpdated(float DeltaSeconds, FVector OldLocation, FVector OldVelocity)
+{
+	if (!bIsAbilityEnding && bDodgeFinishedReceived && HasCurrentMovementInput())
+	{
+		FinishForMovementInput();
+	}
 }

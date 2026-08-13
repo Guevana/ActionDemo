@@ -6,7 +6,7 @@
 
 | 事项 | 状态 | 完成条件 |
 |---|---|---|
-| 闪避与极限闪避内容配置、表现验收 | 资产待配 | Feixue 资产配置完成并通过 PIE 回归 |
+| Feixue 完美闪避判定与表现 | 计划中 | 接入可靠的受击前判定信号，配置前/后完美闪避 Montage，并通过完美闪避事件、免伤与动画表现 PIE 回归 |
 | Skill 输入闭环表现验收 | 待验证 | `IA_Skill → Input.Skill → GA_CommonSkill → DA_Feixue_CommonSkill` 在 PIE 中通过 |
 | 已泄露 Android FileServer SecurityToken 处置 | 计划中 | 两个仓库历史中的令牌完成作废和重新生成 |
 

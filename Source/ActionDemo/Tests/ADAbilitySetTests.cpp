@@ -11,6 +11,49 @@
 #include "Engine/World.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADDodgeMontageSelectionTest,
+	"ActionDemo.AbilitySystem.DodgeMontageSelection",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADDodgeMontageSelectionTest::RunTest(const FString& Parameters)
+{
+	const FVector PendingDirection = UADGameplayAbility_Dodge::ResolveDodgeInputDirection(
+		FVector(3.0f, 4.0f, 7.0f),
+		FVector(-1.0f, 0.0f, 0.0f));
+	TestTrue(
+		TEXT("当前帧 Pending 输入有效时应优先使用并归一化水平分量"),
+		PendingDirection.Equals(FVector(0.6f, 0.8f, 0.0f)));
+
+	const FVector LastDirection = UADGameplayAbility_Dodge::ResolveDodgeInputDirection(
+		FVector::ZeroVector,
+		FVector(0.0f, -5.0f, 2.0f));
+	TestTrue(
+		TEXT("Pending 输入已被移动组件消费时应回退到 LastMovementInputVector"),
+		LastDirection.Equals(FVector(0.0f, -1.0f, 0.0f)));
+	TestTrue(
+		TEXT("当前与上一移动输入都为空时应保持零向量"),
+		UADGameplayAbility_Dodge::ResolveDodgeInputDirection(FVector::ZeroVector, FVector::ZeroVector).IsNearlyZero());
+
+	TestEqual(
+		TEXT("有移动输入的普通闪避应选择前向 Montage"),
+		UADGameplayAbility_Dodge::ResolveDodgeMontageType(true, false),
+		EADDodgeMontageType::NormalForward);
+	TestEqual(
+		TEXT("无移动输入的普通闪避应选择后向 Montage"),
+		UADGameplayAbility_Dodge::ResolveDodgeMontageType(false, false),
+		EADDodgeMontageType::NormalBackward);
+	TestEqual(
+		TEXT("有移动输入的完美闪避应选择前向 Montage"),
+		UADGameplayAbility_Dodge::ResolveDodgeMontageType(true, true),
+		EADDodgeMontageType::PerfectForward);
+	TestEqual(
+		TEXT("无移动输入的完美闪避应选择后向 Montage"),
+		UADGameplayAbility_Dodge::ResolveDodgeMontageType(false, true),
+		EADDodgeMontageType::PerfectBackward);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FADAbilitySetGrantAndRevokeTest,
 	"ActionDemo.AbilitySystem.AbilitySetGrantAndRevoke",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)

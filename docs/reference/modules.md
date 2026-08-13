@@ -24,7 +24,7 @@
 | `AbilitySystem/Abilities/ADGameplayAbility_AttackBase.*` | 攻击生命周期（Commit/登记上下文/Montage/完成事件/中断处理），参数全部来自 `ActionData` | 动作参数存储 |
 | `AbilitySystem/Abilities/ADGameplayAbility_ReceiveHit.*` | 伤害接收：构造 `FADDamageRequest`、应用明确结算结果、回传 `FADDamageResult`、按映射发送反应事件 | 伤害公式、硬直/Montage 表现 |
 | `AbilitySystem/Abilities/ADGameplayAbility_HitReact.*` | 默认受击反应：消费 `Event.Hit.React`，管理硬直、移动停止、攻击打断与 Montage（重触发安全） | 伤害计算、扣血和结果回传 |
-| `AbilitySystem/Abilities/ADGameplayAbility_Dodge.*` | 闪避：方向捕获、无敌/极限窗口、Montage（激活期任务清理） | 位移表现（蓝图/资产） |
+| `AbilitySystem/Abilities/ADGameplayAbility_Dodge.*` | 闪避：四类 Montage 选择、方向转向、无敌/极限窗口、DodgeFinished 后的移动/站定衔接与任务清理 | Montage 资产配置、攻击威胁预测与取消关系数据 |
 | `AbilitySystem/Abilities/ADGA_Target_Lock.*` | 锁敌开关；目标事实委托 TargetingComponent | 目标选择逻辑 |
 | `AbilitySystem/Attributes/ADBaseAttributeSet.*`（+Player/Enemy 派生） | Health/MaxHealth/AttackPower/Defense/Toughness；Player 加 Stamina/Energy（当前无消费者，占位） | — |
 | `AbilitySystem/Effects/ADGameplayEffect_Damage.*`、`ADDamageExecutionCalculation.*` | 默认即时伤害 GE、无状态 Request→Result 公式边界；GE 消费明确数值 | 受击表现、Health 差值推断 |
@@ -41,7 +41,7 @@
 | `Components/State/ADCharacterStateTagComponent.*` | 稳定事实标签（`State.Dead/InAir/OnGround`）随 MovementMode 同步 | Ability 临时标签 |
 | `Equipment/ADWeaponBase.*` | 武器 Actor：Mesh + 持有者引用 | 武器管理 |
 | `Tree/StateTree/*` | 玩家/敌人条件、快照 Evaluator、`PlayCombatAbility`（提出 ActionTag 意图）、`MoveToEnemyTarget`、`PlayMontage`（仅 ST_Enemy 死亡表现使用，废弃候选） | 战斗事实写入、输入缓冲所有权、伤害/表现编排 |
-| `Animation/Notifies/*` | 四种时机通知：Combo Window / Action Cancel Window / Hit Detection / Attack Finished（均把来源动画传给组件） | 业务规则 |
+| `Animation/Notifies/*` | 动画时机通知：Combo Window / Action Cancel Window / Hit Detection / Attack Finished / Dodge Finished（均携带来源动画） | 业务规则 |
 | `Tests/ADCombatRulesTests.cpp` | 纯逻辑自动化测试（Serial/窗口隔离/取消矩阵/输入缓冲） | — |
 
 ## Editor 模块 `Source/ActionDemoEditor`

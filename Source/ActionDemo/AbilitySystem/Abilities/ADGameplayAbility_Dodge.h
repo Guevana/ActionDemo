@@ -1,17 +1,29 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "Abilities/GameplayAbilityTypes.h"
+#include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "ADGameplayAbility_Dodge.generated.h"
 
 class UAbilityTask_PlayMontageAndWait;
 class UAbilityTask_WaitDelay;
 class UAbilityTask_WaitGameplayEvent;
+class UAnimMontage;
+class ACharacter;
+
+/** 闪避使用的四类动画。前/后由激活瞬间的移动输入决定，普通/完美由可扩展判定决定。 */
+UENUM(BlueprintType)
+enum class EADDodgeMontageType : uint8
+{
+	NormalForward,
+	NormalBackward,
+	PerfectForward,
+	PerfectBackward
+};
 
 /**
- * 标准闪避 Ability。
- * C++ 只负责无敌/极限闪避窗口和成功事件，位移与表现交给蓝图或资产。
+ * 闪避 Ability。
+ * C++ 负责方向选择、防御窗口、Montage 与完成通知生命周期；具体动画资产由派生 GA 配置。
  */
 UCLASS(Blueprintable)
 class ACTIONDEMO_API UADGameplayAbility_Dodge : public UADGameplayAbility
@@ -34,42 +46,106 @@ public:
 		bool bReplicateEndAbility,
 		bool bWasCancelled) override;
 
+	/** 将“有无移动输入 × 是否完美闪避”稳定映射到四类 Montage，供运行时与自动化测试共用。 */
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Dodge")
+	static EADDodgeMontageType ResolveDodgeMontageType(bool bHasMovementInput, bool bPerfectDodge);
+
+	/**
+	 * 解析激活时的移动方向。Pending 输入可能在 Ability 回调前被 CharacterMovement 消费，
+	 * 因此仅在 Pending 为空时回退到上一移动更新实际消费的输入方向。
+	 */
+	static FVector ResolveDodgeInputDirection(const FVector& PendingMovementInput, const FVector& LastMovementInput);
+
 protected:
+	/** 前向普通闪避。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Animation")
+	TObjectPtr<UAnimMontage> NormalForwardDodgeMontage;
+
+	/** 无移动输入时的后向普通闪避。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Animation")
+	TObjectPtr<UAnimMontage> NormalBackwardDodgeMontage;
+
+	/** 前向完美闪避，当前默认判定不会选择该动画。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Animation")
+	TObjectPtr<UAnimMontage> PerfectForwardDodgeMontage;
+
+	/** 后向完美闪避，当前默认判定不会选择该动画。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Animation")
+	TObjectPtr<UAnimMontage> PerfectBackwardDodgeMontage;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Animation", meta = (ClampMin = "0.0"))
+	float DodgeMontageRate = 1.0f;
+
+	/** DodgeFinished 后因移动输入退出站定段时的淡出时间。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Animation", meta = (ClampMin = "0.0"))
+	float MovementExitMontageBlendOutTime = 0.08f;
+
+	/** Ability 被外部取消时的 Montage 淡出时间。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Animation", meta = (ClampMin = "0.0"))
+	float CancelMontageBlendOutTime = 0.08f;
+
 	/** 闪避无敌窗口持续时间。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge", meta = (ClampMin = "0.0"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Defense", meta = (ClampMin = "0.0"))
 	float InvincibleDuration = 0.35f;
 
-	/** 可触发极限闪避的窗口持续时间。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge", meta = (ClampMin = "0.0"))
+	/** 可触发完美闪避事件的判定窗口持续时间。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Defense", meta = (ClampMin = "0.0"))
 	float PerfectDodgeDuration = 0.16f;
 
-	/** 闪避动画资产。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge")
-	TObjectPtr<UAnimMontage> DodgeAnimMontage;
-
-	/** 本次闪避是否捕获到当前移动输入方向。 */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Direction")
 	bool bHasDodgeInputDirection = false;
 
-	/** 本次闪避捕获到的世界空间移动输入方向。 */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Direction")
 	FVector DodgeInputWorldDirection = FVector::ZeroVector;
 
-	/** 本次闪避捕获到的角色本地空间移动输入方向。X=Forward，Y=Right。 */
+	/** X=Forward，Y=Right。 */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Direction")
 	FVector DodgeInputLocalDirection = FVector::ZeroVector;
 
-	/** 供方向 BlendSpace 使用的二维输入。X=Right，Y=Forward。 */
+	/** X=Right，Y=Forward，供方向 BlendSpace 使用。 */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Direction")
 	FVector2D DodgeBlendSpaceInput = FVector2D::ZeroVector;
 
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Animation")
+	EADDodgeMontageType ActiveDodgeMontageType = EADDodgeMontageType::NormalBackward;
+
+	/**
+	 * 激活瞬间是否应直接选择完美闪避 Montage。
+	 * 默认没有可靠威胁预测源，因此返回 false；未来由派生 GA 基于外部事实覆写。
+	 */
+	UFUNCTION(BlueprintNativeEvent, BlueprintPure, Category = "ActionDemo|Dodge", meta = (DisplayName = "Should Use Perfect Dodge Montage"))
+	bool ShouldUsePerfectDodgeMontage() const;
+	virtual bool ShouldUsePerfectDodgeMontage_Implementation() const;
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Dodge", meta = (DisplayName = "On Dodge Finished"))
+	void K2_OnDodgeFinished(bool bWasCancelled);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Dodge", meta = (DisplayName = "On Perfect Dodge Triggered"))
+	void K2_OnPerfectDodgeTriggered(const FGameplayEventData& EventData);
+
+private:
+	void ResetActivationState();
+	void CleanupTasks();
+	void BindMovementUpdates();
+	void UnbindMovementUpdates();
 	void CaptureDodgeInputDirection(const FGameplayAbilityActorInfo* ActorInfo);
+	bool HasCurrentMovementInput() const;
+	UAnimMontage* ResolveConfiguredMontage(EADDodgeMontageType MontageType) const;
+	bool CreateDodgeMontageTask(UAnimMontage* Montage);
+	void StartDodgeFinishedEventTask();
+	void StartPerfectDodgeEventTask();
 	void BeginDodgeWindows(const FGameplayAbilityActorInfo* ActorInfo);
-	/** 按“是否已添加”闩锁移除窗口 Loose Tag 的共用实现。 */
 	void RemoveDodgeWindowTag(const FGameplayTag& WindowTag, bool& bTagAddedFlag);
 	void RemoveInvincibleTag();
 	void RemovePerfectDodgeTag();
-	void TryFinishDodge();
+	void StopActiveDodgeMontage(float BlendOutTime) const;
+	void FinishForMovementInput();
+
+	UFUNCTION()
+	void HandleDodgeFinishedEvent(FGameplayEventData Payload);
+
+	UFUNCTION()
+	void HandlePerfectDodgeEvent(FGameplayEventData Payload);
 
 	UFUNCTION()
 	void HandleInvincibleWindowFinished();
@@ -78,20 +154,31 @@ protected:
 	void HandlePerfectDodgeWindowFinished();
 
 	UFUNCTION()
-	void HandlePerfectDodgeEvent(FGameplayEventData Payload);
+	void HandleDodgeMontageCompleted();
 
-	/** 播放闪避 Montage；方向数据已由成员变量暴露给蓝图/动画层，这里不再重复传参。 */
-	bool PlayDodgeMontage();
+	UFUNCTION()
+	void HandleDodgeMontageAborted();
 
-	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Dodge", meta = (DisplayName = "On Dodge Finished"))
-	void K2_OnDodgeFinished(bool bWasCancelled);
-
-	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Dodge", meta = (DisplayName = "On Perfect Dodge Triggered"))
-	void K2_OnPerfectDodgeTriggered(const FGameplayEventData& EventData);
+	UFUNCTION()
+	void HandleMovementUpdated(float DeltaSeconds, FVector OldLocation, FVector OldVelocity);
 
 	bool bInvincibleTagAdded = false;
 	bool bPerfectDodgeTagAdded = false;
 	bool bPerfectDodgeTriggered = false;
+	bool bDodgeFinishedReceived = false;
+	bool bIgnoreMontageAbort = false;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> ActiveDodgeMontage;
+
+	UPROPERTY()
+	TObjectPtr<UAbilityTask_PlayMontageAndWait> DodgeMontageTask;
+
+	UPROPERTY()
+	TObjectPtr<UAbilityTask_WaitGameplayEvent> DodgeFinishedEventTask;
+
+	UPROPERTY()
+	TObjectPtr<UAbilityTask_WaitGameplayEvent> PerfectDodgeEventTask;
 
 	UPROPERTY()
 	TObjectPtr<UAbilityTask_WaitDelay> InvincibleDelayTask;
@@ -99,9 +186,6 @@ protected:
 	UPROPERTY()
 	TObjectPtr<UAbilityTask_WaitDelay> PerfectDodgeDelayTask;
 
-	UPROPERTY()
-	TObjectPtr<UAbilityTask_WaitGameplayEvent> PerfectDodgeEventTask;
-
-	UPROPERTY()
-	TObjectPtr<UAbilityTask_PlayMontageAndWait> DodgeMontageTask;
+	UPROPERTY(Transient)
+	TObjectPtr<ACharacter> BoundMovementCharacter;
 };
