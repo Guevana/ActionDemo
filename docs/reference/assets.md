@@ -27,10 +27,17 @@ Feixue 的普通闪避由 `Characters/Feixue/GAS/GA_Feixue_Dodge` 配置，前�
 |---|---|---|
 | `AD Attack Finished` | 释放攻击动作所有权 | 每个自动播放的攻击 Montage 必配；长收刀时放在收刀段前 |
 | `AD Dodge Finished` | 标记闪避段完成并决定移动/站定衔接 | 每个闪避 Montage 放在闪避段与站定段分界；有输入时 Ability 在此退出，无输入时继续站定段 |
+| `AD Aerial Descent` | 标记普通空中攻击段结束并锁定下坠 | `NotifyDrivenTail` 空中 Montage 放在攻击段与根运动下坠尾段分界；`ImmediateLoopUntilLanding` 下落攻击不配置该通知 |
 | `AD Combo Window` | 连段衔接时机 | 只提供窗口，取消权限由 CancelRules 决定 |
 | `AD Action Cancel Window` | 技能和闪避取消时机 | 只提供窗口，取消权限由 CancelRules 决定 |
 | `AD Hit Detection` | 命中窗口 | 配置角色或装备武器来源、双插槽和盒体截面 |
 | `MotionWarping` | 攻击位移修正 | Target 名与 ActionData 的 `LockOnWarpTargetName` 一致 |
+
+空中攻击 Montage 引用的位移动画序列必须启用 Root Motion，AnimBP 使用 Montage Root Motion；启用高度校准的动作统一使用独立固定 Target `AerialAnchor`，不得复用锁敌 `AttackTarget`。
+
+下落攻击在 `AerialSettings` 选择 `ImmediateLoopUntilLanding`，并使用同一 Montage 的 Start、Loop、Landing 三个 Section（默认名 `Start`、`Loop`、`End`）。Montage 必须配置 Start→Loop、Loop→Loop，且 `AD Attack Finished` 位于 Landing Section；落地事件负责跳转 End，不能用完成通知提前结束循环。角色 AerialCombatConfig 的 `ImmediateLoopMinimumDescentSpeed` 默认 600 cm/s，运行时会尝试在 Loop 根运动不足时补充世界下落位移；普通 `NotifyDrivenTail` 空攻不受该参数影响。该参数目前不能保证高平台到低平台的落地，已知边界见 [roadmap](../plans/roadmap.md)。具体 GA/DA、AbilitySet、取消规则和 StateTree 接续仍由编辑器资产决定。
+
+Jump Ability 的派生 GA 必须同时配置原地跳和前跳 Montage，且不能引用同一资产。两类 Montage 引用的序列都要启用 Root Motion；跳跃 Z 轴仍由 `FixedJumpHeight` 的物理初速度控制，前跳动画的水平根运动在 Falling 阶段驱动胶囊位移。Feixue 当前已有 `AM_Feixue_Jump_Walk_LF`，其余 `AS_Feixue_Jump_Walk_*`、`AS_Feixue_Jump_Run_*` 需要按实际根轨迹制作对应 Montage，再分别配置到 `GA_Feixue_Jump`。
 
 ## 输入与敌人配置
 

@@ -13,6 +13,7 @@
 - `AttackMontage`、`DefaultAttackDuration`（兜底时长应长于 Montage）
 - `DamageEffectClass`（默认 `UADGameplayEffect_Damage`）与 `DamageScale`
 - Motion Warping 参数（`LockOnWarpTargetName` 默认 `AttackTarget`）
+- 空中动作填写 `AerialSettings`：首段/地面升空为 `StartCombo`，续段为 `ContinueCombo`，同一套使用相同 `ComboFamilyTag`；段数不写入 C++。
 - **`CancelRules`：显式声明谁能取消本动作**——连段要配"下一段输入 + `Window.Combo`"，闪避要配"`Input.Dodge` + `Window.Cancel.Action`"（可开高优先级绕过）。不配规则 = 该动作期间一切取消输入被拒绝。
 
 ## 3. 攻击 Ability（GA）
@@ -23,6 +24,7 @@
 
 - `AD Attack Finished` 单帧通知放在释放动作所有权的时点（收刀段之前）——**必配**，漏配时资产校验器会在保存时报 Error。
 - 按需添加 `AD Combo Window`、`AD Action Cancel Window`、`AD Hit Detection`（配插槽来源与双插槽名）、`MotionWarping`（Warp Target 名与 ActionData 一致）。
+- 空中动作还必须在攻击段与下坠尾段分界添加 `AD Aerial Descent`，并确保 Montage 引用的位移动画启用 Root Motion；高度校准窗口使用角色 AerialCombatConfig 的 `AerialAnchor`。
 
 ## 5. 授予与接线
 

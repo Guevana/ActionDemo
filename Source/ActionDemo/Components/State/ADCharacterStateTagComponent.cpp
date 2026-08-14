@@ -2,6 +2,7 @@
 
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "Character/Base/ADCharacterBase.h"
+#include "Components/Combat/ADAerialCombatComponent.h"
 #include "Core/Tags/ADGameplayTags.h"
 
 UADCharacterStateTagComponent::UADCharacterStateTagComponent()
@@ -39,6 +40,19 @@ void UADCharacterStateTagComponent::SyncMovementStateTags()
 	case MOVE_Falling:
 		SetLooseTagEnabled(ADGameplayTags::State_InAir, true);
 		SetLooseTagEnabled(ADGameplayTags::State_OnGround, false);
+		break;
+	case MOVE_Flying:
+		// MOVE_Flying 也可能由飞行载具等其他系统使用；只有空战组件持有控制权时才映射为战斗空中事实。
+		if (OwnerCharacter != nullptr && OwnerCharacter->GetAerialCombatComponent() != nullptr &&
+			OwnerCharacter->GetAerialCombatComponent()->IsAerialCombatActive())
+		{
+			SetLooseTagEnabled(ADGameplayTags::State_InAir, true);
+			SetLooseTagEnabled(ADGameplayTags::State_OnGround, false);
+		}
+		else
+		{
+			ClearMovementStateTags();
+		}
 		break;
 	case MOVE_Walking:
 	case MOVE_NavWalking:

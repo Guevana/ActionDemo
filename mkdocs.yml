@@ -47,6 +47,7 @@ nav:
       - ADR-0010: decisions/0010-docs-as-code-contracts.md
       - ADR-0011: decisions/0011-definition-driven-character-assembly.md
       - ADR-0012: decisions/0012-retain-componentized-monolith.md
+      - ADR-0013: decisions/0013-aerial-combat-root-motion-session.md
   - 计划:
       - 路线图: plans/roadmap.md
 

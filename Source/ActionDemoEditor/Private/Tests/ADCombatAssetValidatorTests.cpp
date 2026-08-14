@@ -4,11 +4,14 @@
 
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_Dodge.h"
+#include "AbilitySystem/Abilities/ADGameplayAbility_Jump.h"
 #include "AbilitySystem/Attributes/ADBaseAttributeSet.h"
 #include "AbilitySystem/Data/ADAbilitySet.h"
 #include "AbilitySystem/Data/ADCombatActionData.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/Notifies/ADAnimNotify_AttackFinished.h"
 #include "Character/Data/ADCharacterDefinition.h"
+#include "Character/Data/ADAerialCombatConfigData.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Input/Data/ADInputConfigData.h"
 #include "InputAction.h"
@@ -35,6 +38,35 @@ FADValidationResult RunValidator(UEditorValidatorBase* Validator, UObject* Asset
 	Result.Warnings = Context.GetNumWarnings();
 	return Result;
 }
+
+void AddMontageSection(UAnimMontage* Montage, FName SectionName, float StartTime, FName NextSectionName)
+{
+	FCompositeSection Section;
+	Section.SectionName = SectionName;
+	Section.NextSectionName = NextSectionName;
+	Section.SetTime(StartTime);
+	Montage->CompositeSections.Add(Section);
+}
+
+void AddAttackFinishedNotify(UAnimMontage* Montage, float TriggerTime)
+{
+	FAnimNotifyEvent& NotifyEvent = Montage->Notifies.AddDefaulted_GetRef();
+	NotifyEvent.Notify = NewObject<UADAnimNotify_AttackFinished>(Montage);
+	NotifyEvent.SetTime(TriggerTime);
+}
+
+UADCombatActionData* CreateImmediateDescentActionData()
+{
+	UADCombatActionData* ActionData = NewObject<UADCombatActionData>();
+	ActionData->bAutoPlayMontage = true;
+	ActionData->bUpdateLockOnWarpTargetOnCommit = false;
+	ActionData->AerialSettings.Role = EADAerialActionRole::ContinueCombo;
+	ActionData->AerialSettings.ComboFamilyTag = FGameplayTag::RequestGameplayTag(TEXT("Ability.CommonAttack.1"));
+	ActionData->AerialSettings.bNormalizeHeightOnStart = false;
+	ActionData->AerialSettings.DescentMode = EADAerialDescentMode::ImmediateLoopUntilLanding;
+	ActionData->AttackMontage = NewObject<UAnimMontage>(ActionData);
+	return ActionData;
+}
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -59,6 +91,54 @@ bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CombatAction>(), ActionData);
 		TestEqual(TEXT("只有 Warning 的 ActionData 仍应判定 Valid"), Result.Result, EDataValidationResult::Valid);
 		TestTrue(TEXT("空取消规则列表应产生 Warning"), Result.Warnings >= 1);
+	}
+
+	{
+		UADCombatActionData* ActionData = NewObject<UADCombatActionData>();
+		ActionData->AerialSettings.Role = EADAerialActionRole::StartCombo;
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CombatAction>(), ActionData);
+		TestEqual(TEXT("空中动作缺 ComboFamilyTag 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("空中动作缺 ComboFamilyTag 应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
+		UADCombatActionData* ActionData = NewObject<UADCombatActionData>();
+		ActionData->AerialSettings.DescentMode = EADAerialDescentMode::ImmediateLoopUntilLanding;
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CombatAction>(), ActionData);
+		TestEqual(TEXT("非空中动作不得启用循环下落"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("非空中循环下落应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
+		UADCombatActionData* ActionData = CreateImmediateDescentActionData();
+		AddMontageSection(ActionData->AttackMontage, TEXT("Start"), 0.0f, TEXT("Loop"));
+		AddMontageSection(ActionData->AttackMontage, TEXT("Loop"), 1.0f, TEXT("Loop"));
+		AddAttackFinishedNotify(ActionData->AttackMontage, 1.5f);
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CombatAction>(), ActionData);
+		TestEqual(TEXT("下落攻击缺 Landing Section 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("缺 Landing Section 应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
+		UADCombatActionData* ActionData = CreateImmediateDescentActionData();
+		AddMontageSection(ActionData->AttackMontage, TEXT("Start"), 0.0f, TEXT("End"));
+		AddMontageSection(ActionData->AttackMontage, TEXT("Loop"), 1.0f, NAME_None);
+		AddMontageSection(ActionData->AttackMontage, TEXT("End"), 2.0f, NAME_None);
+		AddAttackFinishedNotify(ActionData->AttackMontage, 2.1f);
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CombatAction>(), ActionData);
+		TestEqual(TEXT("下落攻击错误 Section 拓扑应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("错误 Section 拓扑应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
+		UADCombatActionData* ActionData = CreateImmediateDescentActionData();
+		AddMontageSection(ActionData->AttackMontage, TEXT("Start"), 0.0f, TEXT("Loop"));
+		AddMontageSection(ActionData->AttackMontage, TEXT("Loop"), 1.0f, TEXT("Loop"));
+		AddMontageSection(ActionData->AttackMontage, TEXT("End"), 2.0f, NAME_None);
+		AddAttackFinishedNotify(ActionData->AttackMontage, 1.5f);
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CombatAction>(), ActionData);
+		TestEqual(TEXT("完成通知不在 Landing Section 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("完成通知位置错误应产生 Error"), Result.Errors >= 1);
 	}
 
 	{
@@ -131,6 +211,37 @@ bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CharacterDefinition>(), Definition);
 		TestEqual(TEXT("动作映射与 AbilityTag 不一致应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
 		TestTrue(TEXT("错误动作映射应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
+		UADCharacterDefinition* Definition = NewObject<UADCharacterDefinition>();
+		Definition->AttributeSetClass = UADBaseAttributeSet::StaticClass();
+		UADAerialCombatConfigData* AerialConfig = NewObject<UADAerialCombatConfigData>(Definition);
+		AerialConfig->FixedJumpHeight = 0.0f;
+		AerialConfig->ImmediateLoopMinimumDescentSpeed = 0.0f;
+		Definition->AerialCombatConfig = AerialConfig;
+
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CharacterDefinition>(), Definition);
+		TestEqual(TEXT("非法空战参数应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("非法空战参数应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
+		UADCharacterDefinition* Definition = NewObject<UADCharacterDefinition>();
+		Definition->AttributeSetClass = UADBaseAttributeSet::StaticClass();
+		UADAbilitySet* AbilitySet = NewObject<UADAbilitySet>(Definition);
+		FADAbilitySetAbility JumpEntry;
+		JumpEntry.AbilityClass = UADGameplayAbility_Jump::StaticClass();
+		AbilitySet->Abilities.Add(JumpEntry);
+		FADAbilitySetActionBinding JumpBinding;
+		JumpBinding.ActionTag = FGameplayTag::RequestGameplayTag(TEXT("Ability.Jump"));
+		JumpBinding.AbilityClass = UADGameplayAbility_Jump::StaticClass();
+		AbilitySet->ActionBindings.Add(JumpBinding);
+		Definition->AbilitySets.Add(AbilitySet);
+
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CharacterDefinition>(), Definition);
+		TestEqual(TEXT("Jump 缺少两类 Montage 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("Jump 缺少 Montage 应产生 Error"), Result.Errors >= 1);
 	}
 
 	return true;

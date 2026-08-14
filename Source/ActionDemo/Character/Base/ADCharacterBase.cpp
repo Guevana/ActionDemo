@@ -9,6 +9,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
 #include "GameplayEffectTypes.h"
+#include "Components/Combat/ADAerialCombatComponent.h"
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Combat/ADHitDetectionComponent.h"
 #include "Components/Equipment/ADWeaponManagerComponent.h"
@@ -25,6 +26,7 @@ AADCharacterBase::AADCharacterBase(const FObjectInitializer& ObjectInitializer)
 
 	AbilitySystemComponent = CreateDefaultSubobject<UADAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
 	CombatComponent = CreateDefaultSubobject<UADCombatComponent>(TEXT("CombatComponent"));
+	AerialCombatComponent = CreateDefaultSubobject<UADAerialCombatComponent>(TEXT("AerialCombatComponent"));
 	AbilityQueueComponent = CreateDefaultSubobject<UADAbilityQueueComponent>(TEXT("AbilityQueueComponent"));
 	TargetingComponent = CreateDefaultSubobject<UADTargetingComponent>(TEXT("TargetingComponent"));
 	HitDetectionComponent = CreateDefaultSubobject<UADHitDetectionComponent>(TEXT("HitDetectionComponent"));
@@ -64,6 +66,11 @@ void AADCharacterBase::BeginPlay()
 
 void AADCharacterBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (AerialCombatComponent != nullptr)
+	{
+		AerialCombatComponent->ResetAerialCombatState();
+	}
+
 	DeassembleCharacterDefinition();
 
 	Super::EndPlay(EndPlayReason);
@@ -72,6 +79,11 @@ void AADCharacterBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AADCharacterBase::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode)
 {
 	Super::OnMovementModeChanged(PrevMovementMode, PreviousCustomMode);
+
+	if (AerialCombatComponent != nullptr)
+	{
+		AerialCombatComponent->HandleMovementModeChanged(PrevMovementMode, PreviousCustomMode);
+	}
 
 	if (CharacterStateTagComponent != nullptr)
 	{
@@ -92,6 +104,11 @@ UADAbilitySystemComponent* AADCharacterBase::GetADAbilitySystemComponent() const
 UADCombatComponent* AADCharacterBase::GetCombatComponent() const
 {
 	return CombatComponent;
+}
+
+UADAerialCombatComponent* AADCharacterBase::GetAerialCombatComponent() const
+{
+	return AerialCombatComponent;
 }
 
 UADAbilityQueueComponent* AADCharacterBase::GetAbilityQueueComponent() const
@@ -239,6 +256,11 @@ void AADCharacterBase::ConfigureCharacterDefinitionBeforeBeginPlay()
 		WeaponManagerComponent->ConfigureDefinitionWeaponSpawns(
 			CharacterDefinition->WeaponSpawnConfigs,
 			CharacterDefinition->InitialWeaponIndex);
+	}
+
+	if (AerialCombatComponent != nullptr)
+	{
+		AerialCombatComponent->ConfigureAerialCombatConfig(CharacterDefinition->AerialCombatConfig);
 	}
 
 	bCharacterDefinitionConfigured = true;
@@ -423,6 +445,11 @@ void AADCharacterBase::HandleDeath_Implementation()
 	if (CombatComponent != nullptr)
 	{
 		CombatComponent->ResetCombatState();
+	}
+
+	if (AerialCombatComponent != nullptr)
+	{
+		AerialCombatComponent->ResetAerialCombatState();
 	}
 
 	if (AbilityQueueComponent != nullptr)

@@ -10,6 +10,7 @@
 class UADAbilityQueueComponent;
 class UADAbilitySystemComponent;
 class UADBaseAttributeSet;
+class UADAerialCombatComponent;
 class UADCombatComponent;
 class UADHitDetectionComponent;
 class UADTargetingComponent;
@@ -45,6 +46,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	UADCombatComponent* GetCombatComponent() const;
+
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
+	UADAerialCombatComponent* GetAerialCombatComponent() const;
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	UADAbilityQueueComponent* GetAbilityQueueComponent() const;
@@ -138,6 +142,10 @@ protected:
 	/** 战斗主控组件。 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")
 	TObjectPtr<UADCombatComponent> CombatComponent;
+
+	/** 空战周期、动作 Serial 与落地探测组件。 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")
+	TObjectPtr<UADAerialCombatComponent> AerialCombatComponent;
 
 	/** 输入缓冲组件。 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")

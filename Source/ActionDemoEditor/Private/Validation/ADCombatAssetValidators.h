@@ -7,7 +7,7 @@
 /**
  * 动作数据资产校验：
  * Error   - 自动播放的攻击 Montage 缺少 AD Attack Finished 通知（会导致动作永久占用）；
- *           取消规则没有任何匹配字段（运行时静默不匹配，等于配置无效）。
+ *           取消规则没有任何匹配字段；空中动作缺连段族、下坠通知或根运动。
  * Warning - 没有配置任何取消规则；Motion Warping Target 名与 Montage Notify 不一致。
  */
 UCLASS()
@@ -31,7 +31,7 @@ protected:
 	virtual EDataValidationResult ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context) override;
 };
 
-/** CharacterDefinition 校验：装配引用有效，DirectAbility 输入必须能在 AbilitySet 中找到授予方，敌人定义不得授予玩家目录 Ability。 */
+/** CharacterDefinition 校验：装配引用与空战参数有效，DirectAbility 输入必须闭环，敌人定义不得授予玩家目录 Ability。 */
 UCLASS()
 class UADAssetValidator_CharacterDefinition : public UEditorValidatorBase
 {

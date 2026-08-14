@@ -11,11 +11,13 @@
 |---|---|
 | `ActionDemo.AbilitySystem.AbilitySetGrantAndRevoke` | AbilitySet 授予、句柄回收与重复回收幂等性 |
 | `ActionDemo.AbilitySystem.DodgeMontageSelection` | Pending/Last 移动输入回退，以及有/无输入 × 普通/完美判定的四类闪避 Montage 选择矩阵 |
+| `ActionDemo.AbilitySystem.JumpMontageSelection` | Pending/Last/Acceleration 移动输入回退、输入阈值与原地/前跳 Montage 选择 |
 | `ActionDemo.Character.CharacterDefinitionAssembly` | Definition 通过复用 AbilitySet 装配、反装配和重装不得累计 Ability |
 | `ActionDemo.Combat.ActionSerial` | 过期 Serial 或错误 ActionTag 的结束通知不得污染当前动作 |
 | `ActionDemo.Combat.DamageFormulaBoundary` | 攻防公式、倍率、最低伤害、零值/负值输入，以及 Request→Result 结果边界 |
 | `ActionDemo.Combat.CancelWindowAnimIsolation` | 迟到 NotifyEnd、同动画重叠计数及不同来源窗口隔离 |
 | `ActionDemo.Combat.CancelRuleMatrix` | 窗口、高优先级、时间范围、输入匹配、空规则、硬中断及无状态解析器一致性 |
+| `ActionDemo.Combat.Aerial.StateTransition` | 一次离地一套、同族 Handoff、跨族/下降拒绝、立即循环下坠配置及最小下降量、落地与显式重置、过期 Serial |
 | `ActionDemo.Input.AbilityQueueBuffer` | 缓冲、覆盖、按意图原子消费、DirectAbility 与高优先级标记 |
 | `ActionDemo.Validation.DeliberateMisconfiguration` | 三类资产校验器的 Error/Warning 故意注错样例 |
 <!-- contract:automation-tests:end -->
@@ -28,9 +30,9 @@
 
 | 资产 | Error | Warning |
 |---|---|---|
-| `UADCombatActionData` | 自动播放 Montage 缺 `AD Attack Finished`；取消规则无匹配字段 | 没有取消规则；MotionWarping Target 名不一致 |
+| `UADCombatActionData` | 自动播放 Montage 缺 `AD Attack Finished`；取消规则无匹配字段；普通空中动作缺连段族/`AD Aerial Descent`；下落攻击缺 Start/Loop/Landing Section、循环拓扑错误、完成通知不在 Landing；空中序列未启用 Root Motion | 没有取消规则；MotionWarping Target 名不一致 |
 | `UADInputConfigData` | 绑定缺 InputAction/InputTag；MappingContext 为空 | InputTag 重复 |
-| `UADCharacterDefinition` | 缺 AttributeSet、空/重复授予、敌人 Definition 引用玩家角色目录 Ability、DirectAbility 无授予闭环、AbilitySet 动作映射缺失/不一致、空启动 GE、无效初始武器索引 | — |
+| `UADCharacterDefinition` | 缺 AttributeSet、空/重复授予、敌人 Definition 引用玩家角色目录 Ability、DirectAbility 无授予闭环、AbilitySet 动作映射缺失/不一致、Jump 缺两类 Montage 或引用未启用 Root Motion 的序列、空战配置非正数、空启动 GE、无效初始武器索引 | — |
 
 新增“配错会静默失效”的资产字段时，应同步增加校验规则，并把规则写入本表和文档契约。
 

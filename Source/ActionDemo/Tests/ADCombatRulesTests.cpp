@@ -11,6 +11,7 @@
 #include "AbilitySystem/Effects/ADDamageExecutionCalculation.h"
 #include "Animation/AnimMontage.h"
 #include "Components/Combat/ADCombatComponent.h"
+#include "Components/Combat/ADAerialCombatTypes.h"
 #include "Components/Combat/ADCombatHitTypes.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Core/Tags/ADGameplayTags.h"
@@ -305,6 +306,84 @@ bool FADAbilityQueueBufferTest::RunTest(const FString& Parameters)
 	UADAbilityQueueComponent* TimedQueue = NewObject<UADAbilityQueueComponent>();
 	TimedQueue->BufferInputTagWithDispatch(ADGameplayTags::Input_Dodge, false, false);
 	TestFalse(TEXT("无世界时钟且启用过期的缓存应视为不新鲜"), TimedQueue->HasBufferedInput());
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADAerialCombatStateTransitionTest,
+	"ActionDemo.Combat.Aerial.StateTransition",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADAerialCombatStateTransitionTest::RunTest(const FString& Parameters)
+{
+	FADAerialCombatStateMachine AerialCombat;
+	FADAerialActionSettings StartSettings;
+	StartSettings.Role = EADAerialActionRole::StartCombo;
+	StartSettings.ComboFamilyTag = ADGameplayTags::Ability_CommonAttack_1;
+	StartSettings.bNormalizeHeightOnStart = false;
+
+	FADAerialActionSettings SameFamilyContinueSettings = StartSettings;
+	SameFamilyContinueSettings.Role = EADAerialActionRole::ContinueCombo;
+	SameFamilyContinueSettings.DescentMode = EADAerialDescentMode::ImmediateLoopUntilLanding;
+	TestTrue(TEXT("循环下落配置应立即进入下坠"), SameFamilyContinueSettings.UsesImmediateLoopDescent());
+	TestFalse(TEXT("循环下落配置不等待下降通知"), SameFamilyContinueSettings.RequiresDescentNotify());
+	TestEqual(TEXT("循环下落应从 Start Section 启动"), SameFamilyContinueSettings.ResolveMontageStartSection(), FName(TEXT("Start")));
+	TestEqual(TEXT("循环下落落地后应请求 End Section"), SameFamilyContinueSettings.LandingSectionName, FName(TEXT("End")));
+	TestTrue(TEXT("普通空攻仍等待下降通知"), StartSettings.RequiresDescentNotify());
+	TestTrue(TEXT("普通空攻仍从 Montage 默认入口启动"), StartSettings.ResolveMontageStartSection().IsNone());
+	TestEqual(TEXT("无下落根运动时应补足整帧最小下降量"),
+		ADAerialCombat::CalculateSupplementalDescentDistance(1000.0f, 1000.0f, 0.1f, 600.0f), 60.0f);
+	TestEqual(TEXT("已有部分下落根运动时只补差值"),
+		ADAerialCombat::CalculateSupplementalDescentDistance(1000.0f, 970.0f, 0.1f, 600.0f), 30.0f);
+	TestEqual(TEXT("根运动下降已超过最小速度时不得重复叠加"),
+		ADAerialCombat::CalculateSupplementalDescentDistance(1000.0f, 930.0f, 0.1f, 600.0f), 0.0f);
+
+	FADAerialActionSettings OtherFamilyContinueSettings = SameFamilyContinueSettings;
+	OtherFamilyContinueSettings.ComboFamilyTag = ADGameplayTags::Ability_CommonAttack_2;
+
+	const int32 CycleSerial = AerialCombat.OpenAirborneOpportunity();
+	TestTrue(TEXT("打开空中机会应递增周期 Serial"), CycleSerial > 0);
+	TestEqual(TEXT("新周期应进入 Eligible"), AerialCombat.GetSnapshot().Phase, EADAerialCombatPhase::Eligible);
+
+	constexpr int32 FirstActionSerial = 10;
+	TestTrue(TEXT("首段应消耗本次空中机会"), AerialCombat.BeginAction(StartSettings, FirstActionSerial));
+	TestTrue(TEXT("首段后应记录已消费标记"), AerialCombat.GetSnapshot().bComboConsumed);
+	TestTrue(TEXT("首段后应定下连段族"), AerialCombat.GetSnapshot().MatchesComboFamily(StartSettings.ComboFamilyTag));
+	TestFalse(TEXT("重复 Start 不得再次开启空中连段"), AerialCombat.CanBeginAction(StartSettings));
+	TestFalse(TEXT("不同连段族不得续段"), AerialCombat.CanBeginAction(OtherFamilyContinueSettings));
+	TestTrue(TEXT("同族续段预检应通过"), AerialCombat.CanBeginAction(SameFamilyContinueSettings));
+
+	TestTrue(TEXT("取消旧动作前应建立 Handoff"),
+		AerialCombat.PrepareHandoff(FirstActionSerial, SameFamilyContinueSettings.ComboFamilyTag));
+	TestTrue(TEXT("旧动作结束不得锁死已准备的交接"), AerialCombat.EndAction(FirstActionSerial));
+	constexpr int32 SecondActionSerial = 11;
+	TestTrue(TEXT("新动作应领取 Handoff"), AerialCombat.BeginAction(SameFamilyContinueSettings, SecondActionSerial));
+	TestFalse(TEXT("过期 Cycle Serial 不得触发下降"), AerialCombat.BeginDescent(CycleSerial - 1, SecondActionSerial));
+	TestFalse(TEXT("过期 Action Serial 不得触发下降"), AerialCombat.BeginDescent(CycleSerial, FirstActionSerial));
+	TestTrue(TEXT("当前双 Serial 可以进入下降"), AerialCombat.BeginDescent(CycleSerial, SecondActionSerial));
+	TestTrue(TEXT("下降阶段应保持根运动控制"), AerialCombat.GetSnapshot().IsAerialMovementActive());
+	TestFalse(TEXT("下降阶段禁止继续空中动作"), AerialCombat.CanBeginAction(SameFamilyContinueSettings));
+	TestTrue(TEXT("下降动作结束后应锁定到落地"), AerialCombat.EndAction(SecondActionSerial));
+	TestEqual(TEXT("断连后应锁定"), AerialCombat.GetSnapshot().Phase, EADAerialCombatPhase::LockedUntilLanding);
+
+	AerialCombat.Land();
+	TestEqual(TEXT("落地后回到 Grounded"), AerialCombat.GetSnapshot().Phase, EADAerialCombatPhase::Grounded);
+	TestFalse(TEXT("落地后清空已消费标记"), AerialCombat.GetSnapshot().bComboConsumed);
+	const int32 ResetSerial = AerialCombat.ResetComboUsage();
+	TestTrue(TEXT("显式重置应递增 Cycle Serial"), ResetSerial > CycleSerial);
+	TestEqual(TEXT("显式重置后重新 Eligible"), AerialCombat.GetSnapshot().Phase, EADAerialCombatPhase::Eligible);
+
+	FADAerialCombatStateMachine FailedHandoffCombat;
+	const int32 FailedHandoffCycle = FailedHandoffCombat.OpenAirborneOpportunity();
+	TestTrue(TEXT("失败交接场景首段应开始"), FailedHandoffCombat.BeginAction(StartSettings, FirstActionSerial));
+	TestTrue(TEXT("失败交接场景应准备 Handoff"),
+		FailedHandoffCombat.PrepareHandoff(FirstActionSerial, SameFamilyContinueSettings.ComboFamilyTag));
+	TestTrue(TEXT("旧动作结束后仍可识别失败交接"), FailedHandoffCombat.EndAction(FirstActionSerial));
+	TestTrue(TEXT("目标激活失败应回滚到下坠"), FailedHandoffCombat.AbortHandoff(FirstActionSerial));
+	TestEqual(TEXT("失败交接必须处于 Descending"), FailedHandoffCombat.GetSnapshot().Phase, EADAerialCombatPhase::Descending);
+	TestFalse(TEXT("失败交接后旧回调不得改变状态"),
+		FailedHandoffCombat.BeginDescent(FailedHandoffCycle, FirstActionSerial));
 
 	return true;
 }

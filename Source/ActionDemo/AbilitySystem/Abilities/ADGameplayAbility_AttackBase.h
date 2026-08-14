@@ -21,6 +21,13 @@ class ACTIONDEMO_API UADGameplayAbility_AttackBase : public UADGameplayAbility
 public:
 	UADGameplayAbility_AttackBase();
 
+	virtual bool CanActivateAbility(
+		const FGameplayAbilitySpecHandle Handle,
+		const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayTagContainer* SourceTags = nullptr,
+		const FGameplayTagContainer* TargetTags = nullptr,
+		FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
+
 	virtual void ActivateAbility(
 		const FGameplayAbilitySpecHandle Handle,
 		const FGameplayAbilityActorInfo* ActorInfo,
@@ -58,8 +65,17 @@ protected:
 	/** 等待攻击完成动画通知事件。 */
 	void StartAttackFinishedEventTask();
 
+	/** 空中动作等待攻击段与下坠尾段的分界事件。 */
+	void StartAerialDescentEventTask();
+
+	/** 下落攻击 Montage 启动成功后，以当前双 Serial 立即锁入下坠。 */
+	bool BeginImmediateAerialDescent();
+
+	/** 落地后从循环下坠切换到收尾 Section；成功时继续持有动作直到完成通知。 */
+	bool TryEnterLandingSection();
+
 	/** 取消 Ability 时停止当前攻击 Montage，避免状态已切换但旧动画仍播放。 */
-	void StopAttackMontage() const;
+	void StopAttackMontage(float OverrideBlendOutTime = -1.0f) const;
 
 	/** 启动自动结束任务。 */
 	void StartAttackTimelineTasks(float AttackDuration);
@@ -71,6 +87,14 @@ protected:
 	/** 攻击完成动画通知回调。 */
 	UFUNCTION()
 	void HandleAttackFinishedEvent(FGameplayEventData Payload);
+
+	UFUNCTION()
+	void HandleAerialDescentEvent(FGameplayEventData Payload);
+
+	void HandleAerialLanded(int32 AirborneCycleSerial, int32 ActionSerial);
+
+	/** 所有异步动画/任务回调在改状态前都必须确认仍持有相同动作 Serial。 */
+	bool IsRegisteredActionCurrent() const;
 
 	/** Montage 播放到末尾但未收到攻击完成通知时只报错，不释放动作。 */
 	UFUNCTION()
@@ -107,4 +131,11 @@ protected:
 	/** 攻击完成事件等待任务。 */
 	UPROPERTY()
 	TObjectPtr<UAbilityTask_WaitGameplayEvent> AttackFinishedEventTask;
+
+	UPROPERTY()
+	TObjectPtr<UAbilityTask_WaitGameplayEvent> AerialDescentEventTask;
+
+	int32 RegisteredAerialCycleSerial = INDEX_NONE;
+	bool bHandlingAerialLanding = false;
+	bool bLandingSectionStarted = false;
 };

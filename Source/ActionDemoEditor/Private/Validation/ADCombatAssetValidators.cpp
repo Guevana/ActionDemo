@@ -2,10 +2,14 @@
 
 #include "AbilitySystem/Data/ADCombatActionData.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
+#include "AbilitySystem/Abilities/ADGameplayAbility_Jump.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/Notifies/ADAnimNotify_AerialDescent.h"
 #include "Animation/Notifies/ADAnimNotify_AttackFinished.h"
 #include "AnimNotifyState_MotionWarping.h"
 #include "Character/Data/ADCharacterDefinition.h"
+#include "Character/Data/ADAerialCombatConfigData.h"
 #include "Input/Data/ADInputConfigData.h"
 #include "RootMotionModifier.h"
 
@@ -24,16 +28,101 @@ EDataValidationResult UADAssetValidator_CombatAction::ValidateLoadedAsset_Implem
 {
 	const UADCombatActionData* ActionData = CastChecked<UADCombatActionData>(InAsset);
 	bool bAnyError = false;
+	const FADAerialActionSettings& AerialSettings = ActionData->AerialSettings;
+	const bool bImmediateLoopDescent = AerialSettings.UsesImmediateLoopDescent();
+
+	if (bImmediateLoopDescent && !AerialSettings.IsAerialAction())
+	{
+		bAnyError = true;
+		AssetFails(InAsset, LOCTEXT(
+			"ImmediateDescentRequiresAerialAction",
+			"ImmediateLoopUntilLanding 只能用于 Role 非 None 的空中动作。"));
+	}
+
+	if (bImmediateLoopDescent && (!ActionData->bAutoPlayMontage || ActionData->AttackMontage == nullptr))
+	{
+		bAnyError = true;
+		AssetFails(InAsset, LOCTEXT(
+			"ImmediateDescentRequiresAutoMontage",
+			"ImmediateLoopUntilLanding 必须启用自动播放并配置攻击 Montage。"));
+	}
+
+	if (bImmediateLoopDescent
+		&& (AerialSettings.StartSectionName.IsNone()
+			|| AerialSettings.LoopSectionName.IsNone()
+			|| AerialSettings.LandingSectionName.IsNone()
+			|| AerialSettings.StartSectionName == AerialSettings.LoopSectionName
+			|| AerialSettings.StartSectionName == AerialSettings.LandingSectionName
+			|| AerialSettings.LoopSectionName == AerialSettings.LandingSectionName))
+	{
+		bAnyError = true;
+		AssetFails(InAsset, LOCTEXT(
+			"ImmediateDescentInvalidSectionNames",
+			"下落攻击的 Start、Loop、Landing Section 名必须有效且互不相同。"));
+	}
 
 	if (ActionData->AttackMontage != nullptr && ActionData->bAutoPlayMontage)
 	{
+		const UAnimMontage* Montage = ActionData->AttackMontage;
+		int32 StartSectionIndex = INDEX_NONE;
+		int32 LoopSectionIndex = INDEX_NONE;
+		int32 LandingSectionIndex = INDEX_NONE;
+		if (bImmediateLoopDescent)
+		{
+			StartSectionIndex = Montage->GetSectionIndex(AerialSettings.StartSectionName);
+			LoopSectionIndex = Montage->GetSectionIndex(AerialSettings.LoopSectionName);
+			LandingSectionIndex = Montage->GetSectionIndex(AerialSettings.LandingSectionName);
+			if (StartSectionIndex == INDEX_NONE || LoopSectionIndex == INDEX_NONE || LandingSectionIndex == INDEX_NONE)
+			{
+				bAnyError = true;
+				AssetFails(InAsset, FText::Format(
+					LOCTEXT("ImmediateDescentMissingSections", "下落攻击 Montage {0} 必须包含配置的 Start、Loop 和 Landing Section。"),
+					FText::FromString(GetNameSafe(Montage))));
+			}
+			else
+			{
+				const bool bStartEntersLoop = Montage->CompositeSections[StartSectionIndex].NextSectionName == AerialSettings.LoopSectionName;
+				const bool bLoopRepeats = Montage->CompositeSections[LoopSectionIndex].NextSectionName == AerialSettings.LoopSectionName;
+				if (!bStartEntersLoop || !bLoopRepeats)
+				{
+					bAnyError = true;
+					AssetFails(InAsset, FText::Format(
+						LOCTEXT("ImmediateDescentInvalidSectionFlow", "下落攻击 Montage {0} 必须配置 Start→Loop 且 Loop→Loop。"),
+						FText::FromString(GetNameSafe(Montage))));
+				}
+			}
+		}
+
 		bool bHasAttackFinishedNotify = false;
-		for (const FAnimNotifyEvent& NotifyEvent : ActionData->AttackMontage->Notifies)
+		bool bHasAttackFinishedNotifyInLandingSection = false;
+		bool bHasAttackFinishedNotifyOutsideLandingSection = false;
+		bool bHasAerialDescentNotify = false;
+		bool bHasAerialAnchorWarpNotify = false;
+		for (const FAnimNotifyEvent& NotifyEvent : Montage->Notifies)
 		{
 			if (Cast<UADAnimNotify_AttackFinished>(NotifyEvent.Notify) != nullptr)
 			{
 				bHasAttackFinishedNotify = true;
-				break;
+				if (bImmediateLoopDescent)
+				{
+					const bool bNotifyIsInLandingSection = LandingSectionIndex != INDEX_NONE
+						&& Montage->GetSectionIndexFromPosition(NotifyEvent.GetTriggerTime()) == LandingSectionIndex;
+					bHasAttackFinishedNotifyInLandingSection |= bNotifyIsInLandingSection;
+					bHasAttackFinishedNotifyOutsideLandingSection |= !bNotifyIsInLandingSection;
+				}
+			}
+			if (Cast<UADAnimNotify_AerialDescent>(NotifyEvent.Notify) != nullptr)
+			{
+				bHasAerialDescentNotify = true;
+			}
+
+			const UAnimNotifyState_MotionWarping* WarpNotify = Cast<UAnimNotifyState_MotionWarping>(NotifyEvent.NotifyStateClass);
+			const URootMotionModifier_Warp* WarpModifier = WarpNotify != nullptr
+				? Cast<URootMotionModifier_Warp>(WarpNotify->RootMotionModifier)
+				: nullptr;
+			if (WarpModifier != nullptr && WarpModifier->WarpTargetName == ADAerialCombat::WarpTargetName)
+			{
+				bHasAerialAnchorWarpNotify = true;
 			}
 		}
 
@@ -45,16 +134,63 @@ EDataValidationResult UADAssetValidator_CombatAction::ValidateLoadedAsset_Implem
 				FText::FromString(GetNameSafe(ActionData->AttackMontage))));
 		}
 
+		if (bImmediateLoopDescent
+			&& (!bHasAttackFinishedNotifyInLandingSection || bHasAttackFinishedNotifyOutsideLandingSection))
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("ImmediateDescentFinishedOutsideLanding", "下落攻击 Montage {0} 的 AD Attack Finished 只能放在 Landing Section 内。"),
+				FText::FromString(GetNameSafe(Montage))));
+		}
+
+		if (AerialSettings.RequiresDescentNotify() && !bHasAerialDescentNotify)
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("MissingAerialDescent", "空中攻击 Montage {0} 缺少 AD Aerial Descent 通知，运行时无法锁定下坠阶段。"),
+				FText::FromString(GetNameSafe(ActionData->AttackMontage))));
+		}
+
+		if (AerialSettings.IsAerialAction()
+			&& AerialSettings.bNormalizeHeightOnStart
+			&& !bHasAerialAnchorWarpNotify)
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("MissingAerialAnchorWarp", "空中攻击 Montage {0} 启用了高度校准，但缺少 Warp Target 为 AerialAnchor 的 Motion Warping Notify。"),
+				FText::FromString(GetNameSafe(ActionData->AttackMontage))));
+		}
+
+		if (AerialSettings.IsAerialAction())
+		{
+			for (const FSlotAnimationTrack& SlotTrack : ActionData->AttackMontage->SlotAnimTracks)
+			{
+				for (const FAnimSegment& Segment : SlotTrack.AnimTrack.AnimSegments)
+				{
+					const UAnimSequence* Sequence = Cast<UAnimSequence>(Segment.GetAnimReference());
+					if (Sequence != nullptr && !Sequence->bEnableRootMotion)
+					{
+						bAnyError = true;
+						AssetFails(InAsset, FText::Format(
+							LOCTEXT("AerialSequenceRootMotionDisabled", "空中 Montage 引用的序列 {0} 未启用 Root Motion，Z 轴位移不会由动画驱动。"),
+							FText::FromString(GetNameSafe(Sequence))));
+					}
+				}
+			}
+		}
+
 		if (ActionData->bUpdateLockOnWarpTargetOnCommit && !ActionData->LockOnWarpTargetName.IsNone())
 		{
-			for (const FAnimNotifyEvent& NotifyEvent : ActionData->AttackMontage->Notifies)
+			for (const FAnimNotifyEvent& NotifyEvent : Montage->Notifies)
 			{
 				const UAnimNotifyState_MotionWarping* WarpNotify = Cast<UAnimNotifyState_MotionWarping>(NotifyEvent.NotifyStateClass);
 				const URootMotionModifier_Warp* WarpModifier = WarpNotify != nullptr ? Cast<URootMotionModifier_Warp>(WarpNotify->RootMotionModifier) : nullptr;
 				if (WarpModifier != nullptr)
 				{
 					const FName NotifyWarpTargetName = WarpModifier->WarpTargetName;
-					if (!NotifyWarpTargetName.IsNone() && NotifyWarpTargetName != ActionData->LockOnWarpTargetName)
+					const bool bKnownAerialTarget = AerialSettings.IsAerialAction()
+						&& NotifyWarpTargetName == ADAerialCombat::WarpTargetName;
+					if (!NotifyWarpTargetName.IsNone() && NotifyWarpTargetName != ActionData->LockOnWarpTargetName && !bKnownAerialTarget)
 					{
 						AssetWarning(InAsset, FText::Format(
 							LOCTEXT("WarpTargetMismatch", "Motion Warping Notify 的 Warp Target 名 {0} 与 ActionData 配置 {1} 不一致，锁定修正不会生效。"),
@@ -64,6 +200,12 @@ EDataValidationResult UADAssetValidator_CombatAction::ValidateLoadedAsset_Implem
 				}
 			}
 		}
+	}
+
+	if (AerialSettings.IsAerialAction() && !AerialSettings.ComboFamilyTag.IsValid())
+	{
+		bAnyError = true;
+		AssetFails(InAsset, LOCTEXT("MissingAerialComboFamily", "空中动作必须配置 ComboFamilyTag，运行时据此禁止 Common/Burst 跨族续段。"));
 	}
 
 	if (ActionData->CancelRules.IsEmpty())
@@ -178,6 +320,22 @@ EDataValidationResult UADAssetValidator_CharacterDefinition::ValidateLoadedAsset
 		AssetFails(InAsset, LOCTEXT("MissingAttributeSetClass", "CharacterDefinition 未指定 AttributeSetClass，角色无法完成属性初始化。"));
 	}
 
+	if (const UADAerialCombatConfigData* AerialConfig = Definition->AerialCombatConfig)
+	{
+		if (AerialConfig->FixedJumpHeight <= 0.0f
+			|| AerialConfig->TargetGroundClearance <= 0.0f
+			|| AerialConfig->FloorProbeDistance <= 0.0f
+			|| AerialConfig->LandingDetectionDistance <= 0.0f
+			|| AerialConfig->ImmediateLoopMinimumDescentSpeed <= 0.0f
+			|| AerialConfig->LandingMontageBlendOutTime < 0.0f)
+		{
+			bAnyError = true;
+			AssetFails(InAsset, LOCTEXT(
+				"InvalidAerialCombatConfig",
+				"AerialCombatConfig 的固定跳跃高度、目标离地高度、探地距离、落地检测距离和循环下落最小速度必须大于 0，落地混出时间不得小于 0。"));
+		}
+	}
+
 	TSet<const UADAbilitySet*> SeenAbilitySets;
 	TSet<UClass*> GrantedAbilityClasses;
 	TSet<FGameplayTag> GrantedInputTags;
@@ -258,6 +416,67 @@ EDataValidationResult UADAssetValidator_CharacterDefinition::ValidateLoadedAsset
 				if (AbilityCDO->AbilityTag.IsValid())
 				{
 					AbilityActionTags.Add(AbilityClass, AbilityCDO->AbilityTag);
+				}
+
+				if (const UADGameplayAbility_Jump* JumpCDO = Cast<UADGameplayAbility_Jump>(AbilityCDO))
+				{
+					const UAnimMontage* StandingMontage = JumpCDO->GetStandingJumpMontage();
+					const UAnimMontage* ForwardMontage = JumpCDO->GetForwardJumpMontage();
+					if (StandingMontage == nullptr || ForwardMontage == nullptr)
+					{
+						bAnyError = true;
+						AssetFails(InAsset, FText::Format(
+							LOCTEXT("JumpMontageMissing", "Jump Ability {0} 必须同时配置原地跳和有移动输入时的前跳 Montage。"),
+							FText::FromString(GetNameSafe(AbilityClass))));
+					}
+					else if (StandingMontage == ForwardMontage)
+					{
+						bAnyError = true;
+						AssetFails(InAsset, FText::Format(
+							LOCTEXT("JumpMontagesIdentical", "Jump Ability {0} 的原地跳和前跳不能引用同一个 Montage。"),
+							FText::FromString(GetNameSafe(AbilityClass))));
+					}
+
+					auto ValidateJumpRootMotion = [this, InAsset, &bAnyError, AbilityClass](const UAnimMontage* Montage)
+					{
+						if (Montage == nullptr)
+						{
+							return;
+						}
+
+						bool bHasSequence = false;
+						for (const FSlotAnimationTrack& SlotTrack : Montage->SlotAnimTracks)
+						{
+							for (const FAnimSegment& Segment : SlotTrack.AnimTrack.AnimSegments)
+							{
+								const UAnimSequence* Sequence = Cast<UAnimSequence>(Segment.GetAnimReference());
+								if (Sequence == nullptr)
+								{
+									continue;
+								}
+								bHasSequence = true;
+								if (!Sequence->bEnableRootMotion)
+								{
+									bAnyError = true;
+									AssetFails(InAsset, FText::Format(
+										LOCTEXT("JumpSequenceRootMotionDisabled", "Jump Ability {0} 的 Montage {1} 引用序列 {2}，但该序列未启用 Root Motion。"),
+										FText::FromString(GetNameSafe(AbilityClass)),
+										FText::FromString(GetNameSafe(Montage)),
+										FText::FromString(GetNameSafe(Sequence))));
+								}
+							}
+						}
+						if (!bHasSequence)
+						{
+							bAnyError = true;
+							AssetFails(InAsset, FText::Format(
+								LOCTEXT("JumpMontageEmpty", "Jump Ability {0} 的 Montage {1} 没有可播放的 Animation Sequence。"),
+								FText::FromString(GetNameSafe(AbilityClass)),
+								FText::FromString(GetNameSafe(Montage))));
+						}
+					};
+					ValidateJumpRootMotion(StandingMontage);
+					ValidateJumpRootMotion(ForwardMontage);
 				}
 			}
 		}

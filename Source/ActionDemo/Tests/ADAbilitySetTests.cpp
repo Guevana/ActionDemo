@@ -4,6 +4,7 @@
 
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_Dodge.h"
+#include "AbilitySystem/Abilities/ADGameplayAbility_Jump.h"
 #include "AbilitySystem/Data/ADAbilitySet.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Character/Data/ADCharacterDefinition.h"
@@ -50,6 +51,43 @@ bool FADDodgeMontageSelectionTest::RunTest(const FString& Parameters)
 		TEXT("无移动输入的完美闪避应选择后向 Montage"),
 		UADGameplayAbility_Dodge::ResolveDodgeMontageType(false, true),
 		EADDodgeMontageType::PerfectBackward);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADJumpMontageSelectionTest,
+	"ActionDemo.AbilitySystem.JumpMontageSelection",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADJumpMontageSelectionTest::RunTest(const FString& Parameters)
+{
+	TestTrue(
+		TEXT("有效 Pending 输入应优先决定前跳方向"),
+		UADGameplayAbility_Jump::ResolveJumpInputDirection(
+			FVector(3.0f, 4.0f, 2.0f), FVector(-2.0f, 0.0f, 0.0f), FVector::ZeroVector)
+			.Equals(FVector(0.6f, 0.8f, 0.0f)));
+	TestTrue(
+		TEXT("Pending 小于阈值时应回退上一帧移动输入"),
+		UADGameplayAbility_Jump::ResolveJumpInputDirection(
+			FVector(0.01f, 0.0f, 0.0f), FVector(0.0f, -2.0f, 4.0f), FVector::ZeroVector, 0.1f)
+			.Equals(FVector(0.0f, -1.0f, 0.0f)));
+	TestTrue(
+		TEXT("输入向量均被消费时应回退当前加速度"),
+		UADGameplayAbility_Jump::ResolveJumpInputDirection(
+			FVector::ZeroVector, FVector::ZeroVector, FVector(5.0f, 0.0f, 9.0f))
+			.Equals(FVector::ForwardVector));
+	TestTrue(
+		TEXT("没有移动输入时应返回零方向"),
+		UADGameplayAbility_Jump::ResolveJumpInputDirection(
+			FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector).IsNearlyZero());
+	TestEqual(
+		TEXT("有移动输入应选择前跳 Montage"),
+		UADGameplayAbility_Jump::ResolveJumpMontageType(true),
+		EADJumpMontageType::Forward);
+	TestEqual(
+		TEXT("没有移动输入应选择原地跳 Montage"),
+		UADGameplayAbility_Jump::ResolveJumpMontageType(false),
+		EADJumpMontageType::Standing);
 	return true;
 }
 

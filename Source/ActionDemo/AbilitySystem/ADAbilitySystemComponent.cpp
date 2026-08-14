@@ -3,8 +3,10 @@
 
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
+#include "AbilitySystem/Data/ADCombatActionData.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Components/Combat/ADCombatComponent.h"
+#include "Components/Combat/ADAerialCombatComponent.h"
 #include "GameplayAbilitySpec.h"
 
 bool UADAbilitySystemComponent::TryActivateAbilityByInputTag(const FGameplayTag& InputTag, bool bHighPriorityCancelInput)
@@ -75,6 +77,26 @@ bool UADAbilitySystemComponent::TryActivateAbilitySpecWithCancelCheck(
 	const UADGameplayAbility* AbilityCDO = Cast<UADGameplayAbility>(AbilitySpec.Ability);
 	const AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActor());
 	UADCombatComponent* CombatComponent = Character != nullptr ? Character->GetCombatComponent() : nullptr;
+	UADAerialCombatComponent* AerialComponent = Character != nullptr ? Character->GetAerialCombatComponent() : nullptr;
+	const UADGameplayAbility_AttackBase* TargetAttackCDO = Cast<UADGameplayAbility_AttackBase>(AbilityCDO);
+	const FADAerialActionSettings* TargetAerialSettings = TargetAttackCDO != nullptr && TargetAttackCDO->ActionData != nullptr
+		? &TargetAttackCDO->ActionData->AerialSettings
+		: nullptr;
+
+	// 必须先做目标自身的可激活预检，再取消旧动作；否则被空连锁定或标签阻挡的目标会误杀当前攻击。
+	if (AbilitySpec.Ability == nullptr
+		|| !AbilitySpec.Ability->CanActivateAbility(AbilitySpec.Handle, AbilityActorInfo.Get()))
+	{
+		return false;
+	}
+
+	if (TargetAerialSettings != nullptr && TargetAerialSettings->IsAerialAction()
+		&& (AerialComponent == nullptr || !AerialComponent->CanBeginAerialAction(*TargetAerialSettings)))
+	{
+		return false;
+	}
+
+	int32 PreparedOutgoingAerialSerial = INDEX_NONE;
 
 	if (CombatComponent != nullptr && CombatComponent->HasActiveAction() && AbilityCDO != nullptr && AbilityCDO->bRequiresActionCancelRule)
 	{
@@ -99,12 +121,30 @@ bool UADAbilitySystemComponent::TryActivateAbilitySpecWithCancelCheck(
 
 		if (CancelDecision.bShouldCancelCurrentAction)
 		{
+			if (TargetAerialSettings != nullptr
+				&& TargetAerialSettings->Role == EADAerialActionRole::ContinueCombo
+				&& AerialComponent != nullptr)
+			{
+				PreparedOutgoingAerialSerial = AerialComponent->GetSnapshot().ActiveActionSerial;
+				if (!AerialComponent->PrepareAerialHandoff(
+					PreparedOutgoingAerialSerial,
+					TargetAerialSettings->ComboFamilyTag))
+				{
+					return false;
+				}
+			}
+
 			CombatComponent->SetPendingCancelBlendOutOverride(CancelDecision.MatchedRule.OverrideCancelMontageBlendOutTime);
 			CancelActiveAttackAbilities();
 		}
 	}
 
-	return TryActivateAbility(AbilitySpec.Handle);
+	const bool bActivated = TryActivateAbility(AbilitySpec.Handle);
+	if (!bActivated && PreparedOutgoingAerialSerial != INDEX_NONE && AerialComponent != nullptr)
+	{
+		AerialComponent->AbortAerialHandoff(PreparedOutgoingAerialSerial);
+	}
+	return bActivated;
 }
 
 bool UADAbilitySystemComponent::CancelActiveAttackAbilities()

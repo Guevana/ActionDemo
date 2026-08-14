@@ -37,6 +37,7 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Dodge, "Ability.Dodge");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_LockTarget, "Ability.LockTarget");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Hit_React, "Ability.Hit.React");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_Jump, "Ability.Jump");
 	
 	UE_DEFINE_GAMEPLAY_TAG(Data_DamageAmount, "Data.DamageAmount");
 	
@@ -47,9 +48,11 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Event_Target_Locked, "Event.Target.Locked");
 	UE_DEFINE_GAMEPLAY_TAG(Event_Target_Unlocked, "Event.Target.Unlocked");
 	UE_DEFINE_GAMEPLAY_TAG(Event_Dodge_Finished, "Event.Dodge.Finished");
+	UE_DEFINE_GAMEPLAY_TAG(Event_Aerial_Descent, "Event.Aerial.Descent");
 
 	UE_DEFINE_GAMEPLAY_TAG(Input_Attack_Light, "Input.Attack.Light");
 	UE_DEFINE_GAMEPLAY_TAG(Input_Dodge, "Input.Dodge");
 	UE_DEFINE_GAMEPLAY_TAG(Input_Skill, "Input.Skill");
 	UE_DEFINE_GAMEPLAY_TAG(Input_LockTarget, "Input.LockTarget");
+	UE_DEFINE_GAMEPLAY_TAG(Input_Jump, "Input.Jump");
 }

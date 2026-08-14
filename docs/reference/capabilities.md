@@ -12,5 +12,6 @@
 | 动作 Serial、窗口动画来源隔离、取消规则与输入缓冲 | 已验收 | `Automation RunTests ActionDemo` |
 | CombatTestMap 基础战斗场地 | 已验收 | 地图加载、NavMesh 与三名敌人 PIE 冒烟 |
 | ActionData、InputConfig、CharacterDefinition 资产校验规则 | C++ 首版 | DataValidation；规则见 [testing.md](testing.md) |
+| 通用空战会话、任意段数连段族、Jump 接入口与根运动落地 | C++ 首版 | `ActionDemo.Combat.Aerial.StateTransition`；编辑器资产接线后进行 PIE 验收 |
 
 状态词的精确定义由 [`terminology.yml`](../_meta/terminology.yml) 维护。

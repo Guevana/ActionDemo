@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Components/Combat/ADAerialCombatTypes.h"
 #include "Components/Combat/ADCombatCancelTypes.h"
 #include "Engine/DataAsset.h"
 #include "ADCombatActionData.generated.h"
@@ -43,6 +44,10 @@ public:
 	/** 当前动作允许被哪些输入或 Ability 取消。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Cancel")
 	TArray<FADCombatCancelRule> CancelRules;
+
+	/** 当前动作在空战连段中的职责；角色空战组件据此维护机会、族与 Serial。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Aerial")
+	FADAerialActionSettings AerialSettings;
 
 	/** 命中后由目标侧受击 Ability 应用的伤害 GameplayEffect。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Damage")

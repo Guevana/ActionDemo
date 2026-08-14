@@ -45,6 +45,7 @@
 | `Ability.Dodge` | 闪避 Ability 身份 |
 | `Ability.LockTarget` | 锁敌 Ability 身份 |
 | `Ability.Hit.React` | 受击 Ability 身份 |
+| `Ability.Jump` | 固定高度跳跃 Ability 身份 |
 
 ## 输入、事件与数据
 
@@ -54,6 +55,7 @@
 | `Event.Defense.PerfectDodge` | 极限闪避成功事件 |
 | `Event.Attack.Finished` | 攻击完成通知事件 |
 | `Event.Dodge.Finished` | 闪避段完成并进入移动/站定衔接的通知事件 |
+| `Event.Aerial.Descent` | 空中攻击段结束并进入锁定下坠尾段 |
 | `Event.Hit.Confirm` | 命中确认事件 |
 | `Event.Hit.React` | 伤害接收器发送给具体反应 Ability 的事件 |
 | `Event.Target.Locked` | 目标锁定事件预留语义 |
@@ -62,6 +64,7 @@
 | `Input.Dodge` | 闪避输入语义 |
 | `Input.Skill` | 技能输入语义 |
 | `Input.LockTarget` | 锁敌输入语义 |
+| `Input.Jump` | 固定高度跳跃输入语义 |
 <!-- contract:gameplay-tags:end -->
 
 标签是否拥有运行时消费者以源码和资产为准；未接入的预留语义由 [roadmap](../plans/roadmap.md) 决定是否进入具体功能范围。
