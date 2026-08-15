@@ -32,7 +32,7 @@
 |---|---|---|
 | `UADCombatActionData` | 自动播放 Montage 缺 `AD Attack Finished`；取消规则无匹配字段 | 没有取消规则；MotionWarping Target 名不一致 |
 | `UADInputConfigData` | 绑定缺 InputAction/InputTag；MappingContext 为空 | InputTag 重复 |
-| GameplayAbility Blueprint | JumpHeight 非正数、Jump 缺两类 Montage；空攻缺连段族/自动 Montage/`AD Aerial Descent`/Root Motion；下落攻击 Section 名为空或重名、缺已配置 Section、循环拓扑错误、Start 内下降通知不是恰好一个，或完成通知不在所配 End | — |
+| GameplayAbility Blueprint | JumpHeight 非正数、Jump 缺两类 Montage；空攻缺连段族/自动 Montage/`AD Aerial Descent`/Root Motion；下落攻击 Section 名为空或重名、缺已配置 Section、循环拓扑错误、Start 内下降通知不是恰好一个，或完成通知不在所配 End；疾跑缺 SprintEffectClass 或 SprintSpeedBonus 非正 | — |
 | `UADCharacterDefinition` | 缺 AttributeSet、空/重复授予、敌人 Definition 引用玩家角色目录 Ability、DirectAbility 无授予闭环、AbilitySet 动作映射缺失/不一致、已授予 Ability 配置无效、空启动 GE、无效初始武器索引 | — |
 
 新增“配错会静默失效”的资产字段时，应同步增加校验规则，并把规则写入本表和文档契约。

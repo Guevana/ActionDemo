@@ -9,6 +9,8 @@ UADBaseAttributeSet::UADBaseAttributeSet()
 	InitAttackPower(0.0f);
 	InitDefense(0.0f);
 	InitToughness(0.0f);
+	// 兜底步行速度，运行时以 CharacterMovement 当前 MaxWalkSpeed 种子覆盖，见 ADCharacterBase::InitializeAbilityActorInfo。
+	InitMoveSpeed(600.0f);
 }
 
 void UADBaseAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue)
@@ -34,6 +36,11 @@ void UADBaseAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute
 	else if (Attribute == GetToughnessAttribute())
 	{
 		NewValue = FMath::Max(0.0f, NewValue);
+	}
+	else if (Attribute == GetMoveSpeedAttribute())
+	{
+		// 移动速度不得归零，否则角色无法移动。
+		NewValue = FMath::Max(1.0f, NewValue);
 	}
 }
 
@@ -61,5 +68,9 @@ void UADBaseAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCall
 	else if (Data.EvaluatedData.Attribute == GetToughnessAttribute())
 	{
 		SetToughness(FMath::Max(0.0f, GetToughness()));
+	}
+	else if (Data.EvaluatedData.Attribute == GetMoveSpeedAttribute())
+	{
+		SetMoveSpeed(FMath::Max(1.0f, GetMoveSpeed()));
 	}
 }

@@ -199,6 +199,15 @@ void AADCharacterBase::InitializeAbilityActorInfo()
 		{
 			AttributeSet = RegisteredBaseAttributeSet;
 		}
+
+		// 以 CharacterMovement 当前 MaxWalkSpeed 种子 MoveSpeed（尊重蓝图自定义步行速度）。
+		// 必须在 BindAttributeDelegates 之前执行，避免种子写入触发一次多余的属性回调。
+		if (AttributeSet != nullptr && GetCharacterMovement() != nullptr)
+		{
+			AbilitySystemComponent->SetNumericAttributeBase(
+				UADBaseAttributeSet::GetMoveSpeedAttribute(),
+				GetCharacterMovement()->MaxWalkSpeed);
+		}
 	}
 
 	// ActorInfo 允许重复刷新：Possess 之后 Controller 变化需要同步进 ActorInfo。
@@ -206,6 +215,12 @@ void AADCharacterBase::InitializeAbilityActorInfo()
 
 	// 属性监听在属性集就绪后立即绑定（幂等），保证任何入口后续应用的启动 GE 都能被观察到。
 	BindAttributeDelegates();
+
+	// 建立 CharacterMovement 与 MoveSpeed 的初始不变量（种子后二者应已相等，此处幂等兜底）。
+	if (AttributeSet != nullptr && GetCharacterMovement() != nullptr)
+	{
+		GetCharacterMovement()->MaxWalkSpeed = AttributeSet->GetMoveSpeed();
+	}
 }
 
 UStateTreeComponent* AADCharacterBase::GetDefinitionStateTreeComponent() const
@@ -379,6 +394,9 @@ void AADCharacterBase::BindAttributeDelegates()
 	AbilitySystemComponent
 		->GetGameplayAttributeValueChangeDelegate(UADBaseAttributeSet::GetToughnessAttribute())
 		.AddUObject(this, &AADCharacterBase::HandleToughnessChanged);
+	AbilitySystemComponent
+		->GetGameplayAttributeValueChangeDelegate(UADBaseAttributeSet::GetMoveSpeedAttribute())
+		.AddUObject(this, &AADCharacterBase::HandleMoveSpeedChanged);
 	bAttributeDelegatesBound = true;
 }
 
@@ -410,6 +428,17 @@ void AADCharacterBase::HandleDefenseChanged(const FOnAttributeChangeData& Change
 void AADCharacterBase::HandleToughnessChanged(const FOnAttributeChangeData& ChangeData)
 {
 	OnToughnessChanged.Broadcast(ChangeData.OldValue, ChangeData.NewValue);
+}
+
+void AADCharacterBase::HandleMoveSpeedChanged(const FOnAttributeChangeData& ChangeData)
+{
+	OnMoveSpeedChanged.Broadcast(ChangeData.OldValue, ChangeData.NewValue);
+
+	// MoveSpeed 是移动速度唯一事实源；GE 修改后把结果同步给 CharacterMovement。
+	if (UCharacterMovementComponent* MovementComponent = GetCharacterMovement())
+	{
+		MovementComponent->MaxWalkSpeed = FMath::Max(0.0f, ChangeData.NewValue);
+	}
 }
 
 void AADCharacterBase::HandleDeath_Implementation()

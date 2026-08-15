@@ -11,6 +11,7 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(State_Combat_BurstStyle, "State.Combat.BurstStyle");
 	UE_DEFINE_GAMEPLAY_TAG(State_Dodge_Perfect, "State.Dodge.Perfect");
 	UE_DEFINE_GAMEPLAY_TAG(State_Hit_React, "State.Hit.React");
+	UE_DEFINE_GAMEPLAY_TAG(State_Sprint, "State.Sprint");
 	UE_DEFINE_GAMEPLAY_TAG(Status_Invincible, "Status.Invincible");
 
 	UE_DEFINE_GAMEPLAY_TAG(Window_Combo, "Window.Combo");
@@ -38,8 +39,10 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Ability_LockTarget, "Ability.LockTarget");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Hit_React, "Ability.Hit.React");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Jump, "Ability.Jump");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_Sprint, "Ability.Sprint");
 	
 	UE_DEFINE_GAMEPLAY_TAG(Data_DamageAmount, "Data.DamageAmount");
+	UE_DEFINE_GAMEPLAY_TAG(Data_SprintSpeedBonus, "Data.SprintSpeedBonus");
 	
 	UE_DEFINE_GAMEPLAY_TAG(Event_Defense_PerfectDodge, "Event.Defense.PerfectDodge");
 	UE_DEFINE_GAMEPLAY_TAG(Event_Attack_Finished, "Event.Attack.Finished");
@@ -55,4 +58,5 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Input_Skill, "Input.Skill");
 	UE_DEFINE_GAMEPLAY_TAG(Input_LockTarget, "Input.LockTarget");
 	UE_DEFINE_GAMEPLAY_TAG(Input_Jump, "Input.Jump");
+	UE_DEFINE_GAMEPLAY_TAG(Input_Sprint, "Input.Sprint");
 }

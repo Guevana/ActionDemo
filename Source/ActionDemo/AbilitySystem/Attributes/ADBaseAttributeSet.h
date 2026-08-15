@@ -50,4 +50,10 @@ public:
 
 	AD_ATTRIBUTE_ACCESSORS(UADBaseAttributeSet, Toughness)
 
+	/** 基础移动速度，作为 CharacterMovement.MaxWalkSpeed 的唯一事实源；疾跑等临时加速由 GE 修改本属性。 */
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Attributes")
+	FGameplayAttributeData MoveSpeed;
+
+	AD_ATTRIBUTE_ACCESSORS(UADBaseAttributeSet, MoveSpeed)
+
 };

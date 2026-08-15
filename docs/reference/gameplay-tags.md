@@ -16,6 +16,7 @@
 | `State.Combat.BurstStyle` | StateTree 爆发风格层级 | StateTree 资产 |
 | `State.Dodge.Perfect` | 极限闪避判定窗口 | Dodge Ability |
 | `State.Hit.React` | 受击硬直 | HitReact Ability |
+| `State.Sprint` | 疾跑状态 | Sprint Ability |
 | `Status.Invincible` | 无敌帧 | Dodge Ability |
 | `Window.Combo` | 连段衔接窗口 | CombatComponent |
 | `Window.Cancel.Action` | 动作取消窗口 | CombatComponent |
@@ -46,12 +47,14 @@
 | `Ability.LockTarget` | 锁敌 Ability 身份 |
 | `Ability.Hit.React` | 受击 Ability 身份 |
 | `Ability.Jump` | 固定高度跳跃 Ability 身份 |
+| `Ability.Sprint` | 疾跑 Ability 身份 |
 
 ## 输入、事件与数据
 
 | Tag | 用途 |
 |---|---|
 | `Data.DamageAmount` | ReceiveHit 已结算的明确伤害 SetByCaller |
+| `Data.SprintSpeedBonus` | 疾跑加速数值 SetByCaller 键 |
 | `Event.Defense.PerfectDodge` | 极限闪避成功事件 |
 | `Event.Attack.Finished` | 攻击完成通知事件 |
 | `Event.Dodge.Finished` | 闪避段完成并进入移动/站定衔接的通知事件 |
@@ -65,6 +68,7 @@
 | `Input.Skill` | 技能输入语义 |
 | `Input.LockTarget` | 锁敌输入语义 |
 | `Input.Jump` | 固定高度跳跃输入语义 |
+| `Input.Sprint` | 疾跑输入语义 |
 <!-- contract:gameplay-tags:end -->
 
 标签是否拥有运行时消费者以源码和资产为准；未接入的预留语义由 [roadmap](../plans/roadmap.md) 决定是否进入具体功能范围。

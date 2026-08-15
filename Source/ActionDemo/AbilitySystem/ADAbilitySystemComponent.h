@@ -29,6 +29,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Ability")
 	bool CancelActiveAttackAbilities();
 
+	/** 取消所有 InputTag 精确匹配且当前活跃的 Ability；用于按住式动作（如疾跑）的松开取消。 */
+	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Ability")
+	bool CancelAbilityByInputTag(const FGameplayTag& InputTag);
+
 protected:
 	/** 在已授予 Ability 中激活第一个满足谓词的实例；bCancelWhenActiveAndRepeatable 控制重复输入取消语义。 */
 	bool TryActivateFirstMatchingSpec(

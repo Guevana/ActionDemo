@@ -149,6 +149,17 @@ void AADPlayerController::RebindConfiguredCombatInputActions()
 			this,
 			GET_FUNCTION_NAME_CHECKED(AADPlayerController, Ability_HandleConfiguredCombatInput));
 		ConfiguredCombatInputBindingHandles.Add(InputBinding.GetHandle());
+
+		// 按住式动作（如疾跑）额外绑定松开事件，取消由该 InputTag 激活的 Ability。
+		if (Binding.bCancelAbilityOnRelease)
+		{
+			const FEnhancedInputActionEventBinding& ReleaseBinding = EnhancedInputComponent->BindAction(
+				Binding.InputAction.Get(),
+				ETriggerEvent::Completed,
+				this,
+				GET_FUNCTION_NAME_CHECKED(AADPlayerController, Ability_HandleConfiguredCombatInputReleased));
+			ConfiguredCombatInputBindingHandles.Add(ReleaseBinding.GetHandle());
+		}
 	}
 }
 
@@ -203,6 +214,30 @@ void AADPlayerController::Ability_HandleConfiguredCombatInput(
 			}
 		}
 		break;
+	}
+}
+
+void AADPlayerController::Ability_HandleConfiguredCombatInputReleased(
+	FInputActionValue ActionValue,
+	float ElapsedTime,
+	float TriggeredTime,
+	const UInputAction* SourceAction)
+{
+	if (SourceAction == nullptr)
+	{
+		return;
+	}
+
+	const FADAbilityInputBinding* Binding = FindInputBindingByAction(SourceAction);
+	AADPlayerCharacter* PlayerCharacter = GetControlledPlayerCharacter();
+	if (Binding == nullptr || !Binding->bCancelAbilityOnRelease || !Binding->InputTag.IsValid() || PlayerCharacter == nullptr)
+	{
+		return;
+	}
+
+	if (UADAbilitySystemComponent* AbilitySystemComponent = PlayerCharacter->GetADAbilitySystemComponent())
+	{
+		AbilitySystemComponent->CancelAbilityByInputTag(Binding->InputTag);
 	}
 }
 

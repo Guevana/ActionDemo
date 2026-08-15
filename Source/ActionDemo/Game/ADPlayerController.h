@@ -87,6 +87,10 @@ protected:
 	UFUNCTION()
 	void Ability_HandleConfiguredCombatInput(FInputActionValue ActionValue, float ElapsedTime, float TriggeredTime, const UInputAction* SourceAction);
 
+	/** 松开按住式输入时，取消由同一 InputTag 激活的 Ability（如疾跑）。 */
+	UFUNCTION()
+	void Ability_HandleConfiguredCombatInputReleased(FInputActionValue ActionValue, float ElapsedTime, float TriggeredTime, const UInputAction* SourceAction);
+
 	void BindConfiguredInputActions();
 	void RebindConfiguredCombatInputActions();
 	void InitializeConfiguredInputMappings();

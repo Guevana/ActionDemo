@@ -1,10 +1,12 @@
 #include "Validation/ADCombatAssetValidators.h"
 
 #include "AbilitySystem/Data/ADCombatActionData.h"
+#include "AbilitySystem/Effects/ADGameplayEffect_Sprint.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_AerialAttackBase.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_Jump.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_LandingAttack.h"
+#include "AbilitySystem/Abilities/ADGameplayAbility_Sprint.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/Notifies/ADAnimNotify_AerialDescent.h"
@@ -92,6 +94,22 @@ void AddAbilityConfigurationErrors(const UADGameplayAbility* AbilityCDO, TArray<
 		}
 		AddRootMotionErrors(StandingMontage, AbilityName, TEXT("Standing Jump"), OutErrors);
 		AddRootMotionErrors(ForwardMontage, AbilityName, TEXT("Forward Jump"), OutErrors);
+	}
+
+	if (const UADGameplayAbility_Sprint* SprintCDO = Cast<UADGameplayAbility_Sprint>(AbilityCDO))
+	{
+		if (SprintCDO->GetSprintEffectClass() == nullptr)
+		{
+			OutErrors.Add(FText::Format(
+				LOCTEXT("SprintEffectClassMissing", "疾跑 Ability {0} 未配置 SprintEffectClass，激活时不会改变移动速度。"),
+				FText::FromString(AbilityName)));
+		}
+		if (SprintCDO->GetSprintSpeedBonus() <= 0.0f)
+		{
+			OutErrors.Add(FText::Format(
+				LOCTEXT("SprintSpeedBonusInvalid", "疾跑 Ability {0} 的 SprintSpeedBonus 必须大于 0。"),
+				FText::FromString(AbilityName)));
+		}
 	}
 
 	const UADGameplayAbility_AerialAttackBase* AerialCDO = Cast<UADGameplayAbility_AerialAttackBase>(AbilityCDO);

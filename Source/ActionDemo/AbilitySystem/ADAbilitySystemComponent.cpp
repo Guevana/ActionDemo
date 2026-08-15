@@ -176,3 +176,31 @@ bool UADAbilitySystemComponent::CancelActiveAttackAbilities()
 
 	return !AttackAbilityHandlesToCancel.IsEmpty();
 }
+
+bool UADAbilitySystemComponent::CancelAbilityByInputTag(const FGameplayTag& InputTag)
+{
+	if (!InputTag.IsValid())
+	{
+		return false;
+	}
+
+	TArray<FGameplayAbilitySpecHandle> AbilityHandlesToCancel;
+
+	for (const FGameplayAbilitySpec& AbilitySpec : GetActivatableAbilities())
+	{
+		const UADGameplayAbility* AbilityCDO = Cast<UADGameplayAbility>(AbilitySpec.Ability);
+		if (!AbilitySpec.IsActive() || AbilityCDO == nullptr || !AbilityCDO->InputTag.MatchesTagExact(InputTag))
+		{
+			continue;
+		}
+
+		AbilityHandlesToCancel.Add(AbilitySpec.Handle);
+	}
+
+	for (const FGameplayAbilitySpecHandle& AbilityHandle : AbilityHandlesToCancel)
+	{
+		CancelAbilityHandle(AbilityHandle);
+	}
+
+	return !AbilityHandlesToCancel.IsEmpty();
+}

@@ -25,12 +25,14 @@
 | `AbilitySystem/Abilities/ADGameplayAbility_AerialAttackBase.*` | 空战 EntryPolicy/连段族、Cycle/Action 双 Serial、普通空攻下降通知与落地清理 | 下落攻击三阶段协议、段数与跳转 |
 | `AbilitySystem/Abilities/ADGameplayAbility_LandingAttack.*` | 专用三阶段协议；自持可配置的 Start/Loop/End Section 名，Start 先以 Flying 消费升空根运动，下降通知后切 Falling，落地进入 End | 任意段数协议 |
 | `AbilitySystem/Abilities/ADGameplayAbility_Jump.*` | 自持 JumpHeight 的固定高度点按跳跃并打开一次空连机会；按移动输入选择原地/前跳 Montage | 空中攻击段与连段规则 |
+| `AbilitySystem/Abilities/ADGameplayAbility_Sprint.*` | 按住式疾跑：应用/移除疾跑 GE 常驻，数值经 SetByCaller 注入 | 移动速度数值与动画表现 |
 | `AbilitySystem/Abilities/ADGameplayAbility_ReceiveHit.*` | 伤害接收：构造 `FADDamageRequest`、应用明确结算结果、回传 `FADDamageResult`、按映射发送反应事件 | 伤害公式、硬直/Montage 表现 |
 | `AbilitySystem/Abilities/ADGameplayAbility_HitReact.*` | 默认受击反应：消费 `Event.Hit.React`，管理硬直、移动停止、攻击打断与 Montage（重触发安全） | 伤害计算、扣血和结果回传 |
 | `AbilitySystem/Abilities/ADGameplayAbility_Dodge.*` | 闪避：四类 Montage 选择、方向转向、无敌/极限窗口、DodgeFinished 后的移动/站定衔接与任务清理 | Montage 资产配置、攻击威胁预测与取消关系数据 |
 | `AbilitySystem/Abilities/ADGA_Target_Lock.*` | 锁敌开关；目标事实委托 TargetingComponent | 目标选择逻辑 |
-| `AbilitySystem/Attributes/ADBaseAttributeSet.*`（+Player/Enemy 派生） | Health/MaxHealth/AttackPower/Defense/Toughness；Player 加 Stamina/Energy（当前无消费者，占位） | — |
+| `AbilitySystem/Attributes/ADBaseAttributeSet.*`（+Player/Enemy 派生） | Health/MaxHealth/AttackPower/Defense/Toughness/MoveSpeed；Player 加 Stamina/Energy（当前无消费者，占位） | — |
 | `AbilitySystem/Effects/ADGameplayEffect_Damage.*`、`ADDamageExecutionCalculation.*` | 默认即时伤害 GE、无状态 Request→Result 公式边界；GE 消费明确数值 | 受击表现、Health 差值推断 |
+| `AbilitySystem/Effects/ADGameplayEffect_Sprint.*` | 无限时长 MoveSpeed 加法加速 GE，数值经 `Data.SprintSpeedBonus` SetByCaller 注入 | 速度数值配置 |
 | `AbilitySystem/Data/ADCombatActionData.*` | 动作主数据：Montage/时长/伤害/Motion Warping/CancelRules | 空战身份与连段跳转 |
 | `Components/Combat/ADCombatComponent.*` | 动作上下文与 Serial、命名窗口（按标签+来源动画计数）、`FADCombatSnapshot`、取消执行边界、命中确认入口与伤害上下文补全、残留 Montage 清理 | 扣血、StateTree 规则解析 |
 | `Components/Combat/ADAerialCombatComponent.*` | 一次离地空连机会、入口解析、连段族、阶段与周期 Serial；Handoff、普通空攻 Flying 落地，以及下落攻击 Flying 起手到 Falling 的切换 | 具体段数、动作跳转、特殊动画协议 |

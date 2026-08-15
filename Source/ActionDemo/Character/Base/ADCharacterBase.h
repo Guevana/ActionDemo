@@ -113,6 +113,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Attributes")
 	FADAttributeChangedSignature OnToughnessChanged;
 
+	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Attributes")
+	FADAttributeChangedSignature OnMoveSpeedChanged;
+
 	/** 攻击方收到目标侧明确结算的完整伤害结果（不通过 Health 差值推断）。 */
 	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Combat")
 	FADDamageResolvedSignature OnDamageResolved;
@@ -200,6 +203,7 @@ protected:
 	void HandleAttackPowerChanged(const FOnAttributeChangeData& ChangeData);
 	void HandleDefenseChanged(const FOnAttributeChangeData& ChangeData);
 	void HandleToughnessChanged(const FOnAttributeChangeData& ChangeData);
+	void HandleMoveSpeedChanged(const FOnAttributeChangeData& ChangeData);
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Character")
 	bool bIsDead = false;
