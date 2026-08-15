@@ -7,8 +7,6 @@
 #include "ADAerialCombatComponent.generated.h"
 
 class AADCharacterBase;
-class UADAerialCombatConfigData;
-class UMotionWarpingComponent;
 
 DECLARE_MULTICAST_DELEGATE_TwoParams(FADAerialLandedNativeSignature, int32 /*CycleSerial*/, int32 /*ActionSerial*/);
 
@@ -21,21 +19,26 @@ class ACTIONDEMO_API UADAerialCombatComponent : public UActorComponent
 public:
 	UADAerialCombatComponent();
 
-	void ConfigureAerialCombatConfig(UADAerialCombatConfigData* InConfig);
-
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Combat|Aerial")
 	FADAerialCombatSnapshot GetSnapshot() const { return StateMachine.GetSnapshot(); }
 
+	EADAerialResolvedEntry ResolveAerialEntry(EADAerialEntryPolicy EntryPolicy, const FGameplayTag& ComboFamilyTag) const;
+
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Combat|Aerial")
-	bool CanBeginAerialAction(const FADAerialActionSettings& Settings) const;
+	bool CanStartAerialCombo() const { return StateMachine.CanStartAction(); }
+
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Combat|Aerial")
+	bool CanContinueAerialCombo(const FGameplayTag& ComboFamilyTag) const { return StateMachine.CanContinueAction(ComboFamilyTag); }
 
 	/** Jump 等明确入口开启一次离地机会；普通走下悬崖不会自动获得空连。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat|Aerial")
 	int32 OpenAirborneOpportunity();
 
-	bool BeginAerialAction(const FADAerialActionSettings& Settings, int32 ActionSerial);
+	bool BeginAerialAction(EADAerialResolvedEntry ResolvedEntry, const FGameplayTag& ComboFamilyTag, int32 ActionSerial);
 	bool PrepareAerialHandoff(int32 OutgoingActionSerial, const FGameplayTag& IncomingFamilyTag);
-	bool BeginDescent(int32 AirborneCycleSerial, int32 ActionSerial);
+	bool BeginRootMotionDescent(int32 AirborneCycleSerial, int32 ActionSerial);
+	bool BeginLandingAttackWindup(int32 AirborneCycleSerial, int32 ActionSerial);
+	bool BeginGravityDescent(int32 AirborneCycleSerial, int32 ActionSerial);
 	bool EndAerialAction(int32 ActionSerial);
 	bool AbortAerialHandoff(int32 OutgoingActionSerial);
 
@@ -49,12 +52,6 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Combat|Aerial")
 	bool IsAerialCombatActive() const { return StateMachine.GetSnapshot().IsAerialMovementActive(); }
 
-	UFUNCTION(BlueprintPure, Category = "ActionDemo|Combat|Aerial")
-	float GetLandingMontageBlendOutTime() const;
-
-	UFUNCTION(BlueprintPure, Category = "ActionDemo|Combat|Aerial")
-	float GetFixedJumpHeight() const;
-
 	FADAerialLandedNativeSignature OnAerialLanded;
 
 protected:
@@ -66,12 +63,7 @@ private:
 	void CacheOwnerReferences();
 	void SetAerialMovementMode();
 	void RestoreFallingMovementMode();
-	void ApplyImmediateLoopDescentFallback(float DeltaTime);
-	void ResetDescentMovementTracking();
-	bool TryUpdateAerialWarpTarget();
-	void ClearAerialWarpTarget() const;
 	bool IsCloseEnoughToLand() const;
-	const UADAerialCombatConfigData* GetResolvedConfig() const;
 
 	FADAerialCombatStateMachine StateMachine;
 
@@ -81,14 +73,6 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UCharacterMovementComponent> MovementComponent;
 
-	UPROPERTY(Transient)
-	TObjectPtr<UMotionWarpingComponent> MotionWarpingComponent;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UADAerialCombatConfigData> AerialCombatConfig;
-
 	bool bChangingMovementModeInternally = false;
-	bool bCurrentActionUsesImmediateLoopDescent = false;
-	bool bHasPreviousDescentLocation = false;
-	float PreviousDescentLocationZ = 0.0f;
+	bool bUseRootMotionLandingDetection = false;
 };

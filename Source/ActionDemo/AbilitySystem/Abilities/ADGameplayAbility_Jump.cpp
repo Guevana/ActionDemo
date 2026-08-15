@@ -39,7 +39,7 @@ bool UADGameplayAbility_Jump::CanActivateAbility(
 	return Character != nullptr && Character->CanJump()
 		&& AerialComponent != nullptr
 		&& AerialComponent->GetSnapshot().Phase == EADAerialCombatPhase::Grounded
-		&& AerialComponent->GetFixedJumpHeight() > 0.0f
+		&& JumpHeight > 0.0f
 		&& MovementComponent != nullptr && FMath::Abs(MovementComponent->GetGravityZ()) > UE_KINDA_SMALL_NUMBER;
 }
 
@@ -64,7 +64,6 @@ void UADGameplayAbility_Jump::ActivateAbility(
 	UADAerialCombatComponent* AerialComponent = Character->GetAerialCombatComponent();
 	const UCharacterMovementComponent* MovementComponent = Character->GetCharacterMovement();
 	const float GravityMagnitude = MovementComponent != nullptr ? FMath::Abs(MovementComponent->GetGravityZ()) : 0.0f;
-	const float JumpHeight = AerialComponent->GetFixedJumpHeight();
 	if (GravityMagnitude <= UE_KINDA_SMALL_NUMBER || JumpHeight <= 0.0f)
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);

@@ -17,9 +17,9 @@
 | `ActionDemo.Combat.DamageFormulaBoundary` | 攻防公式、倍率、最低伤害、零值/负值输入，以及 Request→Result 结果边界 |
 | `ActionDemo.Combat.CancelWindowAnimIsolation` | 迟到 NotifyEnd、同动画重叠计数及不同来源窗口隔离 |
 | `ActionDemo.Combat.CancelRuleMatrix` | 窗口、高优先级、时间范围、输入匹配、空规则、硬中断及无状态解析器一致性 |
-| `ActionDemo.Combat.Aerial.StateTransition` | 一次离地一套、同族 Handoff、跨族/下降拒绝、立即循环下坠配置及最小下降量、落地与显式重置、过期 Serial |
+| `ActionDemo.Combat.Aerial.StateTransition` | 三种 EntryPolicy、StartOrContinue 双入口、同族 Handoff、跨族/下降拒绝、落地与显式重置、过期双 Serial |
 | `ActionDemo.Input.AbilityQueueBuffer` | 缓冲、覆盖、按意图原子消费、DirectAbility 与高优先级标记 |
-| `ActionDemo.Validation.DeliberateMisconfiguration` | 三类资产校验器的 Error/Warning 故意注错样例 |
+| `ActionDemo.Validation.DeliberateMisconfiguration` | ActionData、InputConfig、Ability 与 Definition 校验器的 Error/Warning 故意注错样例 |
 <!-- contract:automation-tests:end -->
 
 改动动作上下文、窗口计数、取消规则或输入缓冲语义时，必须同步修改对应测试。当前覆盖缺口由 [roadmap](../plans/roadmap.md) 维护。
@@ -30,9 +30,10 @@
 
 | 资产 | Error | Warning |
 |---|---|---|
-| `UADCombatActionData` | 自动播放 Montage 缺 `AD Attack Finished`；取消规则无匹配字段；普通空中动作缺连段族/`AD Aerial Descent`；下落攻击缺 Start/Loop/Landing Section、循环拓扑错误、完成通知不在 Landing；空中序列未启用 Root Motion | 没有取消规则；MotionWarping Target 名不一致 |
+| `UADCombatActionData` | 自动播放 Montage 缺 `AD Attack Finished`；取消规则无匹配字段 | 没有取消规则；MotionWarping Target 名不一致 |
 | `UADInputConfigData` | 绑定缺 InputAction/InputTag；MappingContext 为空 | InputTag 重复 |
-| `UADCharacterDefinition` | 缺 AttributeSet、空/重复授予、敌人 Definition 引用玩家角色目录 Ability、DirectAbility 无授予闭环、AbilitySet 动作映射缺失/不一致、Jump 缺两类 Montage 或引用未启用 Root Motion 的序列、空战配置非正数、空启动 GE、无效初始武器索引 | — |
+| GameplayAbility Blueprint | JumpHeight 非正数、Jump 缺两类 Montage；空攻缺连段族/自动 Montage/`AD Aerial Descent`/Root Motion；下落攻击 Section 名为空或重名、缺已配置 Section、循环拓扑错误、Start 内下降通知不是恰好一个，或完成通知不在所配 End | — |
+| `UADCharacterDefinition` | 缺 AttributeSet、空/重复授予、敌人 Definition 引用玩家角色目录 Ability、DirectAbility 无授予闭环、AbilitySet 动作映射缺失/不一致、已授予 Ability 配置无效、空启动 GE、无效初始武器索引 | — |
 
 新增“配错会静默失效”的资产字段时，应同步增加校验规则，并把规则写入本表和文档契约。
 

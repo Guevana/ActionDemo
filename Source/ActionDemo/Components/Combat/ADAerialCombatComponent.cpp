@@ -1,11 +1,14 @@
 #include "Components/Combat/ADAerialCombatComponent.h"
 
 #include "Character/Base/ADCharacterBase.h"
-#include "Character/Data/ADAerialCombatConfigData.h"
 #include "Components/CapsuleComponent.h"
 #include "Core/ADLog.h"
 #include "Engine/World.h"
-#include "MotionWarpingComponent.h"
+
+namespace
+{
+	constexpr float RootMotionLandingDetectionDistance = 12.0f;
+}
 
 UADAerialCombatComponent::UADAerialCombatComponent()
 {
@@ -17,31 +20,19 @@ void UADAerialCombatComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	CacheOwnerReferences();
-	if (MovementComponent != nullptr)
-	{
-		// 根运动由 CharacterMovement 先结算，组件再依据实际位移只补足缺少的下降量。
-		AddTickPrerequisiteComponent(MovementComponent);
-	}
 }
 
 void UADAerialCombatComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	ClearAerialWarpTarget();
 	StateMachine.ResetToGrounded();
 	Super::EndPlay(EndPlayReason);
 }
 
-void UADAerialCombatComponent::ConfigureAerialCombatConfig(UADAerialCombatConfigData* InConfig)
+EADAerialResolvedEntry UADAerialCombatComponent::ResolveAerialEntry(
+	EADAerialEntryPolicy EntryPolicy,
+	const FGameplayTag& ComboFamilyTag) const
 {
-	AerialCombatConfig = InConfig;
-}
-
-bool UADAerialCombatComponent::CanBeginAerialAction(const FADAerialActionSettings& Settings) const
-{
-	return StateMachine.CanBeginAction(Settings)
-		|| (Settings.Role == EADAerialActionRole::StartCombo
-			&& StateMachine.GetSnapshot().Phase == EADAerialCombatPhase::Grounded
-			&& Settings.ComboFamilyTag.IsValid());
+	return StateMachine.ResolveEntry(EntryPolicy, ComboFamilyTag);
 }
 
 int32 UADAerialCombatComponent::OpenAirborneOpportunity()
@@ -50,59 +41,73 @@ int32 UADAerialCombatComponent::OpenAirborneOpportunity()
 	return StateMachine.OpenAirborneOpportunity();
 }
 
-bool UADAerialCombatComponent::BeginAerialAction(const FADAerialActionSettings& Settings, int32 ActionSerial)
+bool UADAerialCombatComponent::BeginAerialAction(
+	EADAerialResolvedEntry ResolvedEntry,
+	const FGameplayTag& ComboFamilyTag,
+	int32 ActionSerial)
 {
 	CacheOwnerReferences();
-	if (MovementComponent == nullptr)
+	if (MovementComponent == nullptr
+		|| !StateMachine.BeginAction(ResolvedEntry, ComboFamilyTag, ActionSerial))
 	{
 		return false;
 	}
 
-	// 地面升空攻击本身也是明确入口：先创建离地周期，再原子消费这次机会。
-	if (Settings.Role == EADAerialActionRole::StartCombo
-		&& StateMachine.GetSnapshot().Phase == EADAerialCombatPhase::Grounded)
-	{
-		StateMachine.OpenAirborneOpportunity();
-	}
-
-	if (!StateMachine.BeginAction(Settings, ActionSerial))
-	{
-		return false;
-	}
-
-	bCurrentActionUsesImmediateLoopDescent = Settings.UsesImmediateLoopDescent();
-	ResetDescentMovementTracking();
+	bUseRootMotionLandingDetection = false;
 	SetAerialMovementMode();
-	if (Settings.bNormalizeHeightOnStart)
-	{
-		TryUpdateAerialWarpTarget();
-	}
-	else
-	{
-		ClearAerialWarpTarget();
-	}
-	SetComponentTickEnabled(true);
+	SetComponentTickEnabled(false);
 	return true;
 }
 
-bool UADAerialCombatComponent::PrepareAerialHandoff(int32 OutgoingActionSerial, const FGameplayTag& IncomingFamilyTag)
+bool UADAerialCombatComponent::PrepareAerialHandoff(
+	int32 OutgoingActionSerial,
+	const FGameplayTag& IncomingFamilyTag)
 {
 	return StateMachine.PrepareHandoff(OutgoingActionSerial, IncomingFamilyTag);
 }
 
-bool UADAerialCombatComponent::BeginDescent(int32 AirborneCycleSerial, int32 ActionSerial)
+bool UADAerialCombatComponent::BeginRootMotionDescent(int32 AirborneCycleSerial, int32 ActionSerial)
 {
-	const bool bChanged = StateMachine.BeginDescent(AirborneCycleSerial, ActionSerial);
-	if (bChanged)
+	if (!StateMachine.BeginDescent(AirborneCycleSerial, ActionSerial))
 	{
-		if (OwnerCharacter != nullptr)
-		{
-			PreviousDescentLocationZ = OwnerCharacter->GetActorLocation().Z;
-			bHasPreviousDescentLocation = true;
-		}
-		SetComponentTickEnabled(true);
+		return false;
 	}
-	return bChanged;
+
+	bUseRootMotionLandingDetection = true;
+	SetComponentTickEnabled(true);
+	return true;
+}
+
+bool UADAerialCombatComponent::BeginGravityDescent(int32 AirborneCycleSerial, int32 ActionSerial)
+{
+	const FADAerialCombatSnapshot Snapshot = StateMachine.GetSnapshot();
+	const bool bCurrentWindup = Snapshot.Phase == EADAerialCombatPhase::Descending
+		&& Snapshot.AirborneCycleSerial == AirborneCycleSerial
+		&& Snapshot.ActiveActionSerial == ActionSerial;
+	if (!bCurrentWindup && !StateMachine.BeginDescent(AirborneCycleSerial, ActionSerial))
+	{
+		return false;
+	}
+
+	// Falling 保留动画水平根运动，但 Z 轴由 CharacterMovement 的重力与地面碰撞权威驱动。
+	bUseRootMotionLandingDetection = false;
+	RestoreFallingMovementMode();
+	SetComponentTickEnabled(false);
+	return MovementComponent != nullptr && MovementComponent->MovementMode == MOVE_Falling;
+}
+
+bool UADAerialCombatComponent::BeginLandingAttackWindup(int32 AirborneCycleSerial, int32 ActionSerial)
+{
+	if (!StateMachine.BeginDescent(AirborneCycleSerial, ActionSerial))
+	{
+		return false;
+	}
+
+	// 起手阶段已锁定空连，但保持 Flying 以完整消费“先上升”的三轴根运动。
+	bUseRootMotionLandingDetection = false;
+	SetAerialMovementMode();
+	SetComponentTickEnabled(false);
+	return MovementComponent != nullptr && MovementComponent->MovementMode == MOVE_Flying;
 }
 
 bool UADAerialCombatComponent::EndAerialAction(int32 ActionSerial)
@@ -112,13 +117,12 @@ bool UADAerialCombatComponent::EndAerialAction(int32 ActionSerial)
 		return false;
 	}
 
-	ClearAerialWarpTarget();
-	ResetDescentMovementTracking();
+	bUseRootMotionLandingDetection = false;
 	if (StateMachine.GetSnapshot().Phase == EADAerialCombatPhase::LockedUntilLanding)
 	{
 		RestoreFallingMovementMode();
-		SetComponentTickEnabled(false);
 	}
+	SetComponentTickEnabled(false);
 	return true;
 }
 
@@ -128,10 +132,10 @@ bool UADAerialCombatComponent::AbortAerialHandoff(int32 OutgoingActionSerial)
 	{
 		return false;
 	}
-	ClearAerialWarpTarget();
-	ResetDescentMovementTracking();
+
+	bUseRootMotionLandingDetection = false;
 	RestoreFallingMovementMode();
-	SetComponentTickEnabled(true);
+	SetComponentTickEnabled(false);
 	return true;
 }
 
@@ -139,8 +143,7 @@ int32 UADAerialCombatComponent::ResetAerialComboUsage(FGameplayTag ReasonTag)
 {
 	UE_LOG(LogActionDemo, Verbose, TEXT("[ActionDemo] Reset aerial combo usage. Character=%s Reason=%s"),
 		*GetNameSafe(OwnerCharacter), *ReasonTag.ToString());
-	ClearAerialWarpTarget();
-	ResetDescentMovementTracking();
+	bUseRootMotionLandingDetection = false;
 	RestoreFallingMovementMode();
 	SetComponentTickEnabled(false);
 	return StateMachine.ResetComboUsage();
@@ -160,8 +163,7 @@ void UADAerialCombatComponent::HandleMovementModeChanged(EMovementMode PreviousM
 		if (PreviousSnapshot.Phase != EADAerialCombatPhase::Grounded)
 		{
 			StateMachine.Land();
-			ClearAerialWarpTarget();
-			ResetDescentMovementTracking();
+			bUseRootMotionLandingDetection = false;
 			SetComponentTickEnabled(false);
 			OnAerialLanded.Broadcast(PreviousSnapshot.AirborneCycleSerial, PreviousSnapshot.ActiveActionSerial);
 		}
@@ -170,9 +172,8 @@ void UADAerialCombatComponent::HandleMovementModeChanged(EMovementMode PreviousM
 
 void UADAerialCombatComponent::ResetAerialCombatState(bool bRestoreMovement)
 {
-	ClearAerialWarpTarget();
 	StateMachine.ResetToGrounded();
-	ResetDescentMovementTracking();
+	bUseRootMotionLandingDetection = false;
 	SetComponentTickEnabled(false);
 	if (bRestoreMovement)
 	{
@@ -180,26 +181,15 @@ void UADAerialCombatComponent::ResetAerialCombatState(bool bRestoreMovement)
 	}
 }
 
-float UADAerialCombatComponent::GetLandingMontageBlendOutTime() const
-{
-	return GetResolvedConfig()->LandingMontageBlendOutTime;
-}
-
-float UADAerialCombatComponent::GetFixedJumpHeight() const
-{
-	return GetResolvedConfig()->FixedJumpHeight;
-}
-
-void UADAerialCombatComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+void UADAerialCombatComponent::TickComponent(
+	float DeltaTime,
+	ELevelTick TickType,
+	FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	if (StateMachine.GetSnapshot().Phase != EADAerialCombatPhase::Descending)
-	{
-		return;
-	}
-
-	ApplyImmediateLoopDescentFallback(DeltaTime);
-	if (!IsCloseEnoughToLand())
+	if (!bUseRootMotionLandingDetection
+		|| StateMachine.GetSnapshot().Phase != EADAerialCombatPhase::Descending
+		|| !IsCloseEnoughToLand())
 	{
 		return;
 	}
@@ -213,48 +203,10 @@ void UADAerialCombatComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	}
 }
 
-void UADAerialCombatComponent::ApplyImmediateLoopDescentFallback(float DeltaTime)
-{
-	if (!bCurrentActionUsesImmediateLoopDescent || OwnerCharacter == nullptr || MovementComponent == nullptr
-		|| MovementComponent->UpdatedComponent == nullptr || MovementComponent->MovementMode != MOVE_Flying)
-	{
-		return;
-	}
-
-	const float CurrentLocationZ = OwnerCharacter->GetActorLocation().Z;
-	if (!bHasPreviousDescentLocation)
-	{
-		PreviousDescentLocationZ = CurrentLocationZ;
-		bHasPreviousDescentLocation = true;
-		return;
-	}
-
-	const float SupplementalDistance = ADAerialCombat::CalculateSupplementalDescentDistance(
-		PreviousDescentLocationZ, CurrentLocationZ, DeltaTime, GetResolvedConfig()->ImmediateLoopMinimumDescentSpeed);
-	if (SupplementalDistance > KINDA_SMALL_NUMBER)
-	{
-		// Sweep 保留平台碰撞；水平和额外垂直根运动仍由 Montage 原样驱动。
-		FHitResult Hit;
-		MovementComponent->SafeMoveUpdatedComponent(
-			-FVector::UpVector * SupplementalDistance,
-			MovementComponent->UpdatedComponent->GetComponentQuat(), true, Hit);
-	}
-
-	PreviousDescentLocationZ = OwnerCharacter->GetActorLocation().Z;
-}
-
-void UADAerialCombatComponent::ResetDescentMovementTracking()
-{
-	bCurrentActionUsesImmediateLoopDescent = false;
-	bHasPreviousDescentLocation = false;
-	PreviousDescentLocationZ = 0.0f;
-}
-
 void UADAerialCombatComponent::CacheOwnerReferences()
 {
 	OwnerCharacter = Cast<AADCharacterBase>(GetOwner());
 	MovementComponent = OwnerCharacter != nullptr ? OwnerCharacter->GetCharacterMovement() : nullptr;
-	MotionWarpingComponent = OwnerCharacter != nullptr ? OwnerCharacter->GetMotionWarpingComponent() : nullptr;
 }
 
 void UADAerialCombatComponent::SetAerialMovementMode()
@@ -279,55 +231,8 @@ void UADAerialCombatComponent::RestoreFallingMovementMode()
 	bChangingMovementModeInternally = false;
 }
 
-bool UADAerialCombatComponent::TryUpdateAerialWarpTarget()
-{
-	const UADAerialCombatConfigData* Config = GetResolvedConfig();
-	if (OwnerCharacter == nullptr || MotionWarpingComponent == nullptr || GetWorld() == nullptr)
-	{
-		ClearAerialWarpTarget();
-		return false;
-	}
-
-	const FVector Start = OwnerCharacter->GetActorLocation();
-	const FVector End = Start - FVector::UpVector * Config->FloorProbeDistance;
-	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ActionDemoAerialFloor), false, OwnerCharacter);
-	FHitResult FloorHit;
-	if (!GetWorld()->LineTraceSingleByChannel(FloorHit, Start, End, Config->FloorTraceChannel, QueryParams))
-	{
-		// 探测失败不拒绝出招，只移除校准目标并按当前高度消费原始根运动。
-		ClearAerialWarpTarget();
-		return false;
-	}
-
-	FVector TargetLocation = Start;
-	TargetLocation.Z = FloorHit.ImpactPoint.Z + Config->TargetGroundClearance;
-	if (const UCapsuleComponent* Capsule = OwnerCharacter->GetCapsuleComponent())
-	{
-		const FCollisionShape Shape = FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(), Capsule->GetScaledCapsuleHalfHeight());
-		if (GetWorld()->OverlapBlockingTestByChannel(TargetLocation, OwnerCharacter->GetActorQuat(),
-			Capsule->GetCollisionObjectType(), Shape, QueryParams))
-		{
-			ClearAerialWarpTarget();
-			return false;
-		}
-	}
-
-	MotionWarpingComponent->AddOrUpdateWarpTargetFromTransform(
-		ADAerialCombat::WarpTargetName, FTransform(OwnerCharacter->GetActorRotation(), TargetLocation));
-	return true;
-}
-
-void UADAerialCombatComponent::ClearAerialWarpTarget() const
-{
-	if (MotionWarpingComponent != nullptr)
-	{
-		MotionWarpingComponent->RemoveWarpTarget(ADAerialCombat::WarpTargetName);
-	}
-}
-
 bool UADAerialCombatComponent::IsCloseEnoughToLand() const
 {
-	const UADAerialCombatConfigData* Config = GetResolvedConfig();
 	if (OwnerCharacter == nullptr || GetWorld() == nullptr)
 	{
 		return false;
@@ -335,13 +240,8 @@ bool UADAerialCombatComponent::IsCloseEnoughToLand() const
 	const UCapsuleComponent* Capsule = OwnerCharacter->GetCapsuleComponent();
 	const float HalfHeight = Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight() : 0.0f;
 	const FVector Start = OwnerCharacter->GetActorLocation();
-	const FVector End = Start - FVector::UpVector * (HalfHeight + Config->LandingDetectionDistance);
+	const FVector End = Start - FVector::UpVector * (HalfHeight + RootMotionLandingDetectionDistance);
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ActionDemoAerialLanding), false, OwnerCharacter);
 	FHitResult FloorHit;
-	return GetWorld()->LineTraceSingleByChannel(FloorHit, Start, End, Config->FloorTraceChannel, QueryParams);
-}
-
-const UADAerialCombatConfigData* UADAerialCombatComponent::GetResolvedConfig() const
-{
-	return AerialCombatConfig != nullptr ? AerialCombatConfig.Get() : GetDefault<UADAerialCombatConfigData>();
+	return GetWorld()->LineTraceSingleByChannel(FloorHit, Start, End, ECC_Visibility, QueryParams);
 }

@@ -6,6 +6,7 @@
 #include "AbilitySystemComponent.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Core/ADLog.h"
 #include "Core/Tags/ADGameplayTags.h"
 #include "GameFramework/Character.h"

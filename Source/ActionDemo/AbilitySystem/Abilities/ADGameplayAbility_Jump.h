@@ -55,8 +55,13 @@ public:
 
 	UAnimMontage* GetStandingJumpMontage() const { return StandingJumpMontage.Get(); }
 	UAnimMontage* GetForwardJumpMontage() const { return ForwardJumpMontage.Get(); }
+	float GetJumpHeight() const { return JumpHeight; }
 
 protected:
+	/** 点按跳跃的设计高度；专属于 Jump Ability，不再通过角色级空战配置间接注入。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Jump", meta = (ClampMin = "0.0", Units = "cm"))
+	float JumpHeight = 180.0f;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Jump|Animation")
 	TObjectPtr<UAnimMontage> StandingJumpMontage;
 

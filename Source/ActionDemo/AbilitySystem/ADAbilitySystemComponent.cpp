@@ -2,8 +2,8 @@
 #include "Core/ADLog.h"
 
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
+#include "AbilitySystem/Abilities/ADGameplayAbility_AerialAttackBase.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
-#include "AbilitySystem/Data/ADCombatActionData.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Combat/ADAerialCombatComponent.h"
@@ -78,10 +78,8 @@ bool UADAbilitySystemComponent::TryActivateAbilitySpecWithCancelCheck(
 	const AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActor());
 	UADCombatComponent* CombatComponent = Character != nullptr ? Character->GetCombatComponent() : nullptr;
 	UADAerialCombatComponent* AerialComponent = Character != nullptr ? Character->GetAerialCombatComponent() : nullptr;
-	const UADGameplayAbility_AttackBase* TargetAttackCDO = Cast<UADGameplayAbility_AttackBase>(AbilityCDO);
-	const FADAerialActionSettings* TargetAerialSettings = TargetAttackCDO != nullptr && TargetAttackCDO->ActionData != nullptr
-		? &TargetAttackCDO->ActionData->AerialSettings
-		: nullptr;
+	const UADGameplayAbility_AerialAttackBase* TargetAerialCDO = Cast<UADGameplayAbility_AerialAttackBase>(AbilityCDO);
+	EADAerialResolvedEntry ResolvedAerialEntry = EADAerialResolvedEntry::Denied;
 
 	// 必须先做目标自身的可激活预检，再取消旧动作；否则被空连锁定或标签阻挡的目标会误杀当前攻击。
 	if (AbilitySpec.Ability == nullptr
@@ -90,10 +88,20 @@ bool UADAbilitySystemComponent::TryActivateAbilitySpecWithCancelCheck(
 		return false;
 	}
 
-	if (TargetAerialSettings != nullptr && TargetAerialSettings->IsAerialAction()
-		&& (AerialComponent == nullptr || !AerialComponent->CanBeginAerialAction(*TargetAerialSettings)))
+	if (TargetAerialCDO != nullptr)
 	{
-		return false;
+		if (AerialComponent == nullptr)
+		{
+			return false;
+		}
+		ResolvedAerialEntry = AerialComponent->ResolveAerialEntry(
+			TargetAerialCDO->GetEntryPolicy(), TargetAerialCDO->GetComboFamilyTag());
+		if (ResolvedAerialEntry == EADAerialResolvedEntry::Denied
+			|| (ResolvedAerialEntry == EADAerialResolvedEntry::Continue
+				&& (CombatComponent == nullptr || !CombatComponent->HasActiveAction())))
+		{
+			return false;
+		}
 	}
 
 	int32 PreparedOutgoingAerialSerial = INDEX_NONE;
@@ -121,14 +129,14 @@ bool UADAbilitySystemComponent::TryActivateAbilitySpecWithCancelCheck(
 
 		if (CancelDecision.bShouldCancelCurrentAction)
 		{
-			if (TargetAerialSettings != nullptr
-				&& TargetAerialSettings->Role == EADAerialActionRole::ContinueCombo
+			if (TargetAerialCDO != nullptr
+				&& ResolvedAerialEntry == EADAerialResolvedEntry::Continue
 				&& AerialComponent != nullptr)
 			{
 				PreparedOutgoingAerialSerial = AerialComponent->GetSnapshot().ActiveActionSerial;
 				if (!AerialComponent->PrepareAerialHandoff(
 					PreparedOutgoingAerialSerial,
-					TargetAerialSettings->ComboFamilyTag))
+					TargetAerialCDO->GetComboFamilyTag()))
 				{
 					return false;
 				}

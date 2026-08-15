@@ -48,6 +48,7 @@ nav:
       - ADR-0011: decisions/0011-definition-driven-character-assembly.md
       - ADR-0012: decisions/0012-retain-componentized-monolith.md
       - ADR-0013: decisions/0013-aerial-combat-root-motion-session.md
+      - ADR-0014: decisions/0014-specialized-aerial-abilities-and-gravity-landing.md
   - 计划:
       - 路线图: plans/roadmap.md
 

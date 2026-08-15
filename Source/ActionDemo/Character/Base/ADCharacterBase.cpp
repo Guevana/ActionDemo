@@ -258,11 +258,6 @@ void AADCharacterBase::ConfigureCharacterDefinitionBeforeBeginPlay()
 			CharacterDefinition->InitialWeaponIndex);
 	}
 
-	if (AerialCombatComponent != nullptr)
-	{
-		AerialCombatComponent->ConfigureAerialCombatConfig(CharacterDefinition->AerialCombatConfig);
-	}
-
 	bCharacterDefinitionConfigured = true;
 }
 

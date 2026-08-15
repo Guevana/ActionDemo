@@ -25,15 +25,13 @@
 
 ## 空中攻击与跳跃
 
-`UADAerialCombatComponent` 是空战周期的事实源，区分物理 `State.InAir` 与一次离地可消费的空连机会。固定高度 Jump Ability 不占 Combat 动作所有权，只在地面打开一次 `Eligible` 机会，并根据 `FixedJumpHeight` 与当前重力计算点按跳跃初速度。Jump 激活时依次读取 Pending Input、Last Input 与当前加速度：无移动输入播放原地跳 Montage，有输入播放前跳 Montage；固定跳高继续由 CharacterMovement 负责，Falling 阶段只消费动画的水平根运动。空中攻击 Montage 抢占 Jump Montage 时只结束 Jump Ability，不回收已打开的空连机会。
+`UADAerialCombatComponent` 是空战周期的事实源，区分物理 `State.InAir` 与一次离地可消费的空连机会。固定高度 Jump Ability 不占 Combat 动作所有权，只在地面打开一次 `Eligible` 机会；`JumpHeight`、原地/前跳 Montage 与输入阈值属于 Jump Ability 自身。Falling 阶段由 CharacterMovement 计算竖直速度，只消费动画水平根运动。空中攻击 Montage 抢占 Jump Montage 时只结束 Jump Ability，不回收已打开的机会。
 
-配置为 `StartCombo` 的地面升空攻击也可创建并立即消费离地机会。首段用 `ComboFamilyTag` 定下 Common/Burst 等连段族，`ContinueCombo` 只能在同族且未进入下坠时接续；段数与跳转仍全部由 StateTree 和 `ActionData.CancelRules` 决定。
+`UADGameplayAbility_AerialAttackBase` 只配置 `EntryPolicy` 与 `ComboFamilyTag`。`StartOnly` 用于 Jump 后首段或地面升空攻击，`ContinueOnly` 只接同族活动周期，`StartOrContinue` 可同时作为首段与上挑后的续段。ASC 在取消旧动作前解析本次实际入口；只有 Continue 建立 Handoff。段数与跳转仍全部由 StateTree 和 `ActionData.CancelRules` 决定。
 
-空战 Montage 播放期间组件临时切换 `MOVE_Flying`，使动画根运动完整驱动 Z 轴；每段开始可向下探地并写入独立 `AerialAnchor`，探地或空间校验失败时移除 Target、按当前高度降级播放。`AD Aerial Descent` 通知经 `Event.Aerial.Descent`（校验来源 Montage）把周期锁入下坠，之后落地前不能重新起连。下坠继续使用 Flying 消费根运动，组件按胶囊与地面距离检测实际接触并权威切回 Walking；提前结束或受击中断则恢复 Falling。
+普通空攻在动作期间使用 `MOVE_Flying` 消费三轴根运动；`AD Aerial Descent` 经 `Event.Aerial.Descent`（校验 AbilityTag、来源 Montage、Cycle/Action Serial）锁入下坠，组件按胶囊接近地面的碰撞事实切回 Walking。提前结束、交接失败或受击中断恢复 Falling。系统不再提供 `AerialAnchor` 高度归一化，动作从实际出招高度播放。
 
-`ImmediateLoopUntilLanding` 下落攻击不等待下降通知：Montage 从配置的 Start Section 启动，播放成功后立即用当前 Cycle/Action Serial 进入 `Descending`。Loop Section 继续提供根运动；组件在 CharacterMovement 结算后尝试按 AerialCombatConfig 的最小下落速度补足缺少的世界 Z 位移。权威落地事件只把 Montage 跳转到 Landing Section，Ability 与 Combat 动作仍保持活跃；Landing Section 内匹配来源 Montage 的 `AD Attack Finished` 才释放动作。Section 或运行时 Montage 上下文失效时按取消路径清理，默认 `NotifyDrivenTail` 行为不变。
-
-当前存在一个暂缓处理的跨平台边界：从高平台开始空中连段、朝低平台触发下落攻击时，角色仍可能停留在高平台高度，现有最小下落补偿未能可靠驱动胶囊到低平台，因此不能把该补偿视为跨平台落地保证。复现与完成条件记录在 [roadmap](../plans/roadmap.md)。
+`UADGameplayAbility_LandingAttack` 使用可命名的 Start→Loop、Loop→Loop、End 三阶段协议。三个 Section 名由具体 GA 配置，默认值为 `Start`、`Loop`、`End`；启动成功后 Ability 会把 Montage 播放位置重新钉到所配 Start 的精确起点，并进入锁定空连的 `Descending`，但保持 Flying 以消费 Start 中“先上升”的三轴根运动。Start 内唯一的 `AD Aerial Descent` 标记最高点或开始下砸的时机，匹配双 Serial 与来源 Montage 后才切为 Falling；此后水平根运动继续生效，竖直移动、任意高度平台碰撞和落地由 CharacterMovement 重力权威处理。自然进入 Walking 后，落地事件只跳转所配 End；End 内匹配来源 Montage 的 `AD Attack Finished` 才释放 Combat 动作。
 
 同族续段在 ASC 取消旧攻击前先做目标预检并建立一次性 Handoff：旧 Ability 只释放动作 Serial，不释放空战移动控制；新 Ability 以新 Combat Serial 领取交接。目标预检或激活失败不会消费缓冲输入，交接失败会回滚为下坠。落地自动清空本周期；`ResetAerialComboUsage()` 只为后续技能显式刷新机会，并递增周期 Serial 隔离迟到回调。
 

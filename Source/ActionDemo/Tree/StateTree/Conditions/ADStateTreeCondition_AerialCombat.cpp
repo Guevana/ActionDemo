@@ -18,19 +18,9 @@ bool UADStateTreeCondition_AerialCombat::TestCondition(FStateTreeExecutionContex
 	switch (Mode)
 	{
 	case EADAerialCombatConditionMode::CanStartCombo:
-	{
-		FADAerialActionSettings Settings;
-		Settings.Role = EADAerialActionRole::StartCombo;
-		Settings.ComboFamilyTag = ComboFamilyTag;
-		return AerialComponent->CanBeginAerialAction(Settings);
-	}
+		return AerialComponent->CanStartAerialCombo();
 	case EADAerialCombatConditionMode::CanContinueCombo:
-	{
-		FADAerialActionSettings Settings;
-		Settings.Role = EADAerialActionRole::ContinueCombo;
-		Settings.ComboFamilyTag = ComboFamilyTag;
-		return AerialComponent->CanBeginAerialAction(Settings);
-	}
+		return AerialComponent->CanContinueAerialCombo(ComboFamilyTag);
 	case EADAerialCombatConditionMode::MatchesComboFamily:
 		return Snapshot.MatchesComboFamily(ComboFamilyTag);
 	case EADAerialCombatConditionMode::IsDescendingOrLocked:

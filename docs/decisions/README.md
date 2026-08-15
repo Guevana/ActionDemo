@@ -28,4 +28,5 @@
 | [0010](0010-docs-as-code-contracts.md) | 文档采用仓库内 Docs-as-Code 契约 | 已接受 |
 | [0011](0011-definition-driven-character-assembly.md) | Definition 驱动统一角色装配 | 已接受 |
 | [0012](0012-retain-componentized-monolith.md) | R9 保留组件化单体 | 已接受 |
-| [0013](0013-aerial-combat-root-motion-session.md) | 空战会话组件与 Flying 根运动 | 已接受 |
+| [0013](0013-aerial-combat-root-motion-session.md) | 空战会话组件与 Flying 根运动 | 已被 ADR-0014 取代 |
+| [0014](0014-specialized-aerial-abilities-and-gravity-landing.md) | 专用空战 Ability 与重力下落攻击 | 已接受 |

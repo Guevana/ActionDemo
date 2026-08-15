@@ -8,7 +8,6 @@
 #include "ADCharacterDefinition.generated.h"
 
 class UADInputConfigData;
-class UADAerialCombatConfigData;
 class UStateTree;
 
 /**
@@ -37,10 +36,6 @@ public:
 	/** 仅玩家角色需要；敌人 Definition 可为空。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Character|Input")
 	TObjectPtr<UADInputConfigData> InputConfig = nullptr;
-
-	/** 角色空战探地与落地 Motion Warping 配置；为空时组件使用保守默认值。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Character|Aerial")
-	TObjectPtr<UADAerialCombatConfigData> AerialCombatConfig = nullptr;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Character|Weapon")
 	TArray<FADWeaponSpawnConfig> WeaponSpawnConfigs;

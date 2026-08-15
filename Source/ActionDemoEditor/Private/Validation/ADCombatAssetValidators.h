@@ -31,7 +31,18 @@ protected:
 	virtual EDataValidationResult ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context) override;
 };
 
-/** CharacterDefinition 校验：装配引用与空战参数有效，DirectAbility 输入必须闭环，敌人定义不得授予玩家目录 Ability。 */
+/** Ability 蓝图校验：按实际派生类检查 Jump、普通空攻和下落攻击协议。 */
+UCLASS()
+class UADAssetValidator_GameplayAbilityBlueprint : public UEditorValidatorBase
+{
+	GENERATED_BODY()
+
+protected:
+	virtual bool CanValidateAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& InContext) const override;
+	virtual EDataValidationResult ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context) override;
+};
+
+/** CharacterDefinition 校验：装配引用有效，DirectAbility 输入必须闭环，敌人定义不得授予玩家目录 Ability。 */
 UCLASS()
 class UADAssetValidator_CharacterDefinition : public UEditorValidatorBase
 {

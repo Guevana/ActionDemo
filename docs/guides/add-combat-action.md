@@ -13,18 +13,20 @@
 - `AttackMontage`、`DefaultAttackDuration`（兜底时长应长于 Montage）
 - `DamageEffectClass`（默认 `UADGameplayEffect_Damage`）与 `DamageScale`
 - Motion Warping 参数（`LockOnWarpTargetName` 默认 `AttackTarget`）
-- 空中动作填写 `AerialSettings`：首段/地面升空为 `StartCombo`，续段为 `ContinueCombo`，同一套使用相同 `ComboFamilyTag`；段数不写入 C++。
 - **`CancelRules`：显式声明谁能取消本动作**——连段要配"下一段输入 + `Window.Combo`"，闪避要配"`Input.Dodge` + `Window.Cancel.Action`"（可开高优先级绕过）。不配规则 = 该动作期间一切取消输入被拒绝。
 
 ## 3. 攻击 Ability（GA）
 
-从 `UADGameplayAbility_AttackBase`（或角色攻击基类蓝图）派生 `GA_<角色>_<动作>`：设 `AbilityTag` 为动作标签、`InputTag` 为触发输入，引用第 2 步的 ActionData。Ability 本身不再配置 Montage/伤害参数。
+普通地面攻击从 `UADGameplayAbility_AttackBase` 派生；普通空攻从 `UADGameplayAbility_AerialAttackBase` 派生，并配置 `EntryPolicy` 与 `ComboFamilyTag`；三阶段下落攻击从 `UADGameplayAbility_LandingAttack` 派生，并显式配置 Start/Loop/End Section 名。设 `AbilityTag`、`InputTag` 并引用第 2 步的 ActionData。段数不写入 C++。
+
+空攻入口按用途选择：只作首段/地面升空用 `StartOnly`，只作续段用 `ContinueOnly`，既可作为 Jump 后首段又要承接上挑时用 `StartOrContinue`。不要为了特殊动画流程向 AttackBase 增加模式字段；新增专用 Ability 子类。
 
 ## 4. Montage 通知
 
 - `AD Attack Finished` 单帧通知放在释放动作所有权的时点（收刀段之前）——**必配**，漏配时资产校验器会在保存时报 Error。
 - 按需添加 `AD Combo Window`、`AD Action Cancel Window`、`AD Hit Detection`（配插槽来源与双插槽名）、`MotionWarping`（Warp Target 名与 ActionData 一致）。
-- 空中动作还必须在攻击段与下坠尾段分界添加 `AD Aerial Descent`，并确保 Montage 引用的位移动画启用 Root Motion；高度校准窗口使用角色 AerialCombatConfig 的 `AerialAnchor`。
+- 普通空攻必须在攻击段与下坠尾段分界添加 `AD Aerial Descent`，并确保 Montage 引用序列启用 Root Motion。
+- 下落攻击在 GA 上配置 `StartSectionName`、`LoopSectionName`、`EndSectionName`，Montage 按所配名称建立 Start→Loop、Loop→Loop、End 不回环。Start 内在升空最高点或开始下砸处放且只放一个 `AD Aerial Descent`；通知前的 Z 位移来自完整根运动，通知后的 Z 位移由 Falling 重力驱动。`AD Attack Finished` 只能位于所配 End。
 
 ## 5. 授予与接线
 

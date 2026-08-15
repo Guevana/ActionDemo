@@ -1,17 +1,5 @@
 #include "Components/Combat/ADAerialCombatTypes.h"
 
-float ADAerialCombat::CalculateSupplementalDescentDistance(
-	float PreviousLocationZ, float CurrentLocationZ, float DeltaTime, float MinimumDescentSpeed)
-{
-	if (DeltaTime <= 0.0f || MinimumDescentSpeed <= 0.0f)
-	{
-		return 0.0f;
-	}
-
-	const float TargetLocationZ = PreviousLocationZ - MinimumDescentSpeed * DeltaTime;
-	return FMath::Max(CurrentLocationZ - TargetLocationZ, 0.0f);
-}
-
 bool FADAerialCombatSnapshot::IsAerialMovementActive() const
 {
 	return Phase == EADAerialCombatPhase::Active
@@ -39,35 +27,67 @@ int32 FADAerialCombatStateMachine::OpenAirborneOpportunity()
 	return Snapshot.AirborneCycleSerial;
 }
 
-bool FADAerialCombatStateMachine::CanBeginAction(const FADAerialActionSettings& Settings) const
+bool FADAerialCombatStateMachine::CanStartAction() const
 {
-	if (!Settings.IsAerialAction() || !Settings.ComboFamilyTag.IsValid())
-	{
-		return false;
-	}
-
-	if (Settings.Role == EADAerialActionRole::StartCombo)
-	{
-		return Snapshot.Phase == EADAerialCombatPhase::Eligible && !Snapshot.bComboConsumed;
-	}
-
-	return Settings.Role == EADAerialActionRole::ContinueCombo
-		&& (Snapshot.Phase == EADAerialCombatPhase::Active || Snapshot.Phase == EADAerialCombatPhase::Handoff)
-		&& Snapshot.bComboConsumed
-		&& Snapshot.ComboFamilyTag.MatchesTagExact(Settings.ComboFamilyTag);
+	return Snapshot.Phase == EADAerialCombatPhase::Grounded
+		|| (Snapshot.Phase == EADAerialCombatPhase::Eligible && !Snapshot.bComboConsumed);
 }
 
-bool FADAerialCombatStateMachine::BeginAction(const FADAerialActionSettings& Settings, int32 ActionSerial)
+bool FADAerialCombatStateMachine::CanContinueAction(const FGameplayTag& ComboFamilyTag) const
 {
-	if (ActionSerial == INDEX_NONE || !CanBeginAction(Settings))
+	return ComboFamilyTag.IsValid()
+		&& (Snapshot.Phase == EADAerialCombatPhase::Active || Snapshot.Phase == EADAerialCombatPhase::Handoff)
+		&& Snapshot.bComboConsumed
+		&& Snapshot.ComboFamilyTag.MatchesTagExact(ComboFamilyTag);
+}
+
+EADAerialResolvedEntry FADAerialCombatStateMachine::ResolveEntry(
+	EADAerialEntryPolicy EntryPolicy,
+	const FGameplayTag& ComboFamilyTag) const
+{
+	if (!ComboFamilyTag.IsValid() || Snapshot.IsDescendingOrLocked())
+	{
+		return EADAerialResolvedEntry::Denied;
+	}
+
+	const bool bAllowsContinue = EntryPolicy == EADAerialEntryPolicy::ContinueOnly
+		|| EntryPolicy == EADAerialEntryPolicy::StartOrContinue;
+	if (bAllowsContinue && CanContinueAction(ComboFamilyTag))
+	{
+		return EADAerialResolvedEntry::Continue;
+	}
+
+	const bool bAllowsStart = EntryPolicy == EADAerialEntryPolicy::StartOnly
+		|| EntryPolicy == EADAerialEntryPolicy::StartOrContinue;
+	return bAllowsStart && CanStartAction() ? EADAerialResolvedEntry::Start : EADAerialResolvedEntry::Denied;
+}
+
+bool FADAerialCombatStateMachine::BeginAction(
+	EADAerialResolvedEntry ResolvedEntry,
+	const FGameplayTag& ComboFamilyTag,
+	int32 ActionSerial)
+{
+	if (ActionSerial == INDEX_NONE || !ComboFamilyTag.IsValid() || ResolvedEntry == EADAerialResolvedEntry::Denied)
 	{
 		return false;
 	}
 
-	if (Settings.Role == EADAerialActionRole::StartCombo)
+	if (ResolvedEntry == EADAerialResolvedEntry::Start)
 	{
+		if (Snapshot.Phase == EADAerialCombatPhase::Grounded)
+		{
+			OpenAirborneOpportunity();
+		}
+		if (Snapshot.Phase != EADAerialCombatPhase::Eligible || Snapshot.bComboConsumed)
+		{
+			return false;
+		}
 		Snapshot.bComboConsumed = true;
-		Snapshot.ComboFamilyTag = Settings.ComboFamilyTag;
+		Snapshot.ComboFamilyTag = ComboFamilyTag;
+	}
+	else if (!CanContinueAction(ComboFamilyTag))
+	{
+		return false;
 	}
 
 	Snapshot.Phase = EADAerialCombatPhase::Active;

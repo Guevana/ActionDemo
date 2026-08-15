@@ -11,7 +11,7 @@
 | `Core/Tags/ADGameplayTags.*` | Native GameplayTag 唯一集中声明处 | — |
 | `Core/ADLog.*` | 项目日志类别 `LogActionDemo`（全项目唯一，不用 LogTemp） | — |
 | `Character/Base/ADCharacterBase.*` | 战斗实体基类：Definition 组件预配置、属性集/ActorInfo 初始化、可回收 AbilitySet/启动 GE 装配与 EndPlay 反装配；缺 Definition 记录错误并拒绝装配。还负责全部战斗组件、死亡入口与清理，`IsAliveCombatTarget` 全局目标校验 | 战斗细节逻辑、输入绑定和武器实例 |
-| `Character/Data/ADCharacterDefinition.h` | 角色装配配方：AttributeSet、AbilitySet、启动 GE、StateTree、输入、武器和空战位移配置 | 运行时句柄、输入状态、武器实例和 StateTree 状态 |
+| `Character/Data/ADCharacterDefinition.h` | 角色装配配方：AttributeSet、AbilitySet、启动 GE、StateTree、输入和武器 | 运行时句柄、输入状态、武器实例和 StateTree 状态 |
 | `Character/Player/ADPlayerCharacter.*` | 相机、玩家 StateTree 组件挂载、把窗口时机转发给 Controller | 输入分发（归 Controller） |
 | `Character/Enemy/ADEnemyCharacter.*` | 敌人 AI 配置引用、受击入口、死亡广播 | 感知/目标/决策（归 AIController） |
 | `Character/Enemy/ADEnemyConfigData.h` | 敌人 AI 感知与战斗距离参数 | Ability/GE 授予（归 CharacterDefinition） |
@@ -21,17 +21,19 @@
 | `AbilitySystem/ADAbilitySystemComponent.*` | 按 InputTag/ActionTag 激活已授予 Ability（统一谓词循环）、激活前取消规则判定、取消活跃攻击 | 取消规则内容（归 CombatComponent/ActionData） |
 | `AbilitySystem/Data/ADAbilitySet.*` | 可复用 Ability/启动 GE/动作映射配方；授予并返回可回收 AbilitySpec/ActiveEffect 句柄 | 角色装配时序与运行时 Ability 状态 |
 | `AbilitySystem/Abilities/ADGameplayAbility.*` | Ability 基类：InputTag/AbilityTag/重复输入取消/是否需要取消规则 | — |
-| `AbilitySystem/Abilities/ADGameplayAbility_AttackBase.*` | 攻击生命周期（Commit/登记上下文/Montage/完成事件/中断处理），并按 ActionData 接入空战周期、通知下坠或 Start/Loop/End 落地攻击编排 | 动作参数存储、连段跳转 |
-| `AbilitySystem/Abilities/ADGameplayAbility_Jump.*` | 固定高度点按跳跃并打开一次空连机会；按激活瞬间移动输入选择原地/前跳 Montage，处理中断清理但不占 Combat 动作所有权 | 可变跳高、空中连段选择、具体 Montage 资产 |
+| `AbilitySystem/Abilities/ADGameplayAbility_AttackBase.*` | 通用攻击生命周期：Commit、动作 Serial、Montage、完成事件、中断与锁敌 Warp；以无配置虚钩子支持专用子类 | 空战入口、特殊 Section 协议、连段跳转 |
+| `AbilitySystem/Abilities/ADGameplayAbility_AerialAttackBase.*` | 空战 EntryPolicy/连段族、Cycle/Action 双 Serial、普通空攻下降通知与落地清理 | 下落攻击三阶段协议、段数与跳转 |
+| `AbilitySystem/Abilities/ADGameplayAbility_LandingAttack.*` | 专用三阶段协议；自持可配置的 Start/Loop/End Section 名，Start 先以 Flying 消费升空根运动，下降通知后切 Falling，落地进入 End | 任意段数协议 |
+| `AbilitySystem/Abilities/ADGameplayAbility_Jump.*` | 自持 JumpHeight 的固定高度点按跳跃并打开一次空连机会；按移动输入选择原地/前跳 Montage | 空中攻击段与连段规则 |
 | `AbilitySystem/Abilities/ADGameplayAbility_ReceiveHit.*` | 伤害接收：构造 `FADDamageRequest`、应用明确结算结果、回传 `FADDamageResult`、按映射发送反应事件 | 伤害公式、硬直/Montage 表现 |
 | `AbilitySystem/Abilities/ADGameplayAbility_HitReact.*` | 默认受击反应：消费 `Event.Hit.React`，管理硬直、移动停止、攻击打断与 Montage（重触发安全） | 伤害计算、扣血和结果回传 |
 | `AbilitySystem/Abilities/ADGameplayAbility_Dodge.*` | 闪避：四类 Montage 选择、方向转向、无敌/极限窗口、DodgeFinished 后的移动/站定衔接与任务清理 | Montage 资产配置、攻击威胁预测与取消关系数据 |
 | `AbilitySystem/Abilities/ADGA_Target_Lock.*` | 锁敌开关；目标事实委托 TargetingComponent | 目标选择逻辑 |
 | `AbilitySystem/Attributes/ADBaseAttributeSet.*`（+Player/Enemy 派生） | Health/MaxHealth/AttackPower/Defense/Toughness；Player 加 Stamina/Energy（当前无消费者，占位） | — |
 | `AbilitySystem/Effects/ADGameplayEffect_Damage.*`、`ADDamageExecutionCalculation.*` | 默认即时伤害 GE、无状态 Request→Result 公式边界；GE 消费明确数值 | 受击表现、Health 差值推断 |
-| `AbilitySystem/Data/ADCombatActionData.*` | 动作主数据：Montage/时长/伤害/Motion Warping/CancelRules/AerialSettings | 连段跳转（归 StateTree 资产） |
+| `AbilitySystem/Data/ADCombatActionData.*` | 动作主数据：Montage/时长/伤害/Motion Warping/CancelRules | 空战身份与连段跳转 |
 | `Components/Combat/ADCombatComponent.*` | 动作上下文与 Serial、命名窗口（按标签+来源动画计数）、`FADCombatSnapshot`、取消执行边界、命中确认入口与伤害上下文补全、残留 Montage 清理 | 扣血、StateTree 规则解析 |
-| `Components/Combat/ADAerialCombatComponent.*` | 一次离地空连机会、连段族、空战阶段与周期 Serial；Flying 根运动接管、AerialAnchor、Handoff 和碰撞落地 | 具体段数、动作跳转、动画时机配置 |
+| `Components/Combat/ADAerialCombatComponent.*` | 一次离地空连机会、入口解析、连段族、阶段与周期 Serial；Handoff、普通空攻 Flying 落地，以及下落攻击 Flying 起手到 Falling 的切换 | 具体段数、动作跳转、特殊动画协议 |
 | `Components/Combat/ADHitDetectionComponent.*` | 插槽驱动命中窗口 Sweep、同窗口去重、标准命中数据构造 | 伤害计算与广播语义 |
 | `Components/Combat/ADCombatHitTypes.h`、`ADCombatHitReceiverInterface.h` | 标准命中数据、显式伤害请求/结果与同步受击接口 | — |
 | `Components/Combat/ADCombatCancelTypes.*` | 取消规则/请求/决策、战斗快照与无状态 `FADCombatCancelResolver` | 运行时组件写入 |
@@ -51,4 +53,4 @@
 | 目录/类 | 职责 |
 |---|---|
 | `RuntimeData/*` | `Window > ActionDemo > Runtime Data Panel`：PIE/SIE 中反射查看任意 ASC Actor 的 Attribute/Tag/Ability，10Hz 刷新 |
-| `Validation/ADCombatAssetValidators.*` | 资产校验器（ActionData/InputConfig/CharacterDefinition），规则见 [testing.md](testing.md) |
+| `Validation/ADCombatAssetValidators.*` | 资产校验器（ActionData/InputConfig/GameplayAbility Blueprint/CharacterDefinition），规则见 [testing.md](testing.md) |

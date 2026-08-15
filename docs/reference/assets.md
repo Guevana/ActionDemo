@@ -27,17 +27,17 @@ Feixue 的普通闪避由 `Characters/Feixue/GAS/GA_Feixue_Dodge` 配置，前�
 |---|---|---|
 | `AD Attack Finished` | 释放攻击动作所有权 | 每个自动播放的攻击 Montage 必配；长收刀时放在收刀段前 |
 | `AD Dodge Finished` | 标记闪避段完成并决定移动/站定衔接 | 每个闪避 Montage 放在闪避段与站定段分界；有输入时 Ability 在此退出，无输入时继续站定段 |
-| `AD Aerial Descent` | 标记普通空中攻击段结束并锁定下坠 | `NotifyDrivenTail` 空中 Montage 放在攻击段与根运动下坠尾段分界；`ImmediateLoopUntilLanding` 下落攻击不配置该通知 |
+| `AD Aerial Descent` | 标记空中攻击进入实际下坠 | 普通 `AerialAttackBase` 放在攻击段与根运动下坠尾段分界；`LandingAttack` 在所配 Start 内只放一个，位于升空最高点或开始下砸处 |
 | `AD Combo Window` | 连段衔接时机 | 只提供窗口，取消权限由 CancelRules 决定 |
 | `AD Action Cancel Window` | 技能和闪避取消时机 | 只提供窗口，取消权限由 CancelRules 决定 |
 | `AD Hit Detection` | 命中窗口 | 配置角色或装备武器来源、双插槽和盒体截面 |
 | `MotionWarping` | 攻击位移修正 | Target 名与 ActionData 的 `LockOnWarpTargetName` 一致 |
 
-空中攻击 Montage 引用的位移动画序列必须启用 Root Motion，AnimBP 使用 Montage Root Motion；启用高度校准的动作统一使用独立固定 Target `AerialAnchor`，不得复用锁敌 `AttackTarget`。
+空中攻击 Montage 引用的位移动画序列必须启用 Root Motion，AnimBP 使用 Montage Root Motion。空战不再提供统一高度归一化或 `AerialAnchor`；需要特殊位移协议时新增专用 Ability 子类。
 
-下落攻击在 `AerialSettings` 选择 `ImmediateLoopUntilLanding`，并使用同一 Montage 的 Start、Loop、Landing 三个 Section（默认名 `Start`、`Loop`、`End`）。Montage 必须配置 Start→Loop、Loop→Loop，且 `AD Attack Finished` 位于 Landing Section；落地事件负责跳转 End，不能用完成通知提前结束循环。角色 AerialCombatConfig 的 `ImmediateLoopMinimumDescentSpeed` 默认 600 cm/s，运行时会尝试在 Loop 根运动不足时补充世界下落位移；普通 `NotifyDrivenTail` 空攻不受该参数影响。该参数目前不能保证高平台到低平台的落地，已知边界见 [roadmap](../plans/roadmap.md)。具体 GA/DA、AbilitySet、取消规则和 StateTree 接续仍由编辑器资产决定。
+下落攻击必须继承 `UADGameplayAbility_LandingAttack`，并在 GA 上明确配置 `StartSectionName`、`LoopSectionName`、`EndSectionName`（默认 `Start`、`Loop`、`End`）。三者必须有效且互不相同；同一 Montage 按时间顺序放置所配 Start、Loop、End，建立 Start→Loop、Loop→Loop、End 不回环。Start 内必须在升空最高点或开始下砸处放且只放一个 `AD Aerial Descent`；`AD Attack Finished` 只能位于所配 End。通知前以 Flying 消费完整升空根运动，通知后以 Falling 让动画提供水平根运动、重力提供竖直位移，落地事件负责跳转 End。具体 GA/DA、AbilitySet、取消规则和 StateTree 接续仍由编辑器资产决定。
 
-Jump Ability 的派生 GA 必须同时配置原地跳和前跳 Montage，且不能引用同一资产。两类 Montage 引用的序列都要启用 Root Motion；跳跃 Z 轴仍由 `FixedJumpHeight` 的物理初速度控制，前跳动画的水平根运动在 Falling 阶段驱动胶囊位移。Feixue 当前已有 `AM_Feixue_Jump_Walk_LF`，其余 `AS_Feixue_Jump_Walk_*`、`AS_Feixue_Jump_Run_*` 需要按实际根轨迹制作对应 Montage，再分别配置到 `GA_Feixue_Jump`。
+Jump Ability 的派生 GA 必须配置正数 `JumpHeight`，同时配置不同的原地跳和前跳 Montage。两类 Montage 引用的序列都要启用 Root Motion；跳跃 Z 轴由 Jump Ability 根据高度与当前重力换算，前跳动画的水平根运动在 Falling 阶段驱动胶囊位移。
 
 ## 输入与敌人配置
 

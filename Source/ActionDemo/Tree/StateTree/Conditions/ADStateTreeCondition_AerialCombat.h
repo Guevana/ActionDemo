@@ -27,6 +27,6 @@ protected:
 	EADAerialCombatConditionMode Mode = EADAerialCombatConditionMode::CanStartCombo;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|StateTree|Aerial",
-		meta = (EditCondition = "Mode != EADAerialCombatConditionMode::IsDescendingOrLocked"))
+		meta = (EditCondition = "Mode == EADAerialCombatConditionMode::CanContinueCombo || Mode == EADAerialCombatConditionMode::MatchesComboFamily"))
 	FGameplayTag ComboFamilyTag;
 };

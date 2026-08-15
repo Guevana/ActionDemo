@@ -1,15 +1,14 @@
 #include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
-#include "Core/ADLog.h"
 
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
-#include "Animation/AnimInstance.h"
 #include "AbilitySystem/Data/ADCombatActionData.h"
+#include "Animation/AnimInstance.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Components/Combat/ADCombatComponent.h"
-#include "Components/Combat/ADAerialCombatComponent.h"
 #include "Components/Target/ADTargetingComponent.h"
+#include "Core/ADLog.h"
 #include "Core/Tags/ADGameplayTags.h"
 #include "GameFramework/Character.h"
 #include "MotionWarpingComponent.h"
@@ -23,43 +22,28 @@ UADGameplayAbility_AttackBase::UADGameplayAbility_AttackBase()
 }
 
 bool UADGameplayAbility_AttackBase::CanActivateAbility(
-	const FGameplayAbilitySpecHandle Handle,
+	FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo,
 	const FGameplayTagContainer* SourceTags,
 	const FGameplayTagContainer* TargetTags,
 	FGameplayTagContainer* OptionalRelevantTags) const
 {
-	if (!Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags))
-	{
-		return false;
-	}
-
-	if (ActionData == nullptr || !ActionData->AerialSettings.IsAerialAction())
-	{
-		return true;
-	}
-
-	const AADCharacterBase* Character = ActorInfo != nullptr ? Cast<AADCharacterBase>(ActorInfo->AvatarActor.Get()) : nullptr;
-	return Character != nullptr
-		&& Character->GetAerialCombatComponent() != nullptr
-		&& Character->GetAerialCombatComponent()->CanBeginAerialAction(ActionData->AerialSettings);
+	return Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags)
+		&& CanActivateAttackSpecialization(ActorInfo);
 }
 
 void UADGameplayAbility_AttackBase::ActivateAbility(
-	const FGameplayAbilitySpecHandle Handle,
+	FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo,
-	const FGameplayAbilityActivationInfo ActivationInfo,
+	FGameplayAbilityActivationInfo ActivationInfo,
 	const FGameplayEventData* TriggerEventData)
 {
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 	bAttackFinishTaskStarted = false;
 	bAttackFinishedReceived = false;
+	bIgnoreAttackMontageAbort = false;
 	AttackMontageTask = nullptr;
 	AttackFinishedEventTask = nullptr;
-	AerialDescentEventTask = nullptr;
-	RegisteredAerialCycleSerial = INDEX_NONE;
-	bHandlingAerialLanding = false;
-	bLandingSectionStarted = false;
 
 	if (ActionData == nullptr)
 	{
@@ -75,41 +59,37 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 	}
 
 	NotifyAttackStarted();
-	if (ActionData->AerialSettings.IsAerialAction())
+	if (!IsRegisteredActionCurrent() || !BeginAttackSpecialization())
 	{
-		AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActorFromActorInfo());
-		UADAerialCombatComponent* AerialComponent = Character != nullptr ? Character->GetAerialCombatComponent() : nullptr;
-		if (AerialComponent == nullptr || !AerialComponent->BeginAerialAction(ActionData->AerialSettings, RegisteredActionSerial))
-		{
-			UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] Aerial action activation lost its preflight. Ability=%s ActionSerial=%d"),
-				*GetNameSafe(GetClass()), RegisteredActionSerial);
-			EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
-			return;
-		}
-
-		RegisteredAerialCycleSerial = AerialComponent->GetSnapshot().AirborneCycleSerial;
-		AerialComponent->OnAerialLanded.AddUObject(this, &UADGameplayAbility_AttackBase::HandleAerialLanded);
+		UE_LOG(LogActionDemo, Warning,
+			TEXT("[ActionDemo] Attack specialization failed to claim runtime context. Ability=%s ActionSerial=%d"),
+			*GetNameSafe(GetClass()), RegisteredActionSerial);
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
 	}
 
 	TryUpdateLockOnWarpTarget();
-
 	StartAttackFinishedEventTask();
-	StartAerialDescentEventTask();
 	const bool bMontageTaskStarted = ActionData->bAutoPlayMontage && PlayAttackMontage();
-	if (ActionData->AerialSettings.UsesImmediateLoopDescent())
+	if (bIsAbilityEnding)
 	{
-		if (!bMontageTaskStarted || !BeginImmediateAerialDescent())
-		{
-			if (!bIsAbilityEnding)
-			{
-				UE_LOG(LogActionDemo, Error,
-					TEXT("[ActionDemo] Landing attack failed to start its montage/descent. Ability=%s Montage=%s CycleSerial=%d ActionSerial=%d"),
-					*GetNameSafe(GetClass()), *GetNameSafe(ActionData->AttackMontage),
-					RegisteredAerialCycleSerial, RegisteredActionSerial);
-				EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
-			}
-			return;
-		}
+		return;
+	}
+	if (!bMontageTaskStarted && RequiresStartedAttackMontage())
+	{
+		UE_LOG(LogActionDemo, Error,
+			TEXT("[ActionDemo] Specialized attack failed to start its required montage. Ability=%s Montage=%s ActionSerial=%d"),
+			*GetNameSafe(GetClass()), *GetNameSafe(ActionData->AttackMontage), RegisteredActionSerial);
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+	if (bMontageTaskStarted && !bIsAbilityEnding && !HandleAttackMontageStarted())
+	{
+		UE_LOG(LogActionDemo, Error,
+			TEXT("[ActionDemo] Attack specialization rejected the started montage. Ability=%s Montage=%s ActionSerial=%d"),
+			*GetNameSafe(GetClass()), *GetNameSafe(ActionData->AttackMontage), RegisteredActionSerial);
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
 	}
 
 	if (ActionData->bAutoEndAbility && !bMontageTaskStarted)
@@ -122,41 +102,57 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 }
 
 void UADGameplayAbility_AttackBase::EndAbility(
-	const FGameplayAbilitySpecHandle Handle,
+	FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo,
-	const FGameplayAbilityActivationInfo ActivationInfo,
+	FGameplayAbilityActivationInfo ActivationInfo,
 	bool bReplicateEndAbility,
 	bool bWasCancelled)
 {
 	if (bWasCancelled)
 	{
+		bIgnoreAttackMontageAbort = true;
 		StopAttackMontage();
 	}
 
-	if (AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActorFromActorInfo()))
-	{
-		if (UADAerialCombatComponent* AerialComponent = Character->GetAerialCombatComponent())
-		{
-			AerialComponent->OnAerialLanded.RemoveAll(this);
-			if (ActionData != nullptr && ActionData->AerialSettings.IsAerialAction())
-			{
-				AerialComponent->EndAerialAction(RegisteredActionSerial);
-			}
-		}
-	}
-
+	CleanupAttackSpecialization(bWasCancelled);
 	NotifyAttackEnded();
 	K2_OnAbilityEnded(bWasCancelled);
 	bAttackFinishTaskStarted = false;
 	bAttackFinishedReceived = false;
+	bIgnoreAttackMontageAbort = false;
 	AttackMontageTask = nullptr;
 	AttackFinishedEventTask = nullptr;
-	AerialDescentEventTask = nullptr;
-	RegisteredAerialCycleSerial = INDEX_NONE;
-	bHandlingAerialLanding = false;
-	bLandingSectionStarted = false;
 
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
+}
+
+bool UADGameplayAbility_AttackBase::CanActivateAttackSpecialization(const FGameplayAbilityActorInfo* ActorInfo) const
+{
+	return true;
+}
+
+bool UADGameplayAbility_AttackBase::BeginAttackSpecialization()
+{
+	return true;
+}
+
+FName UADGameplayAbility_AttackBase::ResolveAttackMontageStartSection() const
+{
+	return NAME_None;
+}
+
+bool UADGameplayAbility_AttackBase::HandleAttackMontageStarted()
+{
+	return true;
+}
+
+bool UADGameplayAbility_AttackBase::CanConsumeAttackFinishedEvent(const FGameplayEventData& Payload) const
+{
+	return true;
+}
+
+void UADGameplayAbility_AttackBase::CleanupAttackSpecialization(bool bWasCancelled)
+{
 }
 
 bool UADGameplayAbility_AttackBase::TryUpdateLockOnWarpTarget()
@@ -210,7 +206,8 @@ bool UADGameplayAbility_AttackBase::TryUpdateLockOnWarpTarget()
 void UADGameplayAbility_AttackBase::ClearLockOnWarpTarget() const
 {
 	const AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActorFromActorInfo());
-	if (Character != nullptr && Character->GetMotionWarpingComponent() != nullptr && ActionData != nullptr && !ActionData->LockOnWarpTargetName.IsNone())
+	if (Character != nullptr && Character->GetMotionWarpingComponent() != nullptr
+		&& ActionData != nullptr && !ActionData->LockOnWarpTargetName.IsNone())
 	{
 		Character->GetMotionWarpingComponent()->RemoveWarpTarget(ActionData->LockOnWarpTargetName);
 	}
@@ -231,7 +228,7 @@ void UADGameplayAbility_AttackBase::NotifyAttackStarted()
 	}
 
 	RegisteredActionSerial = Character->GetCombatComponent()->NotifyActionStartedWithContext(AbilityTag, GetClass());
-	bCombatStateRegistered = true;
+	bCombatStateRegistered = RegisteredActionSerial != INDEX_NONE;
 }
 
 void UADGameplayAbility_AttackBase::NotifyAttackEnded()
@@ -261,13 +258,8 @@ bool UADGameplayAbility_AttackBase::PlayAttackMontage()
 	}
 
 	AttackMontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
-		this,
-		TEXT("AttackMontage"),
-		ActionData->AttackMontage,
-		1.0f,
-		ActionData->AerialSettings.ResolveMontageStartSection(),
-		false);
-
+		this, TEXT("AttackMontage"), ActionData->AttackMontage, 1.0f,
+		ResolveAttackMontageStartSection(), false);
 	if (AttackMontageTask == nullptr)
 	{
 		return false;
@@ -283,88 +275,12 @@ bool UADGameplayAbility_AttackBase::PlayAttackMontage()
 void UADGameplayAbility_AttackBase::StartAttackFinishedEventTask()
 {
 	AttackFinishedEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
-		this,
-		ADGameplayTags::Event_Attack_Finished,
-		nullptr,
-		false,
-		true);
-
+		this, ADGameplayTags::Event_Attack_Finished, nullptr, false, true);
 	if (AttackFinishedEventTask != nullptr)
 	{
 		AttackFinishedEventTask->EventReceived.AddDynamic(this, &UADGameplayAbility_AttackBase::HandleAttackFinishedEvent);
 		AttackFinishedEventTask->ReadyForActivation();
 	}
-}
-
-void UADGameplayAbility_AttackBase::StartAerialDescentEventTask()
-{
-	if (ActionData == nullptr || !ActionData->AerialSettings.RequiresDescentNotify())
-	{
-		return;
-	}
-
-	AerialDescentEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
-		this, ADGameplayTags::Event_Aerial_Descent, nullptr, false, true);
-	if (AerialDescentEventTask != nullptr)
-	{
-		AerialDescentEventTask->EventReceived.AddDynamic(this, &UADGameplayAbility_AttackBase::HandleAerialDescentEvent);
-		AerialDescentEventTask->ReadyForActivation();
-	}
-}
-
-bool UADGameplayAbility_AttackBase::BeginImmediateAerialDescent()
-{
-	if (bIsAbilityEnding || !IsRegisteredActionCurrent() || ActionData == nullptr
-		|| ActionData->AttackMontage == nullptr || !ActionData->AerialSettings.UsesImmediateLoopDescent())
-	{
-		return false;
-	}
-
-	// 资产校验负责编辑期反馈；运行时仍做同一拓扑防线，避免缺 Section 时误入永久循环。
-	const FADAerialActionSettings& AerialSettings = ActionData->AerialSettings;
-	const int32 StartSectionIndex = ActionData->AttackMontage->GetSectionIndex(AerialSettings.StartSectionName);
-	const int32 LoopSectionIndex = ActionData->AttackMontage->GetSectionIndex(AerialSettings.LoopSectionName);
-	const int32 LandingSectionIndex = ActionData->AttackMontage->GetSectionIndex(AerialSettings.LandingSectionName);
-	if (StartSectionIndex == INDEX_NONE || LoopSectionIndex == INDEX_NONE || LandingSectionIndex == INDEX_NONE
-		|| StartSectionIndex == LoopSectionIndex || StartSectionIndex == LandingSectionIndex || LoopSectionIndex == LandingSectionIndex
-		|| ActionData->AttackMontage->CompositeSections[StartSectionIndex].NextSectionName != AerialSettings.LoopSectionName
-		|| ActionData->AttackMontage->CompositeSections[LoopSectionIndex].NextSectionName != AerialSettings.LoopSectionName)
-	{
-		return false;
-	}
-
-	AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActorFromActorInfo());
-	UADAerialCombatComponent* AerialComponent = Character != nullptr ? Character->GetAerialCombatComponent() : nullptr;
-	return AerialComponent != nullptr
-		&& AerialComponent->BeginDescent(RegisteredAerialCycleSerial, RegisteredActionSerial);
-}
-
-bool UADGameplayAbility_AttackBase::TryEnterLandingSection()
-{
-	if (bLandingSectionStarted || ActionData == nullptr || ActionData->AttackMontage == nullptr
-		|| !ActionData->AerialSettings.UsesImmediateLoopDescent())
-	{
-		return false;
-	}
-
-	const FName LandingSectionName = ActionData->AerialSettings.LandingSectionName;
-	if (LandingSectionName.IsNone() || ActionData->AttackMontage->GetSectionIndex(LandingSectionName) == INDEX_NONE)
-	{
-		return false;
-	}
-
-	const ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo());
-	UAnimInstance* AnimInstance = Character != nullptr && Character->GetMesh() != nullptr
-		? Character->GetMesh()->GetAnimInstance()
-		: nullptr;
-	if (AnimInstance == nullptr || !AnimInstance->Montage_IsActive(ActionData->AttackMontage))
-	{
-		return false;
-	}
-
-	bLandingSectionStarted = true;
-	AnimInstance->Montage_JumpToSection(LandingSectionName, ActionData->AttackMontage);
-	return true;
 }
 
 void UADGameplayAbility_AttackBase::StopAttackMontage(float OverrideBlendOutTime) const
@@ -388,63 +304,43 @@ void UADGameplayAbility_AttackBase::StopAttackMontage(float OverrideBlendOutTime
 				}
 			}
 		}
-
 		AnimInstance->Montage_Stop(BlendOutTime, ActionData->AttackMontage);
 	}
 }
 
-void UADGameplayAbility_AttackBase::HandleAerialDescentEvent(FGameplayEventData Payload)
+void UADGameplayAbility_AttackBase::StartAttackTimelineTasks(float AttackDuration)
 {
-	if (bIsAbilityEnding || !IsRegisteredActionCurrent()
-		|| ActionData == nullptr || !ActionData->AerialSettings.IsAerialAction()
-		|| Payload.OptionalObject.Get() != ActionData->AttackMontage)
+	if (bIsAbilityEnding || bAttackFinishTaskStarted || AttackDuration <= 0.0f)
 	{
 		return;
 	}
 
-	AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActorFromActorInfo());
-	if (Character != nullptr && Character->GetAerialCombatComponent() != nullptr)
+	UAbilityTask_WaitDelay* FinishTask = UAbilityTask_WaitDelay::WaitDelay(this, AttackDuration);
+	if (FinishTask != nullptr)
 	{
-		Character->GetAerialCombatComponent()->BeginDescent(RegisteredAerialCycleSerial, RegisteredActionSerial);
+		bAttackFinishTaskStarted = true;
+		FinishTask->OnFinish.AddDynamic(this, &UADGameplayAbility_AttackBase::HandleAttackFinished);
+		FinishTask->ReadyForActivation();
 	}
 }
 
-void UADGameplayAbility_AttackBase::HandleAerialLanded(int32 AirborneCycleSerial, int32 ActionSerial)
+void UADGameplayAbility_AttackBase::FinishAttackFromSpecialization()
 {
-	if (bIsAbilityEnding || !IsRegisteredActionCurrent()
-		|| AirborneCycleSerial != RegisteredAerialCycleSerial || ActionSerial != RegisteredActionSerial)
+	if (bIsAbilityEnding || !IsRegisteredActionCurrent())
 	{
 		return;
 	}
-
-	if (ActionData != nullptr && ActionData->AerialSettings.UsesImmediateLoopDescent())
-	{
-		if (TryEnterLandingSection())
-		{
-			return;
-		}
-
-		UE_LOG(LogActionDemo, Error,
-			TEXT("[ActionDemo] Landing attack could not enter its landing section. Ability=%s Montage=%s Section=%s CycleSerial=%d ActionSerial=%d"),
-			*GetNameSafe(GetClass()), *GetNameSafe(ActionData->AttackMontage),
-			*ActionData->AerialSettings.LandingSectionName.ToString(), AirborneCycleSerial, ActionSerial);
-		EndAbility(this->CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, true);
-		return;
-	}
-
-	float BlendOutTime = 0.05f;
-	if (const AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActorFromActorInfo()))
-	{
-		if (Character->GetAerialCombatComponent() != nullptr)
-		{
-			BlendOutTime = Character->GetAerialCombatComponent()->GetLandingMontageBlendOutTime();
-		}
-	}
-	bHandlingAerialLanding = true;
-	StopAttackMontage(BlendOutTime);
 	bAttackFinishedReceived = true;
 	K2_OnAttackFinished();
-	EndAbility(this->CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, false);
+	EndAbility(CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, false);
+}
+
+void UADGameplayAbility_AttackBase::CancelAttackFromSpecialization()
+{
+	if (!bIsAbilityEnding)
+	{
+		EndAbility(CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, true);
+	}
 }
 
 bool UADGameplayAbility_AttackBase::IsRegisteredActionCurrent() const
@@ -455,33 +351,22 @@ bool UADGameplayAbility_AttackBase::IsRegisteredActionCurrent() const
 		&& Character->GetCombatComponent()->IsCurrentActionContext(AbilityTag, RegisteredActionSerial);
 }
 
-void UADGameplayAbility_AttackBase::StartAttackTimelineTasks(float AttackDuration)
+UAnimInstance* UADGameplayAbility_AttackBase::GetAttackAnimInstance() const
 {
-	if (!bIsAbilityEnding && !bAttackFinishTaskStarted && AttackDuration > 0.0f)
-	{
-		UAbilityTask_WaitDelay* FinishTask = UAbilityTask_WaitDelay::WaitDelay(this, AttackDuration);
-		if (FinishTask == nullptr)
-		{
-			return;
-		}
+	const ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo());
+	return Character != nullptr && Character->GetMesh() != nullptr ? Character->GetMesh()->GetAnimInstance() : nullptr;
+}
 
-		bAttackFinishTaskStarted = true;
-		FinishTask->OnFinish.AddDynamic(this, &UADGameplayAbility_AttackBase::HandleAttackFinished);
-		FinishTask->ReadyForActivation();
-	}
+bool UADGameplayAbility_AttackBase::IsConfiguredAttackMontageActive() const
+{
+	UAnimInstance* AnimInstance = GetAttackAnimInstance();
+	return AnimInstance != nullptr && ActionData != nullptr && ActionData->AttackMontage != nullptr
+		&& AnimInstance->Montage_IsActive(ActionData->AttackMontage);
 }
 
 void UADGameplayAbility_AttackBase::HandleAttackFinished()
 {
-	// 与其余迟到回调处理器保持一致：结束中的 Ability 不允许被兜底任务再次结束。
-	if (bIsAbilityEnding || !IsRegisteredActionCurrent())
-	{
-		return;
-	}
-
-	bAttackFinishedReceived = true;
-	K2_OnAttackFinished();
-	EndAbility(this->CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, false);
+	FinishAttackFromSpecialization();
 }
 
 void UADGameplayAbility_AttackBase::HandleAttackFinishedEvent(FGameplayEventData Payload)
@@ -494,19 +379,20 @@ void UADGameplayAbility_AttackBase::HandleAttackFinishedEvent(FGameplayEventData
 	const UObject* EventSourceObject = Payload.OptionalObject.Get();
 	if (EventSourceObject != ActionData->AttackMontage)
 	{
-		UE_LOG(
-			LogActionDemo,
-			Verbose,
+		UE_LOG(LogActionDemo, Verbose,
 			TEXT("[ActionDemo] Ignore attack finished notify from mismatched animation. Ability=%s ExpectedMontage=%s EventSource=%s"),
-			*GetNameSafe(GetClass()),
-			*GetNameSafe(ActionData->AttackMontage),
-			*GetNameSafe(EventSourceObject));
+			*GetNameSafe(GetClass()), *GetNameSafe(ActionData->AttackMontage), *GetNameSafe(EventSourceObject));
 		return;
 	}
 
-	bAttackFinishedReceived = true;
-	K2_OnAttackFinished();
-	EndAbility(this->CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, false);
+	if (!CanConsumeAttackFinishedEvent(Payload))
+	{
+		UE_LOG(LogActionDemo, Verbose,
+			TEXT("[ActionDemo] Ignore attack finished notify outside specialization completion point. Ability=%s Montage=%s"),
+			*GetNameSafe(GetClass()), *GetNameSafe(ActionData->AttackMontage));
+		return;
+	}
+	FinishAttackFromSpecialization();
 }
 
 void UADGameplayAbility_AttackBase::HandleAttackMontageCompleted()
@@ -518,22 +404,18 @@ void UADGameplayAbility_AttackBase::HandleAttackMontageCompleted()
 
 	if (!bAttackFinishedReceived)
 	{
-		UE_LOG(
-			LogActionDemo,
-			Error,
+		UE_LOG(LogActionDemo, Error,
 			TEXT("[ActionDemo] Attack montage completed without AD Attack Finished notify. Ability=%s Montage=%s ActionTag=%s. Ability will remain active until cancelled."),
-			*GetNameSafe(GetClass()),
-			*GetNameSafe(ActionData != nullptr ? ActionData->AttackMontage : nullptr),
+			*GetNameSafe(GetClass()), *GetNameSafe(ActionData != nullptr ? ActionData->AttackMontage : nullptr),
 			*AbilityTag.ToString());
 	}
 }
 
 void UADGameplayAbility_AttackBase::HandleAttackMontageAborted()
 {
-	if (bIsAbilityEnding || bHandlingAerialLanding || !IsRegisteredActionCurrent())
+	if (bIsAbilityEnding || bIgnoreAttackMontageAbort || !IsRegisteredActionCurrent())
 	{
 		return;
 	}
-
-	EndAbility(this->CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, true);
+	EndAbility(CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, true);
 }
