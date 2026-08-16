@@ -45,7 +45,7 @@ StateTree 与 AnimBP 只读这些标签判断当前形态：用 `OwnedGameplayTa
 
 ## 取消判定
 
-输入或 StateTree 要激活声明了 `bRequiresActionCancelRule` 的 Ability 时，ASC 构造取消请求交给 `CombatComponent::EvaluateCancelRequest()`。组件将当前动作、窗口与经过时间复制为 `FADCombatSnapshot`，再由无状态 `FADCombatCancelResolver` 按当前动作 `CancelRules` 匹配【输入/目标 Ability】→【动作时间范围】→【窗口开启或高优先级绕过】。通过则先取消旧攻击（可带淡出覆盖）再激活目标。锁敌等不占动作所有权的 Ability 不受阻塞；受击/死亡走 `bForceCancel` 硬中断。
+输入或 StateTree 要激活声明了 `bRequiresActionCancelRule` 的 Ability 时，ASC 构造取消请求交给 `CombatComponent::EvaluateCancelRequest()`。组件将当前动作、窗口与经过时间复制为 `FADCombatSnapshot`，再由无状态 `FADCombatCancelResolver` 按当前动作 `CancelRules` 匹配【输入/目标 Ability】→【动作时间范围】→【窗口开启或高优先级绕过】。通过则先取消旧攻击（可带淡出覆盖）再激活目标。取消旧攻击前，ASC 会先对目标做一次 `CanCommitAbility` 只读预检（冷却/消耗，与引擎 `CommitCheck` 同源），预检不通过即拒绝且不取消旧动作，避免"先取消、随后 Commit 失败"导致旧动作被白白取消。锁敌等不占动作所有权的 Ability 不受阻塞；受击/死亡走 `bForceCancel` 硬中断。
 
 窗口计数按"窗口标签 + 来源动画"隔离：被打断旧 Montage 的迟到 NotifyEnd 不会关掉新动作的窗口。
 

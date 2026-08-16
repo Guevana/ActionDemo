@@ -32,6 +32,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Ability|Cancel")
 	bool bRequiresActionCancelRule = false;
 
+	/**
+	 * Commit 前只读预检：与引擎 CommitCheck 同源（冷却 + 消耗，尊重全局忽略开关），无副作用。
+	 * ASC 在取消当前动作前调用，避免"先取消旧动作、随后 Commit 失败"导致旧动作被白白取消且无法恢复。
+	 */
+	virtual bool CanCommitAbility(
+		const FGameplayAbilitySpecHandle Handle,
+		const FGameplayAbilityActorInfo* ActorInfo) const;
+
 protected:
 	/** Ability 提交成功后的蓝图扩展点。 */
 	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Ability", meta = (DisplayName = "On Ability Activated"))

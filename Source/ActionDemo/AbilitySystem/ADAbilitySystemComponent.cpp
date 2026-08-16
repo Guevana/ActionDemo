@@ -88,6 +88,13 @@ bool UADAbilitySystemComponent::TryActivateAbilitySpecWithCancelCheck(
 		return false;
 	}
 
+	// Commit 级预检（冷却/消耗等）：先于取消旧动作确认目标 Ability 真能提交，
+	// 避免"先取消旧动作、随后 Commit 失败"导致旧动作被白白取消且无法恢复。
+	if (AbilityCDO == nullptr || !AbilityCDO->CanCommitAbility(AbilitySpec.Handle, AbilityActorInfo.Get()))
+	{
+		return false;
+	}
+
 	if (TargetAerialCDO != nullptr)
 	{
 		if (AerialComponent == nullptr)
