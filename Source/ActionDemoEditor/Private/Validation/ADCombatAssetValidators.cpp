@@ -1,12 +1,14 @@
 #include "Validation/ADCombatAssetValidators.h"
 
 #include "AbilitySystem/Data/ADCombatActionData.h"
+#include "AbilitySystem/Effects/ADGameplayEffect_CombatStyle.h"
 #include "AbilitySystem/Effects/ADGameplayEffect_Sprint.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_AerialAttackBase.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_Jump.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_LandingAttack.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_Sprint.h"
+#include "AbilitySystem/Abilities/ADGameplayAbility_StyleSwitch.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/Notifies/ADAnimNotify_AerialDescent.h"
@@ -108,6 +110,24 @@ void AddAbilityConfigurationErrors(const UADGameplayAbility* AbilityCDO, TArray<
 		{
 			OutErrors.Add(FText::Format(
 				LOCTEXT("SprintSpeedBonusInvalid", "疾跑 Ability {0} 的 SprintSpeedBonus 必须大于 0。"),
+				FText::FromString(AbilityName)));
+		}
+	}
+
+	if (const UADGameplayAbility_StyleSwitch* StyleSwitchCDO = Cast<UADGameplayAbility_StyleSwitch>(AbilityCDO))
+	{
+		const TSubclassOf<UGameplayEffect> TargetStyleEffectClass = StyleSwitchCDO->GetTargetStyleEffectClass();
+		if (TargetStyleEffectClass == nullptr)
+		{
+			OutErrors.Add(FText::Format(
+				LOCTEXT("StyleSwitchEffectClassMissing", "形态切换 Ability {0} 未配置 TargetStyleEffectClass，激活时不会切换形态。"),
+				FText::FromString(AbilityName)));
+		}
+		else if (TargetStyleEffectClass.Get() != UADGameplayEffect_CommonStyle::StaticClass()
+			&& TargetStyleEffectClass.Get() != UADGameplayEffect_BurstStyle::StaticClass())
+		{
+			OutErrors.Add(FText::Format(
+				LOCTEXT("StyleSwitchEffectClassInvalid", "形态切换 Ability {0} 的 TargetStyleEffectClass 必须是 CommonStyle 或 BurstStyle GE。"),
 				FText::FromString(AbilityName)));
 		}
 	}

@@ -21,6 +21,8 @@
 
 空攻入口按用途选择：只作首段/地面升空用 `StartOnly`，只作续段用 `ContinueOnly`，既可作为 Jump 后首段又要承接上挑时用 `StartOrContinue`。不要为了特殊动画流程向 AttackBase 增加模式字段；新增专用 Ability 子类。
 
+形态切换攻击从 `UADGameplayAbility_StyleSwitch` 派生，在 Defaults 中把 `TargetStyleEffectClass` 设为 `UADGameplayEffect_CommonStyle` 或 `UADGameplayEffect_BurstStyle`（两个蓝图 GA 各进入一种形态），并配置对应的 `AbilityTag`（`Ability.StyleSwitch.EnterCommon` / `Ability.StyleSwitch.EnterBurst`）。形态 GE 的切换在 Commit 成功后自动完成，蓝图里无需额外写切换逻辑。
+
 ## 4. Montage 通知
 
 - `AD Attack Finished` 单帧通知放在释放动作所有权的时点（收刀段之前）——**必配**，漏配时资产校验器会在保存时报 Error。

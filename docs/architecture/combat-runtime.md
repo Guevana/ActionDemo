@@ -23,6 +23,14 @@
 - **漏配完成通知：Ability 故意保持活跃占用动作所有权**（记 Error 日志），由资产校验器在保存期拦截（见 [reference/testing.md](../reference/testing.md)）。
 - 取消/受击/死亡/新攻击：停止旧 Montage 并按上下文结束；结束通知必须携带正确的 (ActionTag, Serial)，过期回调被忽略。
 
+## 形态切换（CommonStyle / BurstStyle）
+
+角色 ASC 持续持有且仅持有 `State.Combat.CommonStyle` 与 `State.Combat.BurstStyle` 二者之一（互斥不变式）。默认形态为 CommonStyle，由 `CharacterDefinition.StartupGameplayEffects` 在装配期授予无限时长 GE `UADGameplayEffect_CommonStyle`；`UADGameplayEffect_CommonStyle` / `UADGameplayEffect_BurstStyle` 各自通过 GrantedTag 授予对应标签。
+
+切换手段是释放从 `UADGameplayAbility_StyleSwitch` 派生的切换攻击 GA：Commit 成功后（`BeginAttackSpecialization`）先用 `RemoveActiveEffectsWithGrantedTags` 清空全部形态 GE，再 `ApplyGameplayEffectSpecToSelf` 应用 `TargetStyleEffectClass` 指定的目标形态 GE，随后照常走攻击 Montage 与完成通知生命周期。切换失败（缺 ASC 或未配置目标 GE）会安全取消本次切换攻击。
+
+StateTree 与 AnimBP 只读这些标签判断当前形态：用 `OwnedGameplayTags` 条件并开启 `bExactMatch`，避免 `State.Combat` 父子层级互相命中。两个切换攻击的身份标签为 `Ability.StyleSwitch.EnterCommon` / `Ability.StyleSwitch.EnterBurst`。
+
 ## 空中攻击与跳跃
 
 `UADAerialCombatComponent` 是空战周期的事实源，区分物理 `State.InAir` 与一次离地可消费的空连机会。固定高度 Jump Ability 不占 Combat 动作所有权，只在地面打开一次 `Eligible` 机会；`JumpHeight`、原地/前跳 Montage 与输入阈值属于 Jump Ability 自身。Falling 阶段由 CharacterMovement 计算竖直速度，只消费动画水平根运动。空中攻击 Montage 抢占 Jump Montage 时只结束 Jump Ability，不回收已打开的机会。

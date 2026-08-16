@@ -40,6 +40,8 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Hit_React, "Ability.Hit.React");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Jump, "Ability.Jump");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Sprint, "Ability.Sprint");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_StyleSwitch_EnterCommon, "Ability.StyleSwitch.EnterCommon");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_StyleSwitch_EnterBurst, "Ability.StyleSwitch.EnterBurst");
 	
 	UE_DEFINE_GAMEPLAY_TAG(Data_DamageAmount, "Data.DamageAmount");
 	UE_DEFINE_GAMEPLAY_TAG(Data_SprintSpeedBonus, "Data.SprintSpeedBonus");

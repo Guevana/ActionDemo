@@ -12,8 +12,8 @@
 | `State.Combat` | StateTree 宏观战斗状态 | StateTree 资产 |
 | `State.InAir` | 空中移动状态 | CharacterStateTagComponent |
 | `State.OnGround` | 地面移动状态 | CharacterStateTagComponent |
-| `State.Combat.CommonStyle` | StateTree 常规风格层级 | StateTree 资产 |
-| `State.Combat.BurstStyle` | StateTree 爆发风格层级 | StateTree 资产 |
+| `State.Combat.CommonStyle` | 当前常规形态事实（ASC 持续持有） | 形态切换 GA（GE 授予）/启动 GE（默认） |
+| `State.Combat.BurstStyle` | 当前爆发形态事实（ASC 持续持有） | 形态切换 GA（GE 授予） |
 | `State.Dodge.Perfect` | 极限闪避判定窗口 | Dodge Ability |
 | `State.Hit.React` | 受击硬直 | HitReact Ability |
 | `State.Sprint` | 疾跑状态 | Sprint Ability |
@@ -48,6 +48,8 @@
 | `Ability.Hit.React` | 受击 Ability 身份 |
 | `Ability.Jump` | 固定高度跳跃 Ability 身份 |
 | `Ability.Sprint` | 疾跑 Ability 身份 |
+| `Ability.StyleSwitch.EnterCommon` | 进入常规形态的切换攻击身份 |
+| `Ability.StyleSwitch.EnterBurst` | 进入爆发形态的切换攻击身份 |
 
 ## 输入、事件与数据
 

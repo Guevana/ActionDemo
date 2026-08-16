@@ -47,6 +47,8 @@ namespace ADGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Hit_React);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Jump);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Sprint);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_StyleSwitch_EnterCommon);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_StyleSwitch_EnterBurst);
 	
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_DamageAmount);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_SprintSpeedBonus);

@@ -8,6 +8,7 @@
 |---|---|---|
 | Feixue 完美闪避判定与表现 | 计划中 | 接入可靠的受击前判定信号，配置前/后完美闪避 Montage，并通过完美闪避事件、免伤与动画表现 PIE 回归 |
 | Skill 输入闭环表现验收 | 待验证 | `IA_Skill → Input.Skill → GA_CommonSkill → DA_Feixue_CommonSkill` 在 PIE 中通过 |
+| Feixue 形态切换（CommonStyle/BurstStyle） | 计划中 | 两个切换攻击 GA（进入 Common/Burst）蓝图与 ActionData 接线完成，默认形态为 CommonStyle，PIE 中 ASC 标签精确互斥切换且 StateTree 按形态分支 |
 | 已泄露 Android FileServer SecurityToken 处置 | 计划中 | 两个仓库历史中的令牌完成作废和重新生成 |
 
 ## 范围外
