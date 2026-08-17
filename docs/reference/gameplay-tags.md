@@ -71,6 +71,7 @@
 | `Input.LockTarget` | 锁敌输入语义 |
 | `Input.Jump` | 固定高度跳跃输入语义 |
 | `Input.Sprint` | 疾跑输入语义 |
+| `Input.Liberation` | 解放输入语义 |
 <!-- contract:gameplay-tags:end -->
 
 标签是否拥有运行时消费者以源码和资产为准；未接入的预留语义由 [roadmap](../plans/roadmap.md) 决定是否进入具体功能范围。

@@ -26,7 +26,7 @@
 | `AbilitySystem/Abilities/ADGameplayAbility_LandingAttack.*` | 专用三阶段协议；自持可配置的 Start/Loop/End Section 名，Start 先以 Flying 消费升空根运动，下降通知后切 Falling，落地进入 End | 任意段数协议 |
 | `AbilitySystem/Abilities/ADGameplayAbility_Jump.*` | 自持 JumpHeight 的固定高度点按跳跃并打开一次空连机会；按移动输入选择原地/前跳 Montage | 空中攻击段与连段规则 |
 | `AbilitySystem/Abilities/ADGameplayAbility_Sprint.*` | 按住式疾跑：应用/移除疾跑 GE 常驻，数值经 SetByCaller 注入 | 移动速度数值与动画表现 |
-| `AbilitySystem/Abilities/ADGameplayAbility_StyleSwitch.*` | 形态切换攻击基类：Commit 成功后清空全部形态 GE 并应用 `TargetStyleEffectClass`，其余沿用通用攻击生命周期 | 形态 GE 资产与取消规则配置 |
+| `AbilitySystem/Abilities/ADGameplayAbility_StyleSwitch.*` | 形态切换攻击基类：`AD Attack Finished` 正常完成后清空全部形态 GE 并应用 `TargetStyleEffectClass`，其余沿用通用攻击生命周期 | 形态 GE 资产与取消规则配置 |
 | `AbilitySystem/Abilities/ADGameplayAbility_ReceiveHit.*` | 伤害接收：构造 `FADDamageRequest`、应用明确结算结果、回传 `FADDamageResult`、按映射发送反应事件 | 伤害公式、硬直/Montage 表现 |
 | `AbilitySystem/Abilities/ADGameplayAbility_HitReact.*` | 默认受击反应：消费 `Event.Hit.React`，管理硬直、移动停止、攻击打断与 Montage（重触发安全） | 伤害计算、扣血和结果回传 |
 | `AbilitySystem/Abilities/ADGameplayAbility_Dodge.*` | 闪避：四类 Montage 选择、方向转向、无敌/极限窗口、DodgeFinished 后的移动/站定衔接与任务清理 | Montage 资产配置、攻击威胁预测与取消关系数据 |
@@ -44,12 +44,12 @@
 | `Components/Input/ADAbilityQueueComponent.*` | 输入缓冲（有效期、DirectAbility/高优先级标记、按意图原子消费） | 分发决策 |
 | `Input/Data/ADInputConfigData.h` | MappingContext 与战斗输入绑定数据结构 | 输入执行与重试 |
 | `Components/Target/ADTargetingComponent.*` | 候选搜索/评分/切换、`CurrentTarget` 唯一事实、目标死亡自动解锁（EndPlay 解绑） | 镜头/移动控制 |
-| `Components/Target/ADLockOnControlComponent.*` | 锁定朝向/镜头插值、移动模式切换协调 | 目标事实 |
+| `Components/Target/ADLockOnControlComponent.*` | 锁定朝向、锁敌相机动作（AimAtActor）启停、移动模式切换协调 | 目标事实 |
 | `Components/Equipment/ADWeaponManagerComponent.*` | 武器生成/附着/切换/显隐碰撞/装备广播的唯一事实源 | 命中判定 |
 | `Components/State/ADCharacterStateTagComponent.*` | 稳定事实标签（`State.Dead/InAir/OnGround`）随 MovementMode 同步；有效空战 Flying 也映射为 InAir | Ability 临时标签、空连机会 |
 | `Equipment/ADWeaponBase.*` | 武器 Actor：Mesh + 持有者引用 | 武器管理 |
 | `Tree/StateTree/*` | 玩家/敌人条件、快照 Evaluator、`PlayCombatAbility`（提出 ActionTag 意图）、空战快照条件、`MoveToEnemyTarget`、`PlayMontage` | 战斗事实写入、输入缓冲所有权、伤害/表现编排 |
-| `Animation/Notifies/*` | 动画时机通知：Combo / Cancel / Hit / Attack Finished / Dodge Finished / Aerial Descent（均携带来源动画） | 业务规则 |
+| `Animation/Notifies/*` | 动画时机通知：Combo / Cancel / Hit / Attack Finished / Dodge Finished / Aerial Descent / Camera Frame（均携带来源动画） | 业务规则 |
 | `Tests/ADCombatRulesTests.cpp` | 纯逻辑自动化测试（Serial/窗口隔离/取消矩阵/输入缓冲） | — |
 
 ## Editor 模块 `Source/ActionDemoEditor`

@@ -1,10 +1,13 @@
 #include "Components/Target/ADLockOnControlComponent.h"
 
+#include "Actions/AimAtActorCameraAction.h"
 #include "Character/Base/ADCharacterBase.h"
+#include "Character/Player/ADPlayerCharacter.h"
 #include "Components/Target/ADTargetingComponent.h"
 #include "Game/ADPlayerController.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/GameplayCameraComponent.h"
 
 UADLockOnControlComponent::UADLockOnControlComponent()
 {
@@ -62,11 +65,6 @@ void UADLockOnControlComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	{
 		UpdateFacingRotation(DeltaTime, CurrentTarget);
 	}
-
-	if (bControlCameraWhileLocked)
-	{
-		UpdateCameraRotation(DeltaTime, CurrentTarget);
-	}
 }
 
 void UADLockOnControlComponent::HandleTargetChanged(AActor* OldTarget, AActor* NewTarget)
@@ -83,7 +81,7 @@ void UADLockOnControlComponent::HandleTargetChanged(AActor* OldTarget, AActor* N
 
 void UADLockOnControlComponent::StartLockControl()
 {
-	if ((!bFaceTargetWhileLocked && !bControlCameraWhileLocked && !bUpdateControllerMovementModeWhileLocked) || OwnerCharacter == nullptr)
+	if ((!bFaceTargetWhileLocked && !bUpdateControllerMovementModeWhileLocked) || OwnerCharacter == nullptr)
 	{
 		return;
 	}
@@ -96,12 +94,16 @@ void UADLockOnControlComponent::StartLockControl()
 
 	ApplyControllerMovementMode(TargetingComponent != nullptr ? TargetingComponent->CurrentTarget : nullptr);
 
+	StartCameraAimAction();
+
 	bLockControlActive = true;
-	SetComponentTickEnabled(bFaceTargetWhileLocked || bControlCameraWhileLocked);
+	SetComponentTickEnabled(bFaceTargetWhileLocked);
 }
 
 void UADLockOnControlComponent::StopLockControl(bool bRestoreMovementSettings)
 {
+	StopCameraAimAction();
+
 	if (!bLockControlActive && !bHasCachedMovementRotationSettings)
 	{
 		ClearControllerMovementMode();
@@ -191,56 +193,6 @@ void UADLockOnControlComponent::UpdateFacingRotation(float DeltaTime, const AAct
 	OwnerCharacter->SetActorRotation(NewRotation);
 }
 
-void UADLockOnControlComponent::UpdateCameraRotation(float DeltaTime, const AActor* CurrentTarget) const
-{
-	if (OwnerCharacter == nullptr || CurrentTarget == nullptr)
-	{
-		return;
-	}
-
-	AController* Controller = OwnerCharacter->GetController();
-	if (Controller == nullptr)
-	{
-		return;
-	}
-
-	FVector ViewOrigin;
-	FRotator ViewRotation;
-	Controller->GetPlayerViewPoint(ViewOrigin, ViewRotation);
-
-	const FVector FocusLocation = CurrentTarget->GetActorLocation() + FVector(0.0f, 0.0f, TargetFocusHeight);
-	const FVector ToFocus = FocusLocation - ViewOrigin;
-	if (ToFocus.SizeSquared() <= FMath::Square(MinCameraFocusDistance))
-	{
-		return;
-	}
-
-	FRotator DesiredControlRotation = ToFocus.Rotation();
-	DesiredControlRotation.Pitch = FMath::Clamp(
-		FRotator::NormalizeAxis(DesiredControlRotation.Pitch),
-		FMath::Min(MinCameraPitchAngle, MaxCameraPitchAngle),
-		FMath::Max(MinCameraPitchAngle, MaxCameraPitchAngle));
-	DesiredControlRotation.Roll = 0.0f;
-
-	const FRotator CurrentControlRotation = Controller->GetControlRotation();
-	const FRotator InterpolatedYawRotation = FMath::RInterpTo(
-		FRotator(0.0f, CurrentControlRotation.Yaw, 0.0f),
-		FRotator(0.0f, DesiredControlRotation.Yaw, 0.0f),
-		DeltaTime,
-		CameraYawInterpSpeed);
-
-	FRotator NewControlRotation = CurrentControlRotation;
-	NewControlRotation.Yaw = InterpolatedYawRotation.Yaw;
-	NewControlRotation.Pitch = FMath::FInterpTo(
-		FRotator::NormalizeAxis(CurrentControlRotation.Pitch),
-		DesiredControlRotation.Pitch,
-		DeltaTime,
-		CameraPitchInterpSpeed);
-	NewControlRotation.Roll = 0.0f;
-
-	Controller->SetControlRotation(NewControlRotation);
-}
-
 void UADLockOnControlComponent::ApplyControllerMovementMode(AActor* CurrentTarget) const
 {
 	if (!bUpdateControllerMovementModeWhileLocked || !IsValidLockTarget(CurrentTarget) || OwnerCharacter == nullptr)
@@ -277,4 +229,42 @@ void UADLockOnControlComponent::ClearControllerMovementMode() const
 bool UADLockOnControlComponent::IsValidLockTarget(const AActor* Target) const
 {
 	return AADCharacterBase::IsAliveCombatTarget(Target, OwnerCharacter);
+}
+
+void UADLockOnControlComponent::StartCameraAimAction()
+{
+	// 锁敌镜头交给 GCS：用内置 AimAtActor 动作持续瞄准锁定目标（KeepLock）。
+	// 相机不再写 ControlRotation；角色朝向仍由 UpdateFacingRotation 负责。
+	AADPlayerCharacter* PlayerCharacter = Cast<AADPlayerCharacter>(OwnerCharacter);
+	if (PlayerCharacter == nullptr || PlayerCharacter->GetCameraComponent() == nullptr)
+	{
+		return;
+	}
+
+	AActor* CurrentTarget = TargetingComponent != nullptr ? TargetingComponent->CurrentTarget : nullptr;
+	if (!IsValidLockTarget(CurrentTarget))
+	{
+		return;
+	}
+
+	// 目标切换时先停旧动作，避免叠加多个 AimAt 动作。
+	StopCameraAimAction();
+
+	UAimAtActorCameraAction* AimAction = NewObject<UAimAtActorCameraAction>(this);
+	AimAction->TargetActor = CurrentTarget;
+	AimAction->LockOnPolicy = EAimAtCameraActionLockOnPolicy::KeepLock;
+	// Interpolator 留空：BaseAimAtCameraAction 回退到瞬时锁定插值器。
+	ActiveCameraAimActionID = PlayerCharacter->GetCameraComponent()->StartAction(AimAction);
+}
+
+void UADLockOnControlComponent::StopCameraAimAction()
+{
+	AADPlayerCharacter* PlayerCharacter = Cast<AADPlayerCharacter>(OwnerCharacter);
+	if (PlayerCharacter == nullptr || PlayerCharacter->GetCameraComponent() == nullptr || !ActiveCameraAimActionID.IsValid())
+	{
+		return;
+	}
+
+	PlayerCharacter->GetCameraComponent()->StopAction(ActiveCameraAimActionID);
+	ActiveCameraAimActionID = FCameraActionInstanceID();
 }

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Services/CameraActionInstanceID.h"
 #include "ADLockOnControlComponent.generated.h"
 
 class AADCharacterBase;
@@ -35,34 +36,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|LockOn", meta = (ClampMin = "0.0"))
 	float MinRotationDistance = 50.0f;
 
-	/** Whether lock-on should smoothly steer the camera toward CurrentTarget. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|LockOn|Camera")
-	bool bControlCameraWhileLocked = true;
-
-	/** ControlRotation yaw interpolation speed while locked. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|LockOn|Camera", meta = (ClampMin = "0.0"))
-	float CameraYawInterpSpeed = 8.0f;
-
-	/** ControlRotation pitch interpolation speed while locked. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|LockOn|Camera", meta = (ClampMin = "0.0"))
-	float CameraPitchInterpSpeed = 6.0f;
-
-	/** Vertical offset above target actor location used as the camera focus point. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|LockOn|Camera")
-	float TargetFocusHeight = 80.0f;
-
-	/** Lowest camera pitch allowed while lock-on camera control is active. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|LockOn|Camera", meta = (ClampMin = "-89.0", ClampMax = "89.0"))
-	float MinCameraPitchAngle = -45.0f;
-
-	/** Highest camera pitch allowed while lock-on camera control is active. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|LockOn|Camera", meta = (ClampMin = "-89.0", ClampMax = "89.0"))
-	float MaxCameraPitchAngle = 35.0f;
-
-	/** Skip camera focus updates when the camera viewpoint is too close to the focus point. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|LockOn|Camera", meta = (ClampMin = "0.0"))
-	float MinCameraFocusDistance = 100.0f;
-
 	/** Whether lock-on should switch the owning player controller into lock-on movement mode. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|LockOn|Movement")
 	bool bUpdateControllerMovementModeWhileLocked = true;
@@ -89,7 +62,8 @@ protected:
 	void ApplyLockMovementRotationSettings() const;
 	void RestoreMovementRotationSettings();
 	void UpdateFacingRotation(float DeltaTime, const AActor* CurrentTarget) const;
-	void UpdateCameraRotation(float DeltaTime, const AActor* CurrentTarget) const;
+	void StartCameraAimAction();
+	void StopCameraAimAction();
 	void ApplyControllerMovementMode(AActor* CurrentTarget) const;
 	void ClearControllerMovementMode() const;
 	bool IsValidLockTarget(const AActor* Target) const;
@@ -104,4 +78,7 @@ protected:
 	bool bHasCachedMovementRotationSettings = false;
 	bool bCachedOrientRotationToMovement = false;
 	bool bCachedUseControllerDesiredRotation = false;
+
+	/** 锁敌期间运行的 AimAtActor 相机动作实例句柄。 */
+	FCameraActionInstanceID ActiveCameraAimActionID;
 };

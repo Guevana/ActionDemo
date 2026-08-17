@@ -30,3 +30,5 @@
 | [0012](0012-retain-componentized-monolith.md) | R9 保留组件化单体 | 已接受 |
 | [0013](0013-aerial-combat-root-motion-session.md) | 空战会话组件与 Flying 根运动 | 已被 ADR-0014 取代 |
 | [0014](0014-specialized-aerial-abilities-and-gravity-landing.md) | 专用空战 Ability 与重力下落攻击 | 已接受 |
+| [0015](0015-gameplay-camera-system-migration.md) | 镜头系统迁移到 Gameplay Camera System | 已接受 |
+| [0016](0016-gameplay-camera-final-mechanism.md) | 镜头系统最终机制：通知驱动 rig 与 AimAtActor | 已接受 |

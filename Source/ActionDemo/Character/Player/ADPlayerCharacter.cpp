@@ -2,13 +2,12 @@
 
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "AbilitySystem/Attributes/ADPlayerAttributeSet.h"
-#include "Camera/CameraComponent.h"
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Components/StateTreeComponent.h"
 #include "Components/Target/ADLockOnControlComponent.h"
 #include "Game/ADPlayerController.h"
-#include "GameFramework/SpringArmComponent.h"
+#include "GameFramework/GameplayCameraComponent.h"
 
 AADPlayerCharacter::AADPlayerCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -16,16 +15,8 @@ AADPlayerCharacter::AADPlayerCharacter(const FObjectInitializer& ObjectInitializ
 	AutoPossessPlayer = EAutoReceiveInput::Player0;
 	AttributeSetClass = UADPlayerAttributeSet::StaticClass();
 
-	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
-	CameraBoom->SetupAttachment(GetRootComponent());
-	CameraBoom->TargetArmLength = CameraBoomLength;
-	CameraBoom->bUsePawnControlRotation = true;
-	CameraBoom->bDoCollisionTest = true;
-	CameraBoom->ProbeChannel = ECC_Camera;
-
-	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
-	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
-	FollowCamera->bUsePawnControlRotation = false;
+	CameraComponent = CreateDefaultSubobject<UGameplayCameraComponent>(TEXT("CameraComponent"));
+	CameraComponent->SetupAttachment(GetRootComponent());
 
 	CombatStateTreeComponent = CreateDefaultSubobject<UStateTreeComponent>(TEXT("CombatStateTreeComponent"));
 	LockOnControlComponent = CreateDefaultSubobject<UADLockOnControlComponent>(TEXT("LockOnControlComponent"));
@@ -34,8 +25,6 @@ AADPlayerCharacter::AADPlayerCharacter(const FObjectInitializer& ObjectInitializ
 void AADPlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
-
-	CameraBoom->TargetArmLength = CameraBoomLength;
 
 	if (GetCombatComponent() != nullptr)
 	{
@@ -72,6 +61,21 @@ UStateTreeComponent* AADPlayerCharacter::GetCombatStateTreeComponent() const
 UADPlayerAttributeSet* AADPlayerCharacter::GetADPlayerAttributeSet() const
 {
 	return Cast<UADPlayerAttributeSet>(GetADBaseAttributeSet());
+}
+
+UGameplayCameraComponent* AADPlayerCharacter::GetCameraComponent() const
+{
+	return CameraComponent;
+}
+
+void AADPlayerCharacter::SetLookInputLocked(bool bInLocked)
+{
+	bLookInputLocked = bInLocked;
+}
+
+bool AADPlayerCharacter::IsLookInputLocked() const
+{
+	return bLookInputLocked;
 }
 
 void AADPlayerCharacter::HandleComboWindowOpened()

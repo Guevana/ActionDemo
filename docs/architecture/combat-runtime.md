@@ -27,7 +27,7 @@
 
 角色 ASC 持续持有且仅持有 `State.Combat.CommonStyle` 与 `State.Combat.BurstStyle` 二者之一（互斥不变式）。默认形态为 CommonStyle，由 `CharacterDefinition.StartupGameplayEffects` 在装配期授予无限时长 GE `UADGameplayEffect_CommonStyle`；`UADGameplayEffect_CommonStyle` / `UADGameplayEffect_BurstStyle` 各自通过 GrantedTag 授予对应标签。
 
-切换手段是释放从 `UADGameplayAbility_StyleSwitch` 派生的切换攻击 GA：Commit 成功后（`BeginAttackSpecialization`）先用 `RemoveActiveEffectsWithGrantedTags` 清空全部形态 GE，再 `ApplyGameplayEffectSpecToSelf` 应用 `TargetStyleEffectClass` 指定的目标形态 GE，随后照常走攻击 Montage 与完成通知生命周期。切换失败（缺 ASC 或未配置目标 GE）会安全取消本次切换攻击。
+切换手段是释放从 `UADGameplayAbility_StyleSwitch` 派生的切换攻击 GA：攻击照常走 Commit → Montage → `AD Attack Finished` 生命周期，仅在正常完成时（`CleanupAttackSpecialization`，即 `AD Attack Finished` 消费后、释放动作所有权前）先用 `RemoveActiveEffectsWithGrantedTags` 清空全部形态 GE，再 `ApplyGameplayEffectSpecToSelf` 应用 `TargetStyleEffectClass` 指定的目标形态 GE。被打断或取消不切换；未配置目标 GE 时切换攻击在激活前即被拒绝。因此形态标签直到攻击结束才变化，StateTree 依据形态标签的转移不会提前触发。
 
 StateTree 与 AnimBP 只读这些标签判断当前形态：用 `OwnedGameplayTags` 条件并开启 `bExactMatch`，避免 `State.Combat` 父子层级互相命中。两个切换攻击的身份标签为 `Ability.StyleSwitch.EnterCommon` / `Ability.StyleSwitch.EnterBurst`。
 
@@ -66,7 +66,11 @@ StateTree 与 AnimBP 只读这些标签判断当前形态：用 `OwnedGameplayTa
 
 ## 锁敌与锁定控制
 
-`UADGA_Target_Lock` 按 `Input.LockTarget` 切换；`TargetingComponent.CurrentTarget` 是唯一目标事实（半径/视角/距离/遮挡评分）。`LockOnControlComponent` 消费目标：Yaw 插值朝向、镜头 ControlRotation 插值、并切换 Controller 的 Free/LockOn 移动模式（LockOn 下 W/S 沿目标方向、A/D 切线横移）。攻击 Commit 时按 ActionData 配置把锁定目标写入 Motion Warping 的 `AttackTarget`。
+`UADGA_Target_Lock` 按 `Input.LockTarget` 切换；`TargetingComponent.CurrentTarget` 是唯一目标事实（半径/视角/距离/遮挡评分）。`LockOnControlComponent` 消费目标：Yaw 插值朝向、经 GCS 的 `AimAtActor` 动作转向镜头、并切换 Controller 的 Free/LockOn 移动模式（LockOn 下 W/S 沿目标方向、A/D 切线横移）。攻击 Commit 时按 ActionData 配置把锁定目标写入 Motion Warping 的 `AttackTarget`。
+
+## 动作相机表现
+
+连段/大招/震屏等动作期相机表现由 `AD Camera Frame` 通知状态驱动：在 Montage 时间轴上摆放一个或多个该通知，各自持一个相机 rig，`NotifyBegin` 以 `StartGlobalCameraModifierRig`（Modifier 层）叠加、`NotifyEnd` 停用；`bFreezeLookInput` 可选冻结视角输入。被打断时 Montage 停止、通知 `NotifyEnd` 照常触发，相机表现平滑回落。锁敌相机的目标对准另由 `LockOnControlComponent` 的 `AimAtActor` 动作负责，与叠加式 rig 正交。
 
 ## 敌人 AI
 

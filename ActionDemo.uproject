@@ -40,6 +40,10 @@
 			"Enabled": true
 		},
 		{
+			"Name": "GameplayCameras",
+			"Enabled": true
+		},
+		{
 			"Name": "MCPClientToolset",
 			"Enabled": true,
 			"TargetAllowList": [

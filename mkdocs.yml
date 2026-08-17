@@ -49,6 +49,8 @@ nav:
       - ADR-0012: decisions/0012-retain-componentized-monolith.md
       - ADR-0013: decisions/0013-aerial-combat-root-motion-session.md
       - ADR-0014: decisions/0014-specialized-aerial-abilities-and-gravity-landing.md
+      - ADR-0015: decisions/0015-gameplay-camera-system-migration.md
+      - ADR-0016: decisions/0016-gameplay-camera-final-mechanism.md
   - 计划:
       - 路线图: plans/roadmap.md
 

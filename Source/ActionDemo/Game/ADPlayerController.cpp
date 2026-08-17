@@ -411,6 +411,13 @@ void AADPlayerController::Ability_HandleLookInput(FInputActionValue ActionValue,
 		return;
 	}
 
+	// TODO(相机): 大招特写期间冻结视角输入的硬编码门控——由攻击 Ability 经 SetLookInputLocked 写入，
+	// 避免特写结束瞬间 ControlRotation 跳变。这里只读，写/清由 ADGameplayAbility_AttackBase 生命周期负责。
+	if (PlayerCharacter->IsLookInputLocked())
+	{
+		return;
+	}
+
 	const FVector2D LookInput = ActionValue.Get<FVector2D>();
 	AddYawInput(LookInput.X);
 	AddPitchInput(LookInput.Y);

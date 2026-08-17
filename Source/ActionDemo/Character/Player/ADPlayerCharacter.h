@@ -8,9 +8,8 @@
 class UADInputConfigData;
 class UADLockOnControlComponent;
 class UADPlayerAttributeSet;
-class UCameraComponent;
+class UGameplayCameraComponent;
 class UStateTreeComponent;
-class USpringArmComponent;
 
 /**
  * 玩家角色基类。
@@ -30,6 +29,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	UADPlayerAttributeSet* GetADPlayerAttributeSet() const;
 
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Camera")
+	UGameplayCameraComponent* GetCameraComponent() const;
+
+	/** 大招特写期间冻结视角输入；由攻击 Ability 在生命周期内写入。 */
+	void SetLookInputLocked(bool bInLocked);
+
+	/** 当前是否处于视角输入冻结（大招特写）。 */
+	bool IsLookInputLocked() const;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void PossessedBy(AController* NewController) override;
@@ -44,13 +52,12 @@ protected:
 	UFUNCTION()
 	void HandleTaggedCancelWindowOpened(FGameplayTag WindowTag);
 
-	/** 默认相机弹簧臂。 */
+	/** Gameplay Camera System 相机组件，替代 SpringArm + Camera。 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Camera")
-	TObjectPtr<USpringArmComponent> CameraBoom;
+	TObjectPtr<UGameplayCameraComponent> CameraComponent;
 
-	/** 默认跟随相机。 */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Camera")
-	TObjectPtr<UCameraComponent> FollowCamera;
+	/** 视角输入冻结标记（大招特写期间），由攻击 Ability 生命周期写入。 */
+	bool bLookInputLocked = false;
 
 	/** 玩家战斗 StateTree 组件。 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|StateTree")
@@ -59,8 +66,4 @@ protected:
 	/** 锁定状态下的玩家朝向控制。 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Target")
 	TObjectPtr<UADLockOnControlComponent> LockOnControlComponent;
-
-	/** 相机臂长，支持蓝图子类微调。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Camera")
-	float CameraBoomLength = 350.0f;
 };

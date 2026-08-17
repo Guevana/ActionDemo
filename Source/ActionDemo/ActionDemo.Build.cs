@@ -20,6 +20,7 @@ public class ActionDemo : ModuleRules
 			"Engine",
 			"EnhancedInput",
 			"GameplayAbilities",
+			"GameplayCameras",
 			"GameplayTasks",
 			"GameplayTags",
 			"GameplayStateTreeModule",

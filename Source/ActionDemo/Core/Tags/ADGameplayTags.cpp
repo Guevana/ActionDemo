@@ -61,4 +61,5 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Input_LockTarget, "Input.LockTarget");
 	UE_DEFINE_GAMEPLAY_TAG(Input_Jump, "Input.Jump");
 	UE_DEFINE_GAMEPLAY_TAG(Input_Sprint, "Input.Sprint");
+	UE_DEFINE_GAMEPLAY_TAG(Input_Liberation, "Input.Liberation");
 }
