@@ -31,6 +31,7 @@ Feixue 的普通闪避由 `Characters/Feixue/GAS/GA_Feixue_Dodge` 配置，前�
 | `AD Combo Window` | 连段衔接时机 | 只提供窗口，取消权限由 CancelRules 决定 |
 | `AD Action Cancel Window` | 技能和闪避取消时机 | 只提供窗口，取消权限由 CancelRules 决定 |
 | `AD Hit Detection` | 命中窗口 | 配置角色或装备武器来源、双插槽和盒体截面 |
+| `AD Camera Frame` | 动作镜头窗口 | 配置 Camera Rig、可选 Parameter Provider Class、`OrderKey` 与视角输入冻结；Provider 在 NotifyTick 中动态写 Rig 参数 |
 | `MotionWarping` | 攻击位移修正 | Target 名与 ActionData 的 `LockOnWarpTargetName` 一致 |
 
 空中攻击 Montage 引用的位移动画序列必须启用 Root Motion，AnimBP 使用 Montage Root Motion。空战不再提供统一高度归一化或 `AerialAnchor`；需要特殊位移协议时新增专用 Ability 子类。
@@ -38,6 +39,10 @@ Feixue 的普通闪避由 `Characters/Feixue/GAS/GA_Feixue_Dodge` 配置，前�
 下落攻击必须继承 `UADGameplayAbility_LandingAttack`，并在 GA 上明确配置 `StartSectionName`、`LoopSectionName`、`EndSectionName`（默认 `Start`、`Loop`、`End`）。三者必须有效且互不相同；同一 Montage 按时间顺序放置所配 Start、Loop、End，建立 Start→Loop、Loop→Loop、End 不回环。Start 内必须在升空最高点或开始下砸处放且只放一个 `AD Aerial Descent`；`AD Attack Finished` 只能位于所配 End。通知前以 Flying 消费完整升空根运动，通知后以 Falling 让动画提供水平根运动、重力提供竖直位移，落地事件负责跳转 End。具体 GA/DA、AbilitySet、取消规则和 StateTree 接续仍由编辑器资产决定。
 
 Jump Ability 的派生 GA 必须配置正数 `JumpHeight`，同时配置不同的原地跳和前跳 Montage。两类 Montage 引用的序列都要启用 Root Motion；跳跃 Z 轴由 Jump Ability 根据高度与当前重力换算，前跳动画的水平根运动在 Falling 阶段驱动胶囊位移。
+
+动作 Camera Rig 若需要动态调参，先在 Rig Interface 暴露 Blendable 或 Data 参数，再从 `UADCameraParameterProvider` 派生蓝图/C++ 类，并配置到 `AD Camera Frame.ParameterProviderClass`。Blueprint Provider 在 `UpdateCameraParameters` 中从 Context 读取角色、窗口进度等运行时事实，对 Context 的 `CameraData` 调用该 Rig 的 `Set Camera Rig Parameters` 节点；它会在每个 NotifyTick 生效。需要读取锁定目标时从 Context 的 PlayerCharacter 查询 TargetingComponent，或把目标作为 Rig Data 参数写入。
+
+UE 5.8 的 Shared Camera Data 属于整个 Evaluation Context：同一 Rig 的多个并发实例无法通过公开 API 持有不同参数。此类需求使用不同 Evaluation Context 或把计算放进自定义 Camera Node，不能仅依赖 `FCameraRigInstanceID`。
 
 ## 输入与敌人配置
 

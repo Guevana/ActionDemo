@@ -5,6 +5,8 @@ documents:
     kind: explanation
     sources:
       - Source/ActionDemo/AbilitySystem
+      - Source/ActionDemo/Animation/Notifies/ADAnimNotifyState_CameraFrame.cpp
+      - Source/ActionDemo/Components/Camera
       - Source/ActionDemo/Components/Combat
       - Source/ActionDemo/Game/ADPlayerController.cpp
     checks:

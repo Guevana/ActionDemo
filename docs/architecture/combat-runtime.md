@@ -70,7 +70,9 @@ StateTree 与 AnimBP 只读这些标签判断当前形态：用 `OwnedGameplayTa
 
 ## 动作相机表现
 
-连段/大招/震屏等动作期相机表现由 `AD Camera Frame` 通知状态驱动：在 Montage 时间轴上摆放一个或多个该通知，各自持一个相机 rig，`NotifyBegin` 以 `StartGlobalCameraModifierRig`（Modifier 层）叠加、`NotifyEnd` 停用；`bFreezeLookInput` 可选冻结视角输入。被打断时 Montage 停止、通知 `NotifyEnd` 照常触发，相机表现平滑回落。锁敌相机的目标对准另由 `LockOnControlComponent` 的 `AimAtActor` 动作负责，与叠加式 rig 正交。
+连段/大招/震屏等动作期相机表现仍由 `AD Camera Frame` 通知状态提供时机，但运行态统一归 `UADCombatCameraComponent`：`NotifyBegin` 用引擎生成的 Notify Instance ID 登记窗口、启动 Global Modifier Rig，并为可选的 `UADCameraParameterProvider` 创建独立运行实例；`NotifyTick` 每帧把角色、来源动画、Rig、DeltaTime、窗口时间/归一化进度与 `FBlueprintCameraEvaluationDataRef` 交给 Provider 动态计算；`NotifyEnd` 只停止同一实例和来源动画。被打断旧 Montage 的迟到回调不会停止新镜头，组件也会按所有重叠窗口汇总 `bFreezeLookInput`。
+
+Provider 在 Blueprint 中对 Context 的 `CameraData` 调用对应 Rig 的 `Set Camera Rig Parameters` 节点；C++ Provider 可按 Rig 的 `FCameraObjectInterfaceParameterDefinition` 写入 `CameraData.GetResult()->VariableTable` 或 `ContextDataTable`。因此 Blendable 与 Data 参数都能消费逐帧计算值，包括目标 Actor。窗口结束且没有其他同 Rig 窗口时恢复 Rig 默认参数，避免上下文残留。UE 5.8 的公开写入目标属于 Camera Evaluation Context 而非单个 `FCameraRigInstanceID`，所以同一 Context 内同一 Rig 的并发实例会共享参数；确需并发不同值时使用独立 Evaluation Context 或自定义 Camera Node。锁敌相机仍由 `LockOnControlComponent` 的 `AimAtActor` 动作负责。
 
 ## 敌人 AI
 

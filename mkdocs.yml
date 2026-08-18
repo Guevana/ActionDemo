@@ -51,6 +51,7 @@ nav:
       - ADR-0014: decisions/0014-specialized-aerial-abilities-and-gravity-landing.md
       - ADR-0015: decisions/0015-gameplay-camera-system-migration.md
       - ADR-0016: decisions/0016-gameplay-camera-final-mechanism.md
+      - ADR-0017: decisions/0017-parameterized-combat-camera-runtime.md
   - 计划:
       - 路线图: plans/roadmap.md
 

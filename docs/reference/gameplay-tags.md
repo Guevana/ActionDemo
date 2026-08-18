@@ -28,6 +28,8 @@
 | `Ability.CommonAttack.1` | 常规普攻第一段 |
 | `Ability.CommonAttack.2` | 常规普攻第二段 |
 | `Ability.CommonAttack.3` | 常规普攻第三段 |
+| `Ability.CommonAttack.4` | 常规普攻第四段 |
+| `Ability.CommonAirAttack` | 常规空中攻击 |
 | `Ability.Enemy.CommonAttack.1` | 通用近战敌人第一段攻击 |
 | `Ability.BurstAttack.1` | 爆发攻击第一段预留语义 |
 | `Ability.BurstAttack.2` | 爆发攻击第二段预留语义 |
@@ -66,6 +68,7 @@
 | `Event.Target.Locked` | 目标锁定事件预留语义 |
 | `Event.Target.Unlocked` | 目标解锁事件预留语义 |
 | `Input.Attack.Light` | 轻攻击输入语义 |
+| `Input.Attack.Trigger` | 攻击派生触发输入语义 |
 | `Input.Dodge` | 闪避输入语义 |
 | `Input.Skill` | 技能输入语义 |
 | `Input.LockTarget` | 锁敌输入语义 |

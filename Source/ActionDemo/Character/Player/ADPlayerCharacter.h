@@ -6,6 +6,7 @@
 #include "ADPlayerCharacter.generated.h"
 
 class UADInputConfigData;
+class UADCombatCameraComponent;
 class UADLockOnControlComponent;
 class UADPlayerAttributeSet;
 class UGameplayCameraComponent;
@@ -32,7 +33,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Camera")
 	UGameplayCameraComponent* GetCameraComponent() const;
 
-	/** 大招特写期间冻结视角输入；由攻击 Ability 在生命周期内写入。 */
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Camera")
+	UADCombatCameraComponent* GetCombatCameraComponent() const;
+
+	/** 大招特写期间冻结视角输入；由 CombatCameraComponent 汇总活动窗口后写入。 */
 	void SetLookInputLocked(bool bInLocked);
 
 	/** 当前是否处于视角输入冻结（大招特写）。 */
@@ -56,7 +60,11 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Camera")
 	TObjectPtr<UGameplayCameraComponent> CameraComponent;
 
-	/** 视角输入冻结标记（大招特写期间），由攻击 Ability 生命周期写入。 */
+	/** 动作相机 Rig、参数覆盖与重叠通知的运行时所有者。 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Camera")
+	TObjectPtr<UADCombatCameraComponent> CombatCameraComponent;
+
+	/** 视角输入冻结标记（大招特写期间），由动作相机活动窗口汇总写入。 */
 	bool bLookInputLocked = false;
 
 	/** 玩家战斗 StateTree 组件。 */

@@ -27,6 +27,8 @@ namespace ADGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_CommonAttack_1);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_CommonAttack_2);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_CommonAttack_3);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_CommonAttack_4);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_CommonAirAttack);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Enemy_CommonAttack_1);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_BurstAttack_1);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_BurstAttack_2);
@@ -63,6 +65,7 @@ namespace ADGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Aerial_Descent);
 	
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Attack_Light);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Attack_Trigger);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Dodge);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Skill);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_LockTarget);

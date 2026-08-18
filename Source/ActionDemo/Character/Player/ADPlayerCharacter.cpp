@@ -2,6 +2,7 @@
 
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "AbilitySystem/Attributes/ADPlayerAttributeSet.h"
+#include "Components/Camera/ADCombatCameraComponent.h"
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Components/StateTreeComponent.h"
@@ -17,6 +18,7 @@ AADPlayerCharacter::AADPlayerCharacter(const FObjectInitializer& ObjectInitializ
 
 	CameraComponent = CreateDefaultSubobject<UGameplayCameraComponent>(TEXT("CameraComponent"));
 	CameraComponent->SetupAttachment(GetRootComponent());
+	CombatCameraComponent = CreateDefaultSubobject<UADCombatCameraComponent>(TEXT("CombatCameraComponent"));
 
 	CombatStateTreeComponent = CreateDefaultSubobject<UStateTreeComponent>(TEXT("CombatStateTreeComponent"));
 	LockOnControlComponent = CreateDefaultSubobject<UADLockOnControlComponent>(TEXT("LockOnControlComponent"));
@@ -66,6 +68,11 @@ UADPlayerAttributeSet* AADPlayerCharacter::GetADPlayerAttributeSet() const
 UGameplayCameraComponent* AADPlayerCharacter::GetCameraComponent() const
 {
 	return CameraComponent;
+}
+
+UADCombatCameraComponent* AADPlayerCharacter::GetCombatCameraComponent() const
+{
+	return CombatCameraComponent;
 }
 
 void AADPlayerCharacter::SetLookInputLocked(bool bInLocked)

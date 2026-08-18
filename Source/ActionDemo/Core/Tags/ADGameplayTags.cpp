@@ -20,6 +20,8 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Ability_CommonAttack_1, "Ability.CommonAttack.1");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_CommonAttack_2, "Ability.CommonAttack.2");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_CommonAttack_3, "Ability.CommonAttack.3");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_CommonAttack_4, "Ability.CommonAttack.4");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_CommonAirAttack, "Ability.CommonAirAttack");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Enemy_CommonAttack_1, "Ability.Enemy.CommonAttack.1");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_1, "Ability.BurstAttack.1");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_2, "Ability.BurstAttack.2");
@@ -56,6 +58,7 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Event_Aerial_Descent, "Event.Aerial.Descent");
 
 	UE_DEFINE_GAMEPLAY_TAG(Input_Attack_Light, "Input.Attack.Light");
+	UE_DEFINE_GAMEPLAY_TAG(Input_Attack_Trigger, "Input.Attack.Trigger");
 	UE_DEFINE_GAMEPLAY_TAG(Input_Dodge, "Input.Dodge");
 	UE_DEFINE_GAMEPLAY_TAG(Input_Skill, "Input.Skill");
 	UE_DEFINE_GAMEPLAY_TAG(Input_LockTarget, "Input.LockTarget");

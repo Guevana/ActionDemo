@@ -1,9 +1,8 @@
 #include "Animation/Notifies/ADAnimNotifyState_CameraFrame.h"
 
 #include "Character/Player/ADPlayerCharacter.h"
+#include "Components/Camera/ADCombatCameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Core/CameraRigAsset.h"
-#include "GameFramework/GameplayCameraComponent.h"
 
 FString UADAnimNotifyState_CameraFrame::GetNotifyName_Implementation() const
 {
@@ -19,18 +18,19 @@ void UADAnimNotifyState_CameraFrame::NotifyBegin(
 	Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);
 
 	AADPlayerCharacter* PlayerCharacter = FindPlayerCharacter(MeshComp);
-	if (PlayerCharacter == nullptr || PlayerCharacter->GetCameraComponent() == nullptr || CameraRig == nullptr)
+	if (PlayerCharacter == nullptr || PlayerCharacter->GetCombatCameraComponent() == nullptr)
 	{
 		return;
 	}
 
-	ActiveRigInstanceID = PlayerCharacter->GetCameraComponent()->StartGlobalCameraModifierRig(CameraRig.Get());
-
-	if (bFreezeLookInput)
-	{
-		PlayerCharacter->SetLookInputLocked(true);
-		bLookInputLockedByNotify = true;
-	}
+	PlayerCharacter->GetCombatCameraComponent()->BeginCameraFrame(
+		EventReference.GetNotifyInstanceID(),
+		Animation,
+		CameraRig.Get(),
+		ParameterProviderClass,
+		TotalDuration,
+		bFreezeLookInput,
+		OrderKey);
 }
 
 void UADAnimNotifyState_CameraFrame::NotifyEnd(
@@ -41,21 +41,32 @@ void UADAnimNotifyState_CameraFrame::NotifyEnd(
 	Super::NotifyEnd(MeshComp, Animation, EventReference);
 
 	AADPlayerCharacter* PlayerCharacter = FindPlayerCharacter(MeshComp);
-	if (PlayerCharacter == nullptr || PlayerCharacter->GetCameraComponent() == nullptr)
+	if (PlayerCharacter == nullptr || PlayerCharacter->GetCombatCameraComponent() == nullptr)
 	{
 		return;
 	}
 
-	if (ActiveRigInstanceID.IsValid())
-	{
-		PlayerCharacter->GetCameraComponent()->StopCameraModifierRig(ActiveRigInstanceID, /*bImmediately=*/false);
-		ActiveRigInstanceID = FCameraRigInstanceID();
-	}
+	PlayerCharacter->GetCombatCameraComponent()->EndCameraFrame(
+		EventReference.GetNotifyInstanceID(),
+		Animation,
+		/*bImmediately=*/false);
+}
 
-	if (bLookInputLockedByNotify)
+void UADAnimNotifyState_CameraFrame::NotifyTick(
+	USkeletalMeshComponent* MeshComp,
+	UAnimSequenceBase* Animation,
+	float FrameDeltaTime,
+	const FAnimNotifyEventReference& EventReference)
+{
+	Super::NotifyTick(MeshComp, Animation, FrameDeltaTime, EventReference);
+
+	AADPlayerCharacter* PlayerCharacter = FindPlayerCharacter(MeshComp);
+	if (PlayerCharacter != nullptr && PlayerCharacter->GetCombatCameraComponent() != nullptr)
 	{
-		PlayerCharacter->SetLookInputLocked(false);
-		bLookInputLockedByNotify = false;
+		PlayerCharacter->GetCombatCameraComponent()->UpdateCameraFrame(
+			EventReference.GetNotifyInstanceID(),
+			Animation,
+			FrameDeltaTime);
 	}
 }
 

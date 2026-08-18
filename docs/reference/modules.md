@@ -42,6 +42,7 @@
 | `Components/Combat/ADCombatHitTypes.h`、`ADCombatHitReceiverInterface.h` | 标准命中数据、显式伤害请求/结果与同步受击接口 | — |
 | `Components/Combat/ADCombatCancelTypes.*` | 取消规则/请求/决策、战斗快照与无状态 `FADCombatCancelResolver` | 运行时组件写入 |
 | `Components/Input/ADAbilityQueueComponent.*` | 输入缓冲（有效期、DirectAbility/高优先级标记、按意图原子消费） | 分发决策 |
+| `Components/Camera/ADCombatCameraComponent.*`、`ADCameraParameterProvider.*` | 动作相机运行态：按 Notify Instance ID 持有 Global Modifier Rig、逐帧参数 Provider 与重叠视角锁；向 Provider 提供 Evaluation Data 并隔离迟到 NotifyEnd | Montage 时机、Rig 图内容、具体参数算法 |
 | `Input/Data/ADInputConfigData.h` | MappingContext 与战斗输入绑定数据结构 | 输入执行与重试 |
 | `Components/Target/ADTargetingComponent.*` | 候选搜索/评分/切换、`CurrentTarget` 唯一事实、目标死亡自动解锁（EndPlay 解绑） | 镜头/移动控制 |
 | `Components/Target/ADLockOnControlComponent.*` | 锁定朝向、锁敌相机动作（AimAtActor）启停、移动模式切换协调 | 目标事实 |
@@ -49,7 +50,7 @@
 | `Components/State/ADCharacterStateTagComponent.*` | 稳定事实标签（`State.Dead/InAir/OnGround`）随 MovementMode 同步；有效空战 Flying 也映射为 InAir | Ability 临时标签、空连机会 |
 | `Equipment/ADWeaponBase.*` | 武器 Actor：Mesh + 持有者引用 | 武器管理 |
 | `Tree/StateTree/*` | 玩家/敌人条件、快照 Evaluator、`PlayCombatAbility`（提出 ActionTag 意图）、空战快照条件、`MoveToEnemyTarget`、`PlayMontage` | 战斗事实写入、输入缓冲所有权、伤害/表现编排 |
-| `Animation/Notifies/*` | 动画时机通知：Combo / Cancel / Hit / Attack Finished / Dodge Finished / Aerial Descent / Camera Frame（均携带来源动画） | 业务规则 |
+| `Animation/Notifies/*` | 动画时机通知：Combo / Cancel / Hit / Attack Finished / Dodge Finished / Aerial Descent / Camera Frame；Camera Frame 的 Tick 驱动动态参数 Provider，运行态交给 CameraComponent | 业务规则与运行时实例所有权 |
 | `Tests/ADCombatRulesTests.cpp` | 纯逻辑自动化测试（Serial/窗口隔离/取消矩阵/输入缓冲） | — |
 
 ## Editor 模块 `Source/ActionDemoEditor`
