@@ -25,7 +25,7 @@
 | `AbilitySystem/Abilities/ADGameplayAbility_AttackBase.*` | 通用攻击生命周期：Commit、动作 Serial、Montage、完成事件、中断与锁敌 Warp；保留启动/异步运行故障供 StateTree 任务追踪；以无配置虚钩子支持专用子类 | 空战入口、特殊 Section 协议、连段跳转 |
 | `AbilitySystem/Abilities/ADGameplayAbility_AerialAttackBase.*` | 空战 EntryPolicy/连段族、Cycle/Action 双 Serial、普通空攻下降通知与落地清理 | 下落攻击三阶段协议、段数与跳转 |
 | `AbilitySystem/Abilities/ADGameplayAbility_LandingAttack.*` | 专用三阶段协议；自持可配置的 Start/Loop/End Section 名，Start 先以 Flying 消费升空根运动，下降通知后切 Falling，落地进入 End | 任意段数协议 |
-| `AbilitySystem/Abilities/ADGameplayAbility_Jump.*` | 自持 JumpHeight 的固定高度点按跳跃并打开一次空连机会；按移动输入选择原地/前跳 Montage | 空中攻击段与连段规则 |
+| `AbilitySystem/Abilities/ADGameplayAbility_Jump.*` | 自持 JumpHeight 的固定高度点按跳跃并打开一次空连机会；按角色 ASC 精确持有的可配置标签选择原地/前跳 Montage（默认 `State.Sprint`） | 空中攻击段与连段规则 |
 | `AbilitySystem/Abilities/ADGameplayAbility_Sprint.*` | 按住式疾跑：应用/移除疾跑 GE 常驻，数值经 SetByCaller 注入 | 移动速度数值与动画表现 |
 | `AbilitySystem/Abilities/ADGameplayAbility_StyleSwitch.*` | 形态切换攻击基类：`AD Attack Finished` 正常完成后清空全部形态 GE 并应用 `TargetStyleEffectClass`，其余沿用通用攻击生命周期 | 形态 GE 资产与取消规则配置 |
 | `AbilitySystem/Abilities/ADGameplayAbility_ReceiveHit.*` | 伤害接收：构造 `FADDamageRequest`、应用明确结算结果、回传 `FADDamageResult`、按映射发送反应事件 | 伤害公式、硬直/Montage 表现 |

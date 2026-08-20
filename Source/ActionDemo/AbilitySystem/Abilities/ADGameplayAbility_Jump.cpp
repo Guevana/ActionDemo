@@ -1,5 +1,6 @@
 #include "AbilitySystem/Abilities/ADGameplayAbility_Jump.h"
 
+#include "AbilitySystemComponent.h"
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -15,6 +16,7 @@ UADGameplayAbility_Jump::UADGameplayAbility_Jump()
 {
 	InputTag = ADGameplayTags::Input_Jump;
 	AbilityTag = ADGameplayTags::Ability_Jump;
+	ForwardJumpRequiredTag = ADGameplayTags::State_Sprint;
 	bRequiresActionCancelRule = false;
 	ActivationRequiredTags.AddTag(ADGameplayTags::State_OnGround);
 	ActivationBlockedTags.AddTag(ADGameplayTags::State_Dead);
@@ -70,12 +72,12 @@ void UADGameplayAbility_Jump::ActivateAbility(
 		return;
 	}
 
-	JumpInputWorldDirection = ResolveJumpInputDirection(
-		Character->GetPendingMovementInputVector(),
-		Character->GetLastMovementInputVector(),
-		MovementComponent != nullptr ? MovementComponent->GetCurrentAcceleration() : FVector::ZeroVector,
-		MovementInputThreshold);
-	ActiveJumpMontageType = ResolveJumpMontageType(!JumpInputWorldDirection.IsNearlyZero());
+	FGameplayTagContainer OwnedTags;
+	if (ActorInfo != nullptr && ActorInfo->AbilitySystemComponent != nullptr)
+	{
+		ActorInfo->AbilitySystemComponent->GetOwnedGameplayTags(OwnedTags);
+	}
+	ActiveJumpMontageType = ResolveJumpMontageType(OwnedTags, ForwardJumpRequiredTag);
 	ActiveJumpMontage = ResolveConfiguredMontage(ActiveJumpMontageType);
 	if (ActiveJumpMontage == nullptr)
 	{
@@ -124,34 +126,18 @@ void UADGameplayAbility_Jump::EndAbility(
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
 
-EADJumpMontageType UADGameplayAbility_Jump::ResolveJumpMontageType(bool bHasMovementInput)
+EADJumpMontageType UADGameplayAbility_Jump::ResolveJumpMontageType(
+	const FGameplayTagContainer& OwnedTags,
+	FGameplayTag ForwardJumpRequiredTag)
 {
-	return bHasMovementInput ? EADJumpMontageType::Forward : EADJumpMontageType::Standing;
-}
-
-FVector UADGameplayAbility_Jump::ResolveJumpInputDirection(
-	const FVector& PendingMovementInput,
-	const FVector& LastMovementInput,
-	const FVector& CurrentAcceleration,
-	float MinimumInputMagnitude)
-{
-	const float MinimumMagnitudeSquared = FMath::Square(FMath::Max(0.0f, MinimumInputMagnitude));
-	const FVector Candidates[] = {PendingMovementInput, LastMovementInput, CurrentAcceleration};
-	for (FVector Candidate : Candidates)
-	{
-		Candidate.Z = 0.0f;
-		if (Candidate.SizeSquared() > MinimumMagnitudeSquared)
-		{
-			return Candidate.GetSafeNormal();
-		}
-	}
-	return FVector::ZeroVector;
+	return ForwardJumpRequiredTag.IsValid() && OwnedTags.HasTagExact(ForwardJumpRequiredTag)
+		? EADJumpMontageType::Forward
+		: EADJumpMontageType::Standing;
 }
 
 void UADGameplayAbility_Jump::ResetActivationState()
 {
 	ActiveJumpMontageType = EADJumpMontageType::Standing;
-	JumpInputWorldDirection = FVector::ZeroVector;
 	ActiveJumpMontage = nullptr;
 	bIgnoreMontageAbort = false;
 }

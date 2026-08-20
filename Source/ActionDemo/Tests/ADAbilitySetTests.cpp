@@ -9,6 +9,7 @@
 #include "Character/Base/ADCharacterBase.h"
 #include "Character/Data/ADCharacterDefinition.h"
 #include "AbilitySystem/Attributes/ADBaseAttributeSet.h"
+#include "Core/Tags/ADGameplayTags.h"
 #include "Engine/World.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -61,32 +62,27 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FADJumpMontageSelectionTest::RunTest(const FString& Parameters)
 {
+	FGameplayTagContainer OwnedTags;
+	OwnedTags.AddTag(ADGameplayTags::State_Sprint);
 	TestTrue(
-		TEXT("有效 Pending 输入应优先决定前跳方向"),
-		UADGameplayAbility_Jump::ResolveJumpInputDirection(
-			FVector(3.0f, 4.0f, 2.0f), FVector(-2.0f, 0.0f, 0.0f), FVector::ZeroVector)
-			.Equals(FVector(0.6f, 0.8f, 0.0f)));
-	TestTrue(
-		TEXT("Pending 小于阈值时应回退上一帧移动输入"),
-		UADGameplayAbility_Jump::ResolveJumpInputDirection(
-			FVector(0.01f, 0.0f, 0.0f), FVector(0.0f, -2.0f, 4.0f), FVector::ZeroVector, 0.1f)
-			.Equals(FVector(0.0f, -1.0f, 0.0f)));
-	TestTrue(
-		TEXT("输入向量均被消费时应回退当前加速度"),
-		UADGameplayAbility_Jump::ResolveJumpInputDirection(
-			FVector::ZeroVector, FVector::ZeroVector, FVector(5.0f, 0.0f, 9.0f))
-			.Equals(FVector::ForwardVector));
-	TestTrue(
-		TEXT("没有移动输入时应返回零方向"),
-		UADGameplayAbility_Jump::ResolveJumpInputDirection(
-			FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector).IsNearlyZero());
+		TEXT("持有默认 State.Sprint 标签应选择前跳 Montage"),
+		UADGameplayAbility_Jump::ResolveJumpMontageType(OwnedTags, ADGameplayTags::State_Sprint)
+			== EADJumpMontageType::Forward);
+
+	OwnedTags.Reset();
 	TestEqual(
-		TEXT("有移动输入应选择前跳 Montage"),
-		UADGameplayAbility_Jump::ResolveJumpMontageType(true),
+		TEXT("未持有配置标签应选择原地跳 Montage"),
+		UADGameplayAbility_Jump::ResolveJumpMontageType(OwnedTags, ADGameplayTags::State_Sprint),
+		EADJumpMontageType::Standing);
+
+	OwnedTags.AddTag(ADGameplayTags::Ability_Jump);
+	TestEqual(
+		TEXT("可配置标签被角色精确持有时应选择前跳 Montage"),
+		UADGameplayAbility_Jump::ResolveJumpMontageType(OwnedTags, ADGameplayTags::Ability_Jump),
 		EADJumpMontageType::Forward);
 	TestEqual(
-		TEXT("没有移动输入应选择原地跳 Montage"),
-		UADGameplayAbility_Jump::ResolveJumpMontageType(false),
+		TEXT("未配置所需标签时应安全回退原地跳 Montage"),
+		UADGameplayAbility_Jump::ResolveJumpMontageType(OwnedTags, FGameplayTag()),
 		EADJumpMontageType::Standing);
 	return true;
 }

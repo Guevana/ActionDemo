@@ -44,7 +44,7 @@ Feixue 的攻击资产按动作族分布在 `Characters/Feixue/GAS/`，由 `DA_F
 
 下落攻击必须继承 `UADGameplayAbility_LandingAttack`，并在 GA 上明确配置 `StartSectionName`、`LoopSectionName`、`EndSectionName`（默认 `Start`、`Loop`、`End`）。三者必须有效且互不相同；同一 Montage 按时间顺序放置所配 Start、Loop、End，建立 Start→Loop、Loop→Loop、End 不回环。Start 内必须在升空最高点或开始下砸处放且只放一个 `AD Aerial Descent`；`AD Attack Finished` 只能位于所配 End。通知前以 Flying 消费完整升空根运动，通知后以 Falling 让动画提供水平根运动、重力提供竖直位移，落地事件负责跳转 End。具体 GA/DA、AbilitySet、取消规则和 StateTree 接续仍由编辑器资产决定。
 
-Jump Ability 的派生 GA 必须配置正数 `JumpHeight`，同时配置不同的原地跳和前跳 Montage。两类 Montage 引用的序列都要启用 Root Motion；跳跃 Z 轴由 Jump Ability 根据高度与当前重力换算，前跳动画的水平根运动在 Falling 阶段驱动胶囊位移。
+Jump Ability 的派生 GA 必须配置正数 `JumpHeight`，同时配置不同的原地跳和前跳 Montage。`ForwardJumpRequiredTag` 决定何时选择前跳，默认 `State.Sprint`：角色 ASC 精确持有该标签时为 ForwardJump，否则为 StandingJump。两类 Montage 引用的序列都要启用 Root Motion；跳跃 Z 轴由 Jump Ability 根据高度与当前重力换算，前跳动画的水平根运动在 Falling 阶段驱动胶囊位移。
 
 动作 Camera Rig 若需要动态调参，先在 Rig Interface 暴露 Blendable 或 Data 参数，再从 `UADCameraParameterProvider` 派生蓝图/C++ 类，并配置到 `AD Camera Frame.ParameterProviderClass`。Blueprint Provider 在 `UpdateCameraParameters` 中从 Context 读取角色、窗口进度等运行时事实，对 Context 的 `CameraData` 调用该 Rig 的 `Set Camera Rig Parameters` 节点；它会在每个 NotifyTick 生效。需要读取锁定目标时从 Context 的 PlayerCharacter 查询 TargetingComponent，或把目标作为 Rig Data 参数写入。
 

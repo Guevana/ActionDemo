@@ -35,7 +35,7 @@ StateTree 与 AnimBP 只读这些标签判断当前形态：用 `OwnedGameplayTa
 
 ## 空中攻击与跳跃
 
-`UADAerialCombatComponent` 是空战周期的事实源，区分物理 `State.InAir` 与一次离地可消费的空连机会。固定高度 Jump Ability 不占 Combat 动作所有权，只在地面打开一次 `Eligible` 机会；`JumpHeight`、原地/前跳 Montage 与输入阈值属于 Jump Ability 自身。Falling 阶段由 CharacterMovement 计算竖直速度，只消费动画水平根运动。空中攻击 Montage 抢占 Jump Montage 时只结束 Jump Ability，不回收已打开的机会。
+`UADAerialCombatComponent` 是空战周期的事实源，区分物理 `State.InAir` 与一次离地可消费的空连机会。固定高度 Jump Ability 不占 Combat 动作所有权，只在地面打开一次 `Eligible` 机会；`JumpHeight`、原地/前跳 Montage 与决定前跳的角色持有标签属于 Jump Ability 自身。默认所需标签为 `State.Sprint`，ASC 精确持有该可配置标签时选择前跳，否则原地跳。Falling 阶段由 CharacterMovement 计算竖直速度，只消费动画水平根运动。空中攻击 Montage 抢占 Jump Montage 时只结束 Jump Ability，不回收已打开的机会。
 
 `UADGameplayAbility_AerialAttackBase` 只配置 `EntryPolicy` 与 `ComboFamilyTag`。`StartOnly` 用于 Jump 后首段或地面升空攻击，`ContinueOnly` 只接同族活动周期，`StartOrContinue` 可同时作为首段与上挑后的续段。ASC 在取消旧动作前解析本次实际入口；只有 Continue 建立 Handoff。段数与跳转仍全部由 StateTree 和 `ActionData.CancelRules` 决定。
 
