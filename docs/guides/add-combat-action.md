@@ -37,6 +37,8 @@
 - 连段动作：在角色的 Combat StateTree 中加状态，用 `BufferedInputMatchesTag` + `CombatCurrentAction(In Combo Window)` 条件进入，任务 `PlayCombatAbility` 填动作标签。
 - 即时动作：在 `DA_<角色>Config` 输入绑定中加一行（DispatchMode 按需选 DirectAbility / BufferedStateTree）。
 
+若动作未能启动或在 Montage/通知阶段异常结束，优先查看 `PlayCombatAbility` Task Trace 的 `FailureReason` / `RuntimeDiagnostic`，以及 `LogActionDemo` 中同一 ActionTag 与 Serial 的诊断；不要用 StateTree 状态转移结果反推 GAS 拒绝原因。
+
 ## 6. 验证
 
 按 [build-and-verify.md](build-and-verify.md)：编译 → 蓝图编译 → 资产校验无 Error → PIE 跑通该动作的出招/取消/命中，确认没有"动作结束后仍占用"（漏配完成通知的典型症状：后续输入全部被拒）。

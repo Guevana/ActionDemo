@@ -39,6 +39,7 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 	const FGameplayEventData* TriggerEventData)
 {
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
+	RuntimeDiagnostic.Reset();
 	bAttackFinishTaskStarted = false;
 	bAttackFinishedReceived = false;
 	bIgnoreAttackMontageAbort = false;
@@ -47,13 +48,18 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 
 	if (ActionData == nullptr)
 	{
+		SetRuntimeDiagnostic(FString::Printf(TEXT("Attack ability %s has no ActionData."), *GetNameSafe(GetClass())));
 		UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] Attack ability %s has no ActionData."), *GetNameSafe(GetClass()));
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
 
-	if (!CommitAbility(Handle, ActorInfo, ActivationInfo))
+	FGameplayTagContainer CommitFailureTags;
+	if (!CommitAbility(Handle, ActorInfo, ActivationInfo, &CommitFailureTags))
 	{
+		SetRuntimeDiagnostic(FString::Printf(
+			TEXT("CommitAbility failed. Ability=%s RelevantTags=[%s]"),
+			*GetNameSafe(GetClass()), *CommitFailureTags.ToStringSimple()));
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
@@ -61,6 +67,10 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 	NotifyAttackStarted();
 	if (!IsRegisteredActionCurrent() || !BeginAttackSpecialization())
 	{
+		SetRuntimeDiagnostic(FString::Printf(
+			TEXT("Failed to claim attack runtime context. Ability=%s ActionTag=%s ActionSerial=%d Registered=%s"),
+			*GetNameSafe(GetClass()), *AbilityTag.ToString(), RegisteredActionSerial,
+			IsRegisteredActionCurrent() ? TEXT("true") : TEXT("false")));
 		UE_LOG(LogActionDemo, Warning,
 			TEXT("[ActionDemo] Attack specialization failed to claim runtime context. Ability=%s ActionSerial=%d"),
 			*GetNameSafe(GetClass()), RegisteredActionSerial);
@@ -77,6 +87,9 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 	}
 	if (!bMontageTaskStarted && RequiresStartedAttackMontage())
 	{
+		SetRuntimeDiagnostic(FString::Printf(
+			TEXT("Required attack montage did not start. Ability=%s Montage=%s ActionSerial=%d"),
+			*GetNameSafe(GetClass()), *GetNameSafe(ActionData->AttackMontage), RegisteredActionSerial));
 		UE_LOG(LogActionDemo, Error,
 			TEXT("[ActionDemo] Specialized attack failed to start its required montage. Ability=%s Montage=%s ActionSerial=%d"),
 			*GetNameSafe(GetClass()), *GetNameSafe(ActionData->AttackMontage), RegisteredActionSerial);
@@ -85,6 +98,9 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 	}
 	if (bMontageTaskStarted && !bIsAbilityEnding && !HandleAttackMontageStarted())
 	{
+		SetRuntimeDiagnostic(FString::Printf(
+			TEXT("Attack specialization rejected the started montage. Ability=%s Montage=%s ActionSerial=%d"),
+			*GetNameSafe(GetClass()), *GetNameSafe(ActionData->AttackMontage), RegisteredActionSerial));
 		UE_LOG(LogActionDemo, Error,
 			TEXT("[ActionDemo] Attack specialization rejected the started montage. Ability=%s Montage=%s ActionSerial=%d"),
 			*GetNameSafe(GetClass()), *GetNameSafe(ActionData->AttackMontage), RegisteredActionSerial);
@@ -219,6 +235,11 @@ bool UADGameplayAbility_AttackBase::IsValidLockOnWarpTarget(const AActor* Target
 	return Character != nullptr && AADCharacterBase::IsAliveCombatTarget(TargetActor, Character);
 }
 
+void UADGameplayAbility_AttackBase::SetRuntimeDiagnostic(FString&& Diagnostic)
+{
+	RuntimeDiagnostic = MoveTemp(Diagnostic);
+}
+
 void UADGameplayAbility_AttackBase::NotifyAttackStarted()
 {
 	AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActorFromActorInfo());
@@ -281,6 +302,13 @@ void UADGameplayAbility_AttackBase::StartAttackFinishedEventTask()
 		AttackFinishedEventTask->EventReceived.AddDynamic(this, &UADGameplayAbility_AttackBase::HandleAttackFinishedEvent);
 		AttackFinishedEventTask->ReadyForActivation();
 	}
+	else
+	{
+		SetRuntimeDiagnostic(FString::Printf(
+			TEXT("Failed to create WaitGameplayEvent task. Ability=%s Event=%s ActionSerial=%d"),
+			*GetNameSafe(GetClass()), *ADGameplayTags::Event_Attack_Finished.GetTag().ToString(), RegisteredActionSerial));
+		UE_LOG(LogActionDemo, Error, TEXT("[ActionDemo] %s"), *RuntimeDiagnostic);
+	}
 }
 
 void UADGameplayAbility_AttackBase::StopAttackMontage(float OverrideBlendOutTime) const
@@ -335,10 +363,13 @@ void UADGameplayAbility_AttackBase::FinishAttackFromSpecialization()
 	EndAbility(CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, false);
 }
 
-void UADGameplayAbility_AttackBase::CancelAttackFromSpecialization()
+void UADGameplayAbility_AttackBase::CancelAttackFromSpecialization(FString&& Diagnostic)
 {
 	if (!bIsAbilityEnding)
 	{
+		SetRuntimeDiagnostic(Diagnostic.IsEmpty()
+			? FString::Printf(TEXT("Attack specialization requested cancellation. Ability=%s ActionSerial=%d"), *GetNameSafe(GetClass()), RegisteredActionSerial)
+			: MoveTemp(Diagnostic));
 		EndAbility(CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, true);
 	}
 }
@@ -404,6 +435,10 @@ void UADGameplayAbility_AttackBase::HandleAttackMontageCompleted()
 
 	if (!bAttackFinishedReceived)
 	{
+		SetRuntimeDiagnostic(FString::Printf(
+			TEXT("Attack montage completed without AD Attack Finished notify. Ability=%s Montage=%s ActionTag=%s ActionSerial=%d; ability remains active until cancelled."),
+			*GetNameSafe(GetClass()), *GetNameSafe(ActionData != nullptr ? ActionData->AttackMontage : nullptr),
+			*AbilityTag.ToString(), RegisteredActionSerial));
 		UE_LOG(LogActionDemo, Error,
 			TEXT("[ActionDemo] Attack montage completed without AD Attack Finished notify. Ability=%s Montage=%s ActionTag=%s. Ability will remain active until cancelled."),
 			*GetNameSafe(GetClass()), *GetNameSafe(ActionData != nullptr ? ActionData->AttackMontage : nullptr),
@@ -417,5 +452,9 @@ void UADGameplayAbility_AttackBase::HandleAttackMontageAborted()
 	{
 		return;
 	}
+	SetRuntimeDiagnostic(FString::Printf(
+		TEXT("Attack montage aborted unexpectedly. Ability=%s Montage=%s ActionTag=%s ActionSerial=%d"),
+		*GetNameSafe(GetClass()), *GetNameSafe(ActionData != nullptr ? ActionData->AttackMontage : nullptr),
+		*AbilityTag.ToString(), RegisteredActionSerial));
 	EndAbility(CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, true);
 }

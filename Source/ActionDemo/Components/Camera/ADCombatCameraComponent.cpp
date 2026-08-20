@@ -2,7 +2,11 @@
 
 #include "Character/Player/ADPlayerCharacter.h"
 #include "Components/Camera/ADCameraParameterProvider.h"
+#include "Core/ADLog.h"
+#include "Core/CameraObjectInterface.h"
+#include "Core/CameraObjectInterfaceParameterDefinition.h"
 #include "Core/CameraRigAsset.h"
+#include "Core/CameraVariableTable.h"
 #include "GameFramework/BlueprintCameraEvaluationDataRef.h"
 #include "GameFramework/GameplayCameraComponent.h"
 
@@ -183,13 +187,59 @@ void UADCombatCameraComponent::ResetRigParametersIfUnused(
 	AADPlayerCharacter* PlayerCharacter = GetPlayerCharacter();
 	if (PlayerCharacter != nullptr && PlayerCharacter->GetCameraComponent() != nullptr)
 	{
+		FBlueprintCameraEvaluationDataRef CameraData =
+			PlayerCharacter->GetCameraComponent()->GetInitialResult();
+		UE::Cameras::FCameraNodeEvaluationResult* CameraResult = CameraData.GetResult();
+		if (CameraResult == nullptr)
+		{
+			return;
+		}
+
+		bool bCanRestoreDefaults = true;
+		for (const FCameraObjectInterfaceParameterDefinition& ParameterDefinition :
+			CameraRig->GetParameterDefinitions())
+		{
+			if (ParameterDefinition.ParameterType == ECameraObjectInterfaceParameterType::Blendable)
+			{
+				FCameraVariableDefinition ExistingDefinition;
+				if (!CameraResult->VariableTable.TryGetVariableDefinition(
+					ParameterDefinition.VariableID,
+					ExistingDefinition))
+				{
+					const UCameraObjectInterfaceBlendableParameter* BlendableParameter =
+						CameraRig->Interface.FindBlendableParameterByGuid(ParameterDefinition.ParameterGuid);
+					if (BlendableParameter == nullptr)
+					{
+						bCanRestoreDefaults = false;
+						UE_LOG(
+							LogActionDemo,
+							Warning,
+							TEXT("无法恢复 Camera Rig %s 的参数 %s：Rig Interface 与已构建参数定义不一致。"),
+							*GetNameSafe(CameraRig),
+							*ParameterDefinition.ParameterName.ToString());
+						continue;
+					}
+
+					// Modifier Rig 的参数不一定预分配在共享 Evaluation Data 中；先补注册再写默认值。
+					FCameraVariableDefinition VariableDefinition = BlendableParameter->GetVariableDefinition();
+					VariableDefinition.bIsPrivate = false;
+					CameraResult->VariableTable.AddVariable(VariableDefinition);
+				}
+			}
+		}
+
+		if (!bCanRestoreDefaults)
+		{
+			return;
+		}
+
 		struct FSetDefaultCameraRigParametersParams
 		{
 			FBlueprintCameraEvaluationDataRef CameraData;
 			const UCameraRigAsset* CameraRig = nullptr;
 		};
 		FSetDefaultCameraRigParametersParams Params{
-			PlayerCharacter->GetCameraComponent()->GetInitialResult(),
+			CameraData,
 			CameraRig};
 		UBlueprintCameraEvaluationDataFunctionLibrary* FunctionLibrary =
 			GetMutableDefault<UBlueprintCameraEvaluationDataFunctionLibrary>();

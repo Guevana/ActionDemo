@@ -15,6 +15,8 @@
 
 `Input.Attack.Light` 进缓冲 → StateTree 用 `BufferedInputMatchesTag` + `CombatCurrentAction(In Combo Window)` 条件选择下一段 → `UADStateTreeTask_PlayCombatAbility` 仅提出 `(ActionTag, InputTag)` 意图 → `CombatComponent` 的执行边界校验并在激活成功后消费匹配输入。前提：当前动作的 `ActionData.CancelRules` 显式配置了"轻攻击 + `Window.Combo`"规则。
 
+调试时，该任务通过结构化执行结果保留从输入缓冲、ASC 预检、取消规则、空战入口到 `UADGameplayAbility_AttackBase` 启动阶段的拒绝原因。`FailureReason` 与 `RuntimeDiagnostic` 是任务实例属性，会由 StateTree 自身的 Task Trace 序列化进 Rewind Debugger 的 `OnTaskCompleted` / `OnTicked` 事件；任务同时用 `SET_NODE_CUSTOM_TRACE_TEXT` 把变化原因追加为节点调试文本，因此可直接在 StateTree 事件栈展开查看。后者也用于暴露 Montage 已播完但缺少 `AD Attack Finished` 等异步故障。普通 Output Log 同时使用 `LogActionDemo` 输出相同上下文。
+
 ## 攻击 Ability 生命周期
 
 `UADGameplayAbility_AttackBase` 要求配置 `ActionData`。Commit 后：写 Motion Warping Target（有锁定目标时）→ 向 `CombatComponent` 登记动作上下文（拿到递增 Serial）→ 监听 `Event.Attack.Finished` → 播 Montage。

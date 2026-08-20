@@ -21,6 +21,12 @@
 
 Feixue 的普通闪避由 `Characters/Feixue/GAS/GA_Feixue_Dodge` 配置，前向与后向表现分别使用 `AM_Feixue_Move_F`、`AM_Feixue_Move_B`。完美闪避 Montage 与判定仍属于 [roadmap](../plans/roadmap.md) 中的未完成项。
 
+### Feixue 攻击资产模组
+
+Feixue 的攻击资产按动作族分布在 `Characters/Feixue/GAS/`，由 `DA_FeixueAbilitySet` 授予并由 `ST_Feixue_Combat` 按 ActionTag 选择；资产目录是具体段数、Montage、CancelRules 与 StateTree 接线的事实源。当前目录包含普通攻击、爆发地面攻击（含 `BurstAttack_6Pro`）、爆发空攻、爆发特殊攻击和爆发空中特殊攻击族。特殊攻击使用 `Input/Player/IA_SpAttack`，其 Native 输入语义为 `Input.StartSpAttack`。
+
+攻击族的 ActionTag 由 [GameplayTag 表](gameplay-tags.md) 维护；新增或改名资产时，必须在编辑器内同步 AbilitySet、InputConfig、StateTree 与 Montage 通知，并按 [新增攻击动作](../guides/add-combat-action.md) 验证。
+
 ## Montage 通知约定
 
 | 通知 | 用途 | 要求 |

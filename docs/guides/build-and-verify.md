@@ -26,6 +26,8 @@
 
 单个测试把 `ActionDemo` 换成完整测试路径。结果在 `Saved/Logs/ActionDemo.log` 搜索 `Test Completed. Result=`；每个测试必须为 Success。
 
+自动化测试期间出现的 `ActionBinding` Warning 按项目约定忽略；除该类提示外，仍需处理其他 Error/Warning，并以测试结果为准。
+
 ## DataValidation
 
 以下参数来自本仓库成功执行过的 DataValidation 日志：

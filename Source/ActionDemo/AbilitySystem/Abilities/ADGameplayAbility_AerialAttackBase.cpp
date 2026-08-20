@@ -114,7 +114,9 @@ void UADGameplayAbility_AerialAttackBase::HandleAerialDescentEvent(FGameplayEven
 		UE_LOG(LogActionDemo, Error,
 			TEXT("[ActionDemo] Aerial descent notify failed current serial validation. Ability=%s CycleSerial=%d ActionSerial=%d"),
 			*GetNameSafe(GetClass()), RegisteredAerialCycleSerial, RegisteredActionSerial);
-		CancelAttackFromSpecialization();
+		CancelAttackFromSpecialization(FString::Printf(
+			TEXT("Aerial descent notify failed current serial validation. Ability=%s CycleSerial=%d ActionSerial=%d"),
+			*GetNameSafe(GetClass()), RegisteredAerialCycleSerial, RegisteredActionSerial));
 	}
 }
 

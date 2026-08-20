@@ -18,6 +18,9 @@ class ACTIONDEMO_API UADGameplayAbility_AttackBase : public UADGameplayAbility
 public:
 	UADGameplayAbility_AttackBase();
 
+	/** 最近一次启动或运行时故障；由 StateTree 任务读取并写入 Rewind Debugger Trace。 */
+	const FString& GetRuntimeDiagnostic() const { return RuntimeDiagnostic; }
+
 	virtual bool CanActivateAbility(
 		FGameplayAbilitySpecHandle Handle,
 		const FGameplayAbilityActorInfo* ActorInfo,
@@ -64,6 +67,7 @@ protected:
 	bool TryUpdateLockOnWarpTarget();
 	void ClearLockOnWarpTarget() const;
 	bool IsValidLockOnWarpTarget(const AActor* TargetActor) const;
+	void SetRuntimeDiagnostic(FString&& Diagnostic);
 
 	void NotifyAttackStarted();
 	void NotifyAttackEnded();
@@ -74,7 +78,7 @@ protected:
 
 	/** 派生流程在完成自身校验后复用统一正常结束路径。 */
 	void FinishAttackFromSpecialization();
-	void CancelAttackFromSpecialization();
+	void CancelAttackFromSpecialization(FString&& Diagnostic = FString());
 
 	bool IsRegisteredActionCurrent() const;
 	bool IsConfiguredAttackMontageActive() const;
@@ -103,6 +107,9 @@ protected:
 	bool bAttackFinishTaskStarted = false;
 	bool bAttackFinishedReceived = false;
 	bool bIgnoreAttackMontageAbort = false;
+
+	/** 不是玩法状态，只用于串起 StateTree -> ASC -> Attack 的诊断因果链。 */
+	FString RuntimeDiagnostic;
 
 	UPROPERTY()
 	TObjectPtr<UAbilityTask_PlayMontageAndWait> AttackMontageTask;

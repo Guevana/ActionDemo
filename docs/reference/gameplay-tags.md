@@ -36,12 +36,16 @@
 | `Ability.BurstAttack.3` | 爆发攻击第三段预留语义 |
 | `Ability.BurstAttack.4` | 爆发攻击第四段预留语义 |
 | `Ability.BurstAttack.5` | 爆发攻击第五段预留语义 |
+| `Ability.BurstAttack.6` | 爆发攻击第六段（Pro 资产） |
 | `Ability.BurstAirAttack.1` | 爆发空中攻击第一段预留语义 |
 | `Ability.BurstAirAttack.2` | 爆发空中攻击第二段预留语义 |
 | `Ability.BurstAirAttack.3` | 爆发空中攻击第三段预留语义 |
 | `Ability.BurstSpAttack.1` | 爆发特殊攻击第一段预留语义 |
 | `Ability.BurstSpAttack.2` | 爆发特殊攻击第二段预留语义 |
 | `Ability.BurstSpAttack.3` | 爆发特殊攻击第三段预留语义 |
+| `Ability.BurstAirSpAttack.1` | 爆发空中特殊攻击第一段预留语义 |
+| `Ability.BurstAirSpAttack.2` | 爆发空中特殊攻击第二段预留语义 |
+| `Ability.BurstAirSpAttack.3` | 爆发空中特殊攻击第三段预留语义 |
 | `Ability.CommonSkill` | Feixue 通用技能 |
 | `Ability.BurstSkill.1` | 爆发技能第一段预留语义 |
 | `Ability.BurstSkill.2` | 爆发技能第二段预留语义 |
@@ -69,6 +73,7 @@
 | `Event.Target.Unlocked` | 目标解锁事件预留语义 |
 | `Input.Attack.Light` | 轻攻击输入语义 |
 | `Input.Attack.Trigger` | 攻击派生触发输入语义 |
+| `Input.StartSpAttack` | 特殊攻击起始输入语义 |
 | `Input.Dodge` | 闪避输入语义 |
 | `Input.Skill` | 技能输入语义 |
 | `Input.LockTarget` | 锁敌输入语义 |

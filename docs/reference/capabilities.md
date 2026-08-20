@@ -11,6 +11,8 @@
 | 锁敌镜头与普通跟随（GCS 迁移后） | 计划中 | `CR_ThirdPerson` + `CA_PlayerFollow` 接入后 PIE 复验 |
 | 通用近战敌人感知、追击、攻击和死亡停机 | 已验收 | `CombatTestMap` PIE |
 | 动作 Serial、窗口动画来源隔离、取消规则与输入缓冲 | 已验收 | `Automation RunTests ActionDemo` |
+| Feixue 攻击资产模组：爆发地面 1-6Pro、爆发空攻、爆发特殊攻与爆发空中特殊攻 | 待验证 | `Characters/Feixue/GAS/`、`IA_SpAttack`、`ST_Feixue_Combat`；需完成攻击/连段/取消/命中 PIE 回归 |
+| 攻击执行拒绝原因与 Montage/Notify 异步诊断写入 StateTree Trace | C++ 首版 | `UADCombatAbilityExecutionTypes`、`PlayCombatAbility` Task Trace 与 `LogActionDemo`；需在 Rewind Debugger/PIE 复验 |
 | CombatTestMap 基础战斗场地 | 已验收 | 地图加载、NavMesh 与三名敌人 PIE 冒烟 |
 | ActionData、InputConfig、GameplayAbility、CharacterDefinition 资产校验规则 | C++ 首版 | DataValidation；规则见 [testing.md](testing.md) |
 | 分层空战 Ability、双入口空连、Jump 接入口与重力下落攻击 | 已验收 | 编辑器 PIE：Jump/上挑接入、普通空连、Landing Start 升空根运动→通知切重力，以及同高度与高台到低台落地进入 End |

@@ -82,7 +82,10 @@ void UADGameplayAbility_LandingAttack::HandleAerialLanded(int32 AirborneCycleSer
 		TEXT("[ActionDemo] Landing attack could not enter configured End section. Ability=%s Montage=%s End=%s CycleSerial=%d ActionSerial=%d"),
 		*GetNameSafe(GetClass()), *GetNameSafe(ActionData != nullptr ? ActionData->AttackMontage : nullptr),
 		*EndSectionName.ToString(), AirborneCycleSerial, ActionSerial);
-	CancelAttackFromSpecialization();
+	CancelAttackFromSpecialization(FString::Printf(
+		TEXT("Landing attack could not enter configured End section. Ability=%s Montage=%s End=%s CycleSerial=%d ActionSerial=%d"),
+		*GetNameSafe(GetClass()), *GetNameSafe(ActionData != nullptr ? ActionData->AttackMontage : nullptr),
+		*EndSectionName.ToString(), AirborneCycleSerial, ActionSerial));
 }
 
 bool UADGameplayAbility_LandingAttack::HasValidLandingMontageTopology() const

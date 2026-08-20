@@ -24,6 +24,8 @@
 
 改动动作上下文、窗口计数、取消规则或输入缓冲语义时，必须同步修改对应测试。当前覆盖缺口由 [roadmap](../plans/roadmap.md) 维护。
 
+自动化测试日志中的 `ActionBinding` Warning 按项目约定忽略，不改变测试结果判定；仍必须保证每个测试的 `Test Completed. Result={Success}`。
+
 ## 资产校验器
 
 位置：`Source/ActionDemoEditor/Private/Validation/ADCombatAssetValidators.*`。保存资产时自动触发，也可运行 DataValidation Commandlet。

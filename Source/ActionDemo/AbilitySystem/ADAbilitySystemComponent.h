@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "AbilitySystemComponent.h"
+#include "Components/Combat/ADCombatAbilityExecutionTypes.h"
 #include "ADAbilitySystemComponent.generated.h"
 
 /**
@@ -25,6 +26,15 @@ public:
 		const FGameplayTag& SourceInputTag = FGameplayTag(),
 		bool bHighPriorityCancelInput = false);
 
+	/** C++ 诊断入口：保留从 GAS 预检、取消规则到攻击实例启动失败的完整原因。 */
+	FADCombatAbilityExecutionResult TryActivateGrantedAbilityByActionTagDetailed(
+		const FGameplayTag& ActionTag,
+		const FGameplayTag& SourceInputTag = FGameplayTag(),
+		bool bHighPriorityCancelInput = false);
+
+	/** 返回指定动作实例最近一次运行时诊断；用于 StateTree Trace 观察异步 Montage/Notify 故障。 */
+	FString GetAttackRuntimeDiagnosticByActionTag(const FGameplayTag& ActionTag) const;
+
 	/** 取消当前仍在执行的攻击 Ability，用于连段派生前回收上一段动作所有权。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Ability")
 	bool CancelActiveAttackAbilities();
@@ -39,10 +49,12 @@ protected:
 		TFunctionRef<bool(const class UADGameplayAbility&)> Predicate,
 		const FGameplayTag& SourceInputTag,
 		bool bHighPriorityCancelInput,
-		bool bCancelWhenActiveAndRepeatable);
+		bool bCancelWhenActiveAndRepeatable,
+		FADCombatAbilityExecutionResult* OutResult = nullptr);
 
 	bool TryActivateAbilitySpecWithCancelCheck(
 		FGameplayAbilitySpec& AbilitySpec,
 		const FGameplayTag& SourceInputTag,
-		bool bHighPriorityCancelInput);
+		bool bHighPriorityCancelInput,
+		FADCombatAbilityExecutionResult* OutResult = nullptr);
 };

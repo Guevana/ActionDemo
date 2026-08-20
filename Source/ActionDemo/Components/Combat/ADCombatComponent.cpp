@@ -94,10 +94,28 @@ bool UADCombatComponent::TryExecuteCombatAbility(
 	const FGameplayTag& SourceInputTag,
 	bool bHighPriorityCancelInput)
 {
+	return TryExecuteCombatAbilityDetailed(ActionTag, SourceInputTag, bHighPriorityCancelInput).bSucceeded;
+}
+
+FADCombatAbilityExecutionResult UADCombatComponent::TryExecuteCombatAbilityDetailed(
+	const FGameplayTag& ActionTag,
+	const FGameplayTag& SourceInputTag,
+	const bool bHighPriorityCancelInput)
+{
 	const AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner());
-	if (!ActionTag.IsValid() || Character == nullptr || Character->GetADAbilitySystemComponent() == nullptr)
+	if (!ActionTag.IsValid())
 	{
-		return false;
+		return FADCombatAbilityExecutionResult::Failure(
+			EADCombatAbilityFailureReason::InvalidRequest,
+			TEXT("CombatComponent received an invalid ActionTag."));
+	}
+	if (Character == nullptr || Character->GetADAbilitySystemComponent() == nullptr)
+	{
+		return FADCombatAbilityExecutionResult::Failure(
+			EADCombatAbilityFailureReason::MissingAbilitySystem,
+			FString::Printf(TEXT("Owner=%s Character=%s ASC=%s"), *GetNameSafe(GetOwner()),
+				Character != nullptr ? TEXT("valid") : TEXT("null"),
+				Character != nullptr && Character->GetADAbilitySystemComponent() != nullptr ? TEXT("valid") : TEXT("null")));
 	}
 
 	FGameplayTag ResolvedInputTag = SourceInputTag;
@@ -109,24 +127,36 @@ bool UADCombatComponent::TryExecuteCombatAbility(
 		if (AbilityQueue == nullptr || !AbilityQueue->HasBufferedInput() ||
 			!AbilityQueue->GetBufferedInputTag().MatchesTagExact(SourceInputTag))
 		{
-			return false;
+			return FADCombatAbilityExecutionResult::Failure(
+				EADCombatAbilityFailureReason::BufferedInputUnavailable,
+				FString::Printf(TEXT("RequestedInput=%s Queue=%s HasBufferedInput=%s BufferedInput=%s"),
+					*SourceInputTag.ToString(), AbilityQueue != nullptr ? TEXT("valid") : TEXT("null"),
+					AbilityQueue != nullptr && AbilityQueue->HasBufferedInput() ? TEXT("true") : TEXT("false"),
+					AbilityQueue != nullptr ? *AbilityQueue->GetBufferedInputTag().ToString() : TEXT("None")));
 		}
 		bResolvedHighPriority = AbilityQueue->IsBufferedInputHighPriority();
 	}
 
-	if (!Character->GetADAbilitySystemComponent()->TryActivateGrantedAbilityByActionTag(ActionTag, ResolvedInputTag, bResolvedHighPriority))
+	FADCombatAbilityExecutionResult ActivationResult = Character->GetADAbilitySystemComponent()->TryActivateGrantedAbilityByActionTagDetailed(
+		ActionTag, ResolvedInputTag, bResolvedHighPriority);
+	if (!ActivationResult.bSucceeded)
 	{
-		return false;
+		return ActivationResult;
 	}
 
 	if (AbilityQueue != nullptr)
 	{
 		FGameplayTag ConsumedInputTag;
 		bool bConsumedHighPriority = false;
-		return AbilityQueue->ConsumeBufferedInputIfMatches(SourceInputTag, ConsumedInputTag, bConsumedHighPriority);
+		if (!AbilityQueue->ConsumeBufferedInputIfMatches(SourceInputTag, ConsumedInputTag, bConsumedHighPriority))
+		{
+			return FADCombatAbilityExecutionResult::Failure(
+				EADCombatAbilityFailureReason::BufferedInputConsumeFailed,
+				FString::Printf(TEXT("Ability activated but buffered input changed before consumption. RequestedInput=%s"), *SourceInputTag.ToString()));
+		}
 	}
 
-	return true;
+	return FADCombatAbilityExecutionResult::Success();
 }
 
 void UADCombatComponent::BeginComboWindowFromNotify(UAnimSequenceBase* SourceAnimation)

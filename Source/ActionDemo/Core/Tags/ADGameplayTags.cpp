@@ -28,12 +28,16 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_3, "Ability.BurstAttack.3");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_4, "Ability.BurstAttack.4");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_5, "Ability.BurstAttack.5");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_6, "Ability.BurstAttack.6");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAirAttack_1, "Ability.BurstAirAttack.1");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAirAttack_2, "Ability.BurstAirAttack.2");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAirAttack_3, "Ability.BurstAirAttack.3");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstSpAttack_1, "Ability.BurstSpAttack.1");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstSpAttack_2, "Ability.BurstSpAttack.2");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstSpAttack_3, "Ability.BurstSpAttack.3");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAirSpAttack_1, "Ability.BurstAirSpAttack.1");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAirSpAttack_2, "Ability.BurstAirSpAttack.2");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAirSpAttack_3, "Ability.BurstAirSpAttack.3");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_CommonSkill, "Ability.CommonSkill");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstSkill_1, "Ability.BurstSkill.1");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstSkill_2, "Ability.BurstSkill.2");
@@ -61,6 +65,7 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Input_Attack_Trigger, "Input.Attack.Trigger");
 	UE_DEFINE_GAMEPLAY_TAG(Input_Dodge, "Input.Dodge");
 	UE_DEFINE_GAMEPLAY_TAG(Input_Skill, "Input.Skill");
+	UE_DEFINE_GAMEPLAY_TAG(Input_StartSpAttack, "Input.StartSpAttack");
 	UE_DEFINE_GAMEPLAY_TAG(Input_LockTarget, "Input.LockTarget");
 	UE_DEFINE_GAMEPLAY_TAG(Input_Jump, "Input.Jump");
 	UE_DEFINE_GAMEPLAY_TAG(Input_Sprint, "Input.Sprint");

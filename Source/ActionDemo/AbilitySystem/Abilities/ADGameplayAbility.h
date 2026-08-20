@@ -38,7 +38,8 @@ public:
 	 */
 	virtual bool CanCommitAbility(
 		const FGameplayAbilitySpecHandle Handle,
-		const FGameplayAbilityActorInfo* ActorInfo) const;
+		const FGameplayAbilityActorInfo* ActorInfo,
+		FGameplayTagContainer* OptionalRelevantTags = nullptr) const;
 
 protected:
 	/** Ability 提交成功后的蓝图扩展点。 */

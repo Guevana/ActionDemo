@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Components/Combat/ADCombatCancelTypes.h"
+#include "Components/Combat/ADCombatAbilityExecutionTypes.h"
 #include "Components/Combat/ADCombatHitTypes.h"
 #include "GameplayTagContainer.h"
 #include "UObject/ObjectKey.h"
@@ -57,6 +58,12 @@ public:
 
 	/** 在执行边界激活指定动作；StateTree 只提出意图，不拥有输入缓冲。 */
 	bool TryExecuteCombatAbility(const FGameplayTag& ActionTag, const FGameplayTag& SourceInputTag = FGameplayTag(), bool bHighPriorityCancelInput = false);
+
+	/** 带完整拒绝原因的执行入口，供 StateTree 调试任务使用。 */
+	FADCombatAbilityExecutionResult TryExecuteCombatAbilityDetailed(
+		const FGameplayTag& ActionTag,
+		const FGameplayTag& SourceInputTag = FGameplayTag(),
+		bool bHighPriorityCancelInput = false);
 
 	/** 由 AD Combo Window 动画通知状态驱动连段窗口开启；SourceAnimation 用于隔离不同 Montage 的窗口计数。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
