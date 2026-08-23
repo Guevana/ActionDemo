@@ -13,9 +13,36 @@
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Combat/ADAerialCombatTypes.h"
 #include "Components/Combat/ADCombatHitTypes.h"
+#include "Components/Combat/ADHitDetectionComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Core/Tags/ADGameplayTags.h"
 #include "Misc/ScopeExit.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADHitDetectionSamplingTest,
+	"ActionDemo.Combat.HitDetectionSampling",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADHitDetectionSamplingTest::RunTest(const FString& Parameters)
+{
+	bool bClamped = false;
+	TestEqual(TEXT("静止体积仍执行一次检测"),
+		UADHitDetectionComponent::CalculateSamplingSubsteps(0.0f, 0.0f, 100.0f, 20.0f, 16, bClamped), 1);
+	TestFalse(TEXT("静止体积不应触发采样上限"), bClamped);
+
+	TestEqual(TEXT("100cm 平移按 20cm 误差拆为五步"),
+		UADHitDetectionComponent::CalculateSamplingSubsteps(100.0f, 0.0f, 100.0f, 20.0f, 16, bClamped), 5);
+	TestFalse(TEXT("五步不应触发采样上限"), bClamped);
+
+	TestEqual(TEXT("半径 100cm 的 90 度旋转应覆盖旋转弧长"),
+		UADHitDetectionComponent::CalculateSamplingSubsteps(0.0f, HALF_PI, 100.0f, 20.0f, 16, bClamped), 8);
+	TestFalse(TEXT("旋转采样不应触发上限"), bClamped);
+
+	TestEqual(TEXT("极端位移必须被硬上限约束"),
+		UADHitDetectionComponent::CalculateSamplingSubsteps(10000.0f, PI, 200.0f, 20.0f, 16, bClamped), 16);
+	TestTrue(TEXT("极端位移应报告被截断"), bClamped);
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FADDamageFormulaBoundaryTest,

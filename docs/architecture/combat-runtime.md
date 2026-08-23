@@ -53,7 +53,9 @@ StateTree 与 AnimBP 只读这些标签判断当前形态：用 `OwnedGameplayTa
 
 ## 命中到伤害
 
-`AD Hit Detection` 通知窗口内，`UADHitDetectionComponent` 按 `SocketSource` 从角色 Mesh 或当前装备武器 Mesh 读取双插槽，生成盒体 Sweep、同窗口去重、构造 `FADCombatHitEventData` → `CombatComponent::HandleHitConfirmed()` 从当前动作 ActionData 补全 `DamageEffectClass/DamageScale`：
+`AD Hit Detection` 仍是命中有效期的唯一来源，但通知只引用 `UADHitDetectionProfile`。窗口 Begin 时，`UADHitDetectionComponent` 按 Notify Instance ID 冻结当前 `(ActionTag, Serial)`、`DamageEffectClass/DamageScale` 和锁定目标；Profile 可选择多 Sphere/Capsule/Box 体积或窗口绑定投射物。体积可跟随 Mesh 骨骼/插槽或角色根节点，也可冻结在出招位置或锁定目标位置；组件对上一帧到当前帧的完整 Transform 按路径误差分段 Sweep，并在同一窗口内按 Actor 去重。投射物由窗口 Begin 生成，命中首个角色/场景、窗口 End、动作失效或死亡时销毁。
+
+所有候选统一构造 `FADCombatHitEventData`（包含 `SourceActionSerial`）→ `CombatComponent::HandleHitConfirmed()`；命中发生时不再读取可能已经切换的当前动作：
 
 - 目标处于 `State.Dodge.Perfect` → 改发 `Event.Defense.PerfectDodge`，跳过伤害与硬直（极限闪避）。
 - 否则广播命中、发送 `Event.Hit.Confirm`、调用 Hit Receiver 接口。命中检测本身不扣血。

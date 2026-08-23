@@ -13,7 +13,9 @@
 #include "Animation/AnimMontage.h"
 #include "Animation/Notifies/ADAnimNotify_AerialDescent.h"
 #include "Animation/Notifies/ADAnimNotify_AttackFinished.h"
+#include "Animation/Notifies/ADAnimNotifyState_HitDetection.h"
 #include "Character/Data/ADCharacterDefinition.h"
+#include "Components/Combat/ADHitDetectionProfile.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Input/Data/ADInputConfigData.h"
 #include "InputAction.h"
@@ -98,6 +100,39 @@ bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CombatAction>(), ActionData);
 		TestEqual(TEXT("ActionData 注错应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
 		TestTrue(TEXT("缺完成通知应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
+		UADHitDetectionProfile* Profile = NewObject<UADHitDetectionProfile>();
+		Profile->Volumes.Reset();
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_HitDetectionProfile>(), Profile);
+		TestEqual(TEXT("空体积 Hit Profile 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("空体积 Hit Profile 应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
+		UADHitDetectionProfile* Profile = NewObject<UADHitDetectionProfile>();
+		FADHitVolumeDefinition InvalidSegment;
+		InvalidSegment.AnchorMode = EADHitAnchorMode::MeshSegmentFollow;
+		InvalidSegment.Shape = EADHitVolumeShape::Sphere;
+		Profile->Volumes.Add(InvalidSegment);
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_HitDetectionProfile>(), Profile);
+		TestEqual(TEXT("错误双锚点体积应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("错误双锚点体积应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
+		UADCombatActionData* ActionData = NewObject<UADCombatActionData>();
+		ActionData->AttackMontage = NewObject<UAnimMontage>(ActionData);
+		ActionData->bAutoPlayMontage = true;
+		AddAttackFinishedNotify(ActionData->AttackMontage, 1.0f);
+		FAnimNotifyEvent& HitNotifyEvent = ActionData->AttackMontage->Notifies.AddDefaulted_GetRef();
+		HitNotifyEvent.NotifyStateClass = NewObject<UADAnimNotifyState_HitDetection>(ActionData->AttackMontage);
+		HitNotifyEvent.SetTime(0.2f);
+
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CombatAction>(), ActionData);
+		TestEqual(TEXT("命中通知缺 Profile 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("命中通知缺 Profile 应产生 Error"), Result.Errors >= 1);
 	}
 
 	{

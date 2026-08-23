@@ -21,7 +21,7 @@
 | [0003](0003-notify-driven-timing.md) | 动画通知作为动作时机唯一来源 | 已接受 |
 | [0004](0004-cancel-rules-in-action-data.md) | 取消关系由 ActionData.CancelRules 数据驱动 | 已接受 |
 | [0005](0005-attribute-split-and-damage-formula.md) | 属性集拆分与伤害公式 | 已接受 |
-| [0006](0006-weapon-facts-in-manager-component.md) | 武器运行时事实收口 WeaponManagerComponent | 已接受 |
+| [0006](0006-weapon-facts-in-manager-component.md) | 武器运行时事实收口 WeaponManagerComponent | 已被 ADR-0018 取代 |
 | [0007](0007-statetree-activates-by-actiontag.md) | StateTree 只按 ActionTag 激活 Ability | 已接受 |
 | [0008](0008-dual-character-content.md) | 双角色内容拆分，Feixue 为主验证角色 | 已接受 |
 | [0009](0009-refactor-in-copy-and-docs-rebuild.md) | 重构在项目副本执行；文档系统重建 | 已接受 |
@@ -33,3 +33,5 @@
 | [0015](0015-gameplay-camera-system-migration.md) | 镜头系统迁移到 Gameplay Camera System | 已接受 |
 | [0016](0016-gameplay-camera-final-mechanism.md) | 镜头系统最终机制：通知驱动 rig 与 AimAtActor | 已被 ADR-0017 取代 |
 | [0017](0017-parameterized-combat-camera-runtime.md) | 动态参数动作相机运行层 | 已接受 |
+| [0018](0018-remove-equipment-weapon-system.md) | 移除装备武器运行时系统 | 已接受 |
+| [0019](0019-profile-driven-continuous-hit-detection.md) | Profile 驱动的连续命中检测 | 已接受 |

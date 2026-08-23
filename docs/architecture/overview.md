@@ -28,7 +28,7 @@ flowchart LR
         QUEUE["AbilityQueueComponent<br/>输入缓冲"]
     end
     subgraph Resolution["结算"]
-        HIT["HitDetection Sweep"]
+        HIT["HitDetection Profile<br/>连续 Sweep / 窗口投射物"]
         DMG["伤害 GE + 执行计算"]
         REACT["受击/死亡"]
     end
@@ -38,6 +38,7 @@ flowchart LR
     ST -->|ActionTag| ASC
     ASC --> GA
     DATA --> GA
+    DATA -.伤害上下文.-> HIT
     GA --> COMBAT
     GA -->|Montage 通知| HIT --> DMG --> REACT
 ```
@@ -45,7 +46,7 @@ flowchart LR
 核心原则：
 
 1. **单向数据流**：意图 → 决策 → 解析 → 执行 → 结算 → 表现。表现层（动画/特效/UI）只消费事件和标签，不得持有业务状态。
-2. **事实只有一个所有者**：当前动作与窗口归 `CombatComponent`，锁定目标归 `TargetingComponent`，输入缓冲归 `AbilityQueueComponent`，数值归 `AttributeSet`，武器归 `WeaponManagerComponent`。任何系统需要事实时向所有者查询，不自行复制。
+2. **事实只有一个所有者**：当前动作与窗口归 `CombatComponent`，锁定目标归 `TargetingComponent`，输入缓冲归 `AbilityQueueComponent`，数值归 `AttributeSet`。任何系统需要事实时向所有者查询，不自行复制。
 3. **数据驱动**：动作的 Montage、时长、伤害、Motion Warping、取消规则全部配置在 `UADCombatActionData`；连段跳转配置在 StateTree 资产；C++ 不硬编码动作关系（[ADR-0004](../decisions/0004-cancel-rules-in-action-data.md)）。
 4. **迟到回调防护**：所有异步回调（通知、Task、Delay）用动作实例 Serial 或来源动画校验后才允许生效（[ADR-0002](../decisions/0002-action-serial-context.md)）。
 
@@ -54,6 +55,7 @@ flowchart LR
 | 机制 | 实现 | 决策记录 |
 |---|---|---|
 | 动作时机 | `AD Combo Window` / `AD Action Cancel Window` / `AD Hit Detection` / `AD Attack Finished` 四种动画通知 | [ADR-0003](../decisions/0003-notify-driven-timing.md) |
+| 命中检测 | `AD Hit Detection` 引用 Profile；多体积连续 Sweep 与窗口投射物共享冻结的 Action Serial 上下文 | [ADR-0019](../decisions/0019-profile-driven-continuous-hit-detection.md) |
 | 取消与连段 | 当前动作的 `ActionData.CancelRules` 声明谁能取消它；连段跳转由 StateTree 选择下一段 ActionTag | [ADR-0004](../decisions/0004-cancel-rules-in-action-data.md) |
 | StateTree→Ability | 任务只发 ActionTag，ASC 在已授予 Ability 中按 `AbilityTag` 解析 | [ADR-0007](../decisions/0007-statetree-activates-by-actiontag.md) |
 | 伤害 | `FADDamageRequest` 冻结攻防与倍率，统一公式产出 `FADDamageResult`；GE 消费明确数值，`OnDamageResolved` 回传攻击方 | [ADR-0005](../decisions/0005-attribute-split-and-damage-formula.md) |

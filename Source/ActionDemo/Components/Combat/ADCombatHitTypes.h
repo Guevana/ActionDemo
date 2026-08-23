@@ -7,6 +7,42 @@
 class AADCharacterBase;
 class UGameplayEffect;
 
+/**
+ * 命中窗口开始时冻结的来源动作事实。
+ * 连续 Sweep 与投射物只能消费这份快照，禁止在迟到命中时读取另一个当前动作。
+ */
+USTRUCT(BlueprintType)
+struct FADHitSourceContext
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
+	TObjectPtr<AADCharacterBase> InstigatorCharacter = nullptr;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
+	TObjectPtr<AADCharacterBase> LockedTargetCharacter = nullptr;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
+	FGameplayTag SourceActionTag;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
+	int32 SourceActionSerial = INDEX_NONE;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
+	FGameplayTag HitEventTag;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
+	float DamageScale = 1.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
+	TSubclassOf<UGameplayEffect> DamageEffectClass;
+
+	bool IsValid() const
+	{
+		return InstigatorCharacter != nullptr && SourceActionTag.IsValid() && SourceActionSerial != INDEX_NONE;
+	}
+};
+
 USTRUCT(BlueprintType)
 struct FADCombatHitEventData
 {
@@ -20,6 +56,9 @@ struct FADCombatHitEventData
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
 	FGameplayTag SourceActionTag;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
+	int32 SourceActionSerial = INDEX_NONE;
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
 	FGameplayTag HitEventTag;

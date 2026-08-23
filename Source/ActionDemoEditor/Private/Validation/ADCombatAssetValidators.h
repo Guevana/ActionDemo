@@ -4,6 +4,17 @@
 #include "EditorValidatorBase.h"
 #include "ADCombatAssetValidators.generated.h"
 
+/** 命中 Profile 校验：模式、形状、锚点、采样预算与投射物配置必须可执行。 */
+UCLASS()
+class UADAssetValidator_HitDetectionProfile : public UEditorValidatorBase
+{
+	GENERATED_BODY()
+
+protected:
+	virtual bool CanValidateAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& InContext) const override;
+	virtual EDataValidationResult ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context) override;
+};
+
 /**
  * 动作数据资产校验：
  * Error   - 自动播放的攻击 Montage 缺少 AD Attack Finished 通知（会导致动作永久占用）；

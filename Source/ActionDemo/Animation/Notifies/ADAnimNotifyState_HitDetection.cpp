@@ -1,12 +1,11 @@
 #include "Animation/Notifies/ADAnimNotifyState_HitDetection.h"
 
 #include "Character/Base/ADCharacterBase.h"
+#include "Components/Combat/ADHitDetectionComponent.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Core/Tags/ADGameplayTags.h"
 
 UADAnimNotifyState_HitDetection::UADAnimNotifyState_HitDetection()
 {
-	HitConfig.HitEventTag = ADGameplayTags::Event_Hit_Confirm;
 }
 
 FString UADAnimNotifyState_HitDetection::GetNotifyName_Implementation() const
@@ -24,7 +23,11 @@ void UADAnimNotifyState_HitDetection::NotifyBegin(
 
 	if (UADHitDetectionComponent* HitDetectionComponent = FindHitDetectionComponent(MeshComp))
 	{
-		HitDetectionComponent->BeginHitWindowFromMesh(HitConfig, MeshComp);
+		HitDetectionComponent->BeginHitWindow(
+			EventReference.GetNotifyInstanceID(),
+			Animation,
+			HitProfile,
+			MeshComp);
 	}
 }
 
@@ -38,7 +41,10 @@ void UADAnimNotifyState_HitDetection::NotifyTick(
 
 	if (UADHitDetectionComponent* HitDetectionComponent = FindHitDetectionComponent(MeshComp))
 	{
-		HitDetectionComponent->TickHitWindow(FrameDeltaTime);
+		HitDetectionComponent->UpdateHitWindow(
+			EventReference.GetNotifyInstanceID(),
+			Animation,
+			FrameDeltaTime);
 	}
 }
 
@@ -51,7 +57,7 @@ void UADAnimNotifyState_HitDetection::NotifyEnd(
 
 	if (UADHitDetectionComponent* HitDetectionComponent = FindHitDetectionComponent(MeshComp))
 	{
-		HitDetectionComponent->EndHitWindow();
+		HitDetectionComponent->EndHitWindow(EventReference.GetNotifyInstanceID(), Animation);
 	}
 }
 

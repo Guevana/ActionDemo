@@ -123,7 +123,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
 	void HandleHitConfirmed(const FADCombatHitEventData& HitData);
 
-	/** 根据当前动作 Ability 配置补全命中伤害效果。 */
+	/** 在命中窗口开启时冻结当前动作的命中来源事实。 */
+	bool CaptureHitSourceContext(const FGameplayTag& HitEventTag, FADHitSourceContext& OutContext) const;
+
+	/** 兼容同步调用方：根据当前动作补全事件；异步命中必须改用 CaptureHitSourceContext。 */
 	void FillHitDataFromCurrentAction(FADCombatHitEventData& HitData) const;
 
 protected:

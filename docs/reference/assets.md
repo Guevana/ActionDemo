@@ -36,7 +36,7 @@ Feixue 的攻击资产按动作族分布在 `Characters/Feixue/GAS/`，由 `DA_F
 | `AD Aerial Descent` | 标记空中攻击进入实际下坠 | 普通 `AerialAttackBase` 放在攻击段与根运动下坠尾段分界；`LandingAttack` 在所配 Start 内只放一个，位于升空最高点或开始下砸处 |
 | `AD Combo Window` | 连段衔接时机 | 只提供窗口，取消权限由 CancelRules 决定 |
 | `AD Action Cancel Window` | 技能和闪避取消时机 | 只提供窗口，取消权限由 CancelRules 决定 |
-| `AD Hit Detection` | 命中窗口 | 配置角色或装备武器来源、双插槽和盒体截面 |
+| `AD Hit Detection` | 命中窗口 | 必须引用 `UADHitDetectionProfile`；通知只决定有效期，形状、锚点、采样和投射物由 Profile 配置 |
 | `AD Camera Frame` | 动作镜头窗口 | 配置 Camera Rig、可选 Parameter Provider Class、`OrderKey` 与视角输入冻结；Provider 在 NotifyTick 中动态写 Rig 参数 |
 | `MotionWarping` | 攻击位移修正 | Target 名与 ActionData 的 `LockOnWarpTargetName` 一致 |
 
@@ -50,11 +50,20 @@ Jump Ability 的派生 GA 必须配置正数 `JumpHeight`，同时配置不同�
 
 UE 5.8 的 Shared Camera Data 属于整个 Evaluation Context：同一 Rig 的多个并发实例无法通过公开 API 持有不同参数。此类需求使用不同 Evaluation Context 或把计算放进自定义 Camera Node，不能仅依赖 `FCameraRigInstanceID`。
 
+## 命中 Profile 约定
+
+- Profile 与使用它的角色内容放在同一模块的 `HitProfiles/` 目录；共享和敌人内容不得引用 Feixue 专属 Profile。
+- 高速近战优先用多个贴骨 Sphere/Capsule/Box 贴合可见轨迹，不用扩大单盒体补偿低帧率；连续路径由组件按 `MaxPathError` 自动采样。
+- 范围攻击按语义选择角色根节点跟随、出招世界位置快照或锁定目标位置快照。无锁定目标时目标快照体积禁用，不回退到攻击者位置。
+- `MeshSegmentFollow` 只用于迁移或确实需要双锚点的 Box；不得把它重新当成所有攻击的默认方案。
+- 投射物 Profile 在 Notify Begin 生成 `AADCombatProjectile` 派生类，Notify End 或 Action Serial 失效时销毁；首期只支持首击/场景碰撞销毁。
+- `ad.HitDetection.Debug 1` 绘制当前判定体，`2` 额外绘制采样轨迹和命中点；该状态不写入资产。
+
 ## 输入与敌人配置
 
 - `UADInputConfigData`：MappingContext 与战斗绑定；Move/Look 由 PlayerController 属性配置。
-- `UADCharacterDefinition`：角色的 AttributeSet、AbilitySet、启动 GE、StateTree、输入和武器配置，是唯一装配来源；角色 EndPlay 按保存句柄回收其授予。
-- BaseMan、Feixue 和 CommonMelee 分别由各自的 Definition 装配；动作、启动 GE 和武器不得配置在角色或组件蓝图字段。
+- `UADCharacterDefinition`：角色的 AttributeSet、AbilitySet、启动 GE、StateTree 和输入配置，是唯一装配来源；角色 EndPlay 按保存句柄回收其授予。
+- BaseMan、Feixue 和 CommonMelee 分别由各自的 Definition 装配；动作和启动 GE 不得配置在角色或组件蓝图字段。
 - `UADEnemyConfigData`：CommonMelee 的攻击距离、丢失目标距离和感知参数；Ability 与启动 GE 由 `DA_CommonMeleeDefinition` 的 AbilitySet 管理。
 
 ## 第三方内容与版本控制

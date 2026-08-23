@@ -8,6 +8,7 @@
 #include "Animation/AnimInstance.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Components/Combat/ADCombatHitReceiverInterface.h"
+#include "Components/Combat/ADHitDetectionComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Core/Tags/ADGameplayTags.h"
@@ -21,6 +22,13 @@ UADCombatComponent::UADCombatComponent()
 
 int32 UADCombatComponent::NotifyActionStartedWithContext(const FGameplayTag& ActionTag, TSubclassOf<UGameplayAbility> AbilityClass)
 {
+	if (AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner()))
+	{
+		if (UADHitDetectionComponent* HitDetectionComponent = Character->GetHitDetectionComponent())
+		{
+			HitDetectionComponent->ResetHitWindows();
+		}
+	}
 	CurrentActionTag = ActionTag;
 	CurrentActionSerial = ++NextActionSerial;
 	CurrentActionAbilityClass = AbilityClass;
@@ -60,6 +68,13 @@ void UADCombatComponent::NotifyActionEndedByContext(const FGameplayTag& ActionTa
 	CurrentActionSerial = INDEX_NONE;
 	CurrentActionAbilityClass = nullptr;
 	CurrentActionStartTime = -1.0f;
+	if (AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner()))
+	{
+		if (UADHitDetectionComponent* HitDetectionComponent = Character->GetHitDetectionComponent())
+		{
+			HitDetectionComponent->ResetHitWindows();
+		}
+	}
 	ResetCancelWindowState();
 }
 
@@ -259,6 +274,13 @@ void UADCombatComponent::ResetCancelWindowState()
 
 void UADCombatComponent::ResetCombatState()
 {
+	if (AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner()))
+	{
+		if (UADHitDetectionComponent* HitDetectionComponent = Character->GetHitDetectionComponent())
+		{
+			HitDetectionComponent->ResetHitWindows();
+		}
+	}
 	CurrentActionTag = FGameplayTag();
 	CurrentActionSerial = INDEX_NONE;
 	CurrentActionAbilityClass = nullptr;
@@ -337,7 +359,6 @@ bool UADCombatComponent::StopResidualActionMontage()
 void UADCombatComponent::HandleHitConfirmed(const FADCombatHitEventData& HitData)
 {
 	FADCombatHitEventData ResolvedHitData = HitData;
-	FillHitDataFromCurrentAction(ResolvedHitData);
 
 	if (ResolvedHitData.InstigatorCharacter == nullptr || ResolvedHitData.TargetCharacter == nullptr)
 	{
@@ -368,9 +389,40 @@ void UADCombatComponent::HandleHitConfirmed(const FADCombatHitEventData& HitData
 	SendHitGameplayEvent(ResolvedHitData);
 }
 
+bool UADCombatComponent::CaptureHitSourceContext(const FGameplayTag& HitEventTag, FADHitSourceContext& OutContext) const
+{
+	OutContext = FADHitSourceContext();
+
+	const AADCharacterBase* OwnerCharacter = Cast<AADCharacterBase>(GetOwner());
+	const FADCombatSnapshot Snapshot = GetCombatSnapshot();
+	if (OwnerCharacter == nullptr || OwnerCharacter->IsDead() || !Snapshot.bHasActiveAction
+		|| Snapshot.CurrentActionAbilityClass == nullptr)
+	{
+		return false;
+	}
+
+	const UADGameplayAbility_AttackBase* AttackCDO = Cast<UADGameplayAbility_AttackBase>(
+		Snapshot.CurrentActionAbilityClass->GetDefaultObject());
+	if (AttackCDO == nullptr || AttackCDO->ActionData == nullptr)
+	{
+		return false;
+	}
+
+	OutContext.InstigatorCharacter = const_cast<AADCharacterBase*>(OwnerCharacter);
+	OutContext.SourceActionTag = Snapshot.CurrentActionTag;
+	OutContext.SourceActionSerial = Snapshot.CurrentActionSerial;
+	OutContext.HitEventTag = HitEventTag.IsValid() ? HitEventTag : ADGameplayTags::Event_Hit_Confirm;
+	OutContext.DamageEffectClass = AttackCDO->ActionData->DamageEffectClass;
+	OutContext.DamageScale = FMath::Max(0.0f, AttackCDO->ActionData->DamageScale);
+	return OutContext.IsValid();
+}
+
 void UADCombatComponent::FillHitDataFromCurrentAction(FADCombatHitEventData& HitData) const
 {
 	HitData.DamageScale = 1.0f;
+	const FADCombatSnapshot Snapshot = GetCombatSnapshot();
+	HitData.SourceActionTag = Snapshot.CurrentActionTag;
+	HitData.SourceActionSerial = Snapshot.CurrentActionSerial;
 
 	if (CurrentActionAbilityClass == nullptr)
 	{

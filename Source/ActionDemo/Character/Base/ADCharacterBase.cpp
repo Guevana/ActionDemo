@@ -12,7 +12,6 @@
 #include "Components/Combat/ADAerialCombatComponent.h"
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Combat/ADHitDetectionComponent.h"
-#include "Components/Equipment/ADWeaponManagerComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Components/State/ADCharacterStateTagComponent.h"
 #include "Components/StateTreeComponent.h"
@@ -30,7 +29,6 @@ AADCharacterBase::AADCharacterBase(const FObjectInitializer& ObjectInitializer)
 	AbilityQueueComponent = CreateDefaultSubobject<UADAbilityQueueComponent>(TEXT("AbilityQueueComponent"));
 	TargetingComponent = CreateDefaultSubobject<UADTargetingComponent>(TEXT("TargetingComponent"));
 	HitDetectionComponent = CreateDefaultSubobject<UADHitDetectionComponent>(TEXT("HitDetectionComponent"));
-	WeaponManagerComponent = CreateDefaultSubobject<UADWeaponManagerComponent>(TEXT("WeaponManagerComponent"));
 	CharacterStateTagComponent = CreateDefaultSubobject<UADCharacterStateTagComponent>(TEXT("CharacterStateTagComponent"));
 	MotionWarpingComponent = CreateDefaultSubobject<UMotionWarpingComponent>(TEXT("MotionWarpingComponent"));
 
@@ -38,14 +36,16 @@ AADCharacterBase::AADCharacterBase(const FObjectInitializer& ObjectInitializer)
 
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 	GetMesh()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Overlap);
+	GetMesh()->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Ignore);
 }
 
 void AADCharacterBase::PreInitializeComponents()
 {
 	Super::PreInitializeComponents();
 
-	// Definition 必须在组件 BeginPlay 前写入：武器生成和 StateTree 自动启动都由组件持有，
-	// 若等到 Actor BeginPlay 才配置，会产生已经启动或重复生成的竞态。
+	// Definition 必须在组件 BeginPlay 前写入：StateTree 自动启动由角色装配时序控制，
+	// 若等到 Actor BeginPlay 才配置，会产生已经启动或重复配置的竞态。
 	ConfigureCharacterDefinitionBeforeBeginPlay();
 }
 
@@ -124,11 +124,6 @@ UADTargetingComponent* AADCharacterBase::GetTargetingComponent() const
 UADHitDetectionComponent* AADCharacterBase::GetHitDetectionComponent() const
 {
 	return HitDetectionComponent;
-}
-
-UADWeaponManagerComponent* AADCharacterBase::GetWeaponManagerComponent() const
-{
-	return WeaponManagerComponent;
 }
 
 UADCharacterStateTagComponent* AADCharacterBase::GetCharacterStateTagComponent() const
@@ -266,13 +261,6 @@ void AADCharacterBase::ConfigureCharacterDefinitionBeforeBeginPlay()
 		}
 	}
 
-	if (WeaponManagerComponent != nullptr)
-	{
-		WeaponManagerComponent->ConfigureDefinitionWeaponSpawns(
-			CharacterDefinition->WeaponSpawnConfigs,
-			CharacterDefinition->InitialWeaponIndex);
-	}
-
 	bCharacterDefinitionConfigured = true;
 }
 
@@ -334,11 +322,6 @@ void AADCharacterBase::FinalizeCharacterDefinitionAssembly()
 		{
 			StateTreeComponent->StartLogic();
 		}
-	}
-
-	if (WeaponManagerComponent != nullptr)
-	{
-		WeaponManagerComponent->FinalizeDefinitionWeaponSpawns();
 	}
 
 	HandleCharacterDefinitionAssemblyReady();
@@ -483,7 +466,7 @@ void AADCharacterBase::HandleDeath_Implementation()
 
 	if (HitDetectionComponent != nullptr)
 	{
-		HitDetectionComponent->EndHitWindow();
+		HitDetectionComponent->ResetHitWindows();
 	}
 
 	if (TargetingComponent != nullptr)

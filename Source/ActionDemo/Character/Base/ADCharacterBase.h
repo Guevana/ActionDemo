@@ -14,12 +14,10 @@ class UADAerialCombatComponent;
 class UADCombatComponent;
 class UADHitDetectionComponent;
 class UADTargetingComponent;
-class UADWeaponManagerComponent;
 class UADCharacterStateTagComponent;
 class UADCharacterDefinition;
 class UMotionWarpingComponent;
 class UStateTreeComponent;
-class AADWeaponBase;
 class AADCharacterBase;
 struct FOnAttributeChangeData;
 
@@ -58,9 +56,6 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	UADHitDetectionComponent* GetHitDetectionComponent() const;
-
-	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
-	UADWeaponManagerComponent* GetWeaponManagerComponent() const;
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	UADCharacterStateTagComponent* GetCharacterStateTagComponent() const;
@@ -134,7 +129,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Attributes")
 	TSubclassOf<UADBaseAttributeSet> AttributeSetClass;
 
-	/** 角色的统一装配配方，是 AttributeSet、Ability、GE、StateTree、输入和武器配置的唯一来源。 */
+	/** 角色的统一装配配方，是 AttributeSet、Ability、GE、StateTree 和输入配置的唯一来源。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Character|Definition")
 	TObjectPtr<UADCharacterDefinition> CharacterDefinition = nullptr;
 
@@ -162,10 +157,6 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")
 	TObjectPtr<UADHitDetectionComponent> HitDetectionComponent;
 
-	/** 武器管理组件。 */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")
-	TObjectPtr<UADWeaponManagerComponent> WeaponManagerComponent;
-
 	/** 稳定角色状态标签同步组件。 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")
 	TObjectPtr<UADCharacterStateTagComponent> CharacterStateTagComponent;
@@ -187,7 +178,7 @@ protected:
 	/** 按 Definition 授予 AbilitySet 和专属启动 GE，并保存可回收句柄。 */
 	void AssembleCharacterDefinition();
 
-	/** 在 Ability/GE 就绪后启动 Definition 配置的 StateTree，并完成武器生成。 */
+	/** 在 Ability/GE 就绪后启动 Definition 配置的 StateTree。 */
 	void FinalizeCharacterDefinitionAssembly();
 
 	/** Definition 装配就绪后由具体角色刷新其所属系统（例如 PlayerController 的输入映射）。 */

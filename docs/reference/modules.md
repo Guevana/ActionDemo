@@ -10,8 +10,8 @@
 |---|---|---|
 | `Core/Tags/ADGameplayTags.*` | Native GameplayTag 唯一集中声明处 | — |
 | `Core/ADLog.*` | 项目日志类别 `LogActionDemo`（全项目唯一，不用 LogTemp） | — |
-| `Character/Base/ADCharacterBase.*` | 战斗实体基类：Definition 组件预配置、属性集/ActorInfo 初始化、可回收 AbilitySet/启动 GE 装配与 EndPlay 反装配；缺 Definition 记录错误并拒绝装配。还负责全部战斗组件、死亡入口与清理，`IsAliveCombatTarget` 全局目标校验 | 战斗细节逻辑、输入绑定和武器实例 |
-| `Character/Data/ADCharacterDefinition.h` | 角色装配配方：AttributeSet、AbilitySet、启动 GE、StateTree、输入和武器 | 运行时句柄、输入状态、武器实例和 StateTree 状态 |
+| `Character/Base/ADCharacterBase.*` | 战斗实体基类：Definition 组件预配置、属性集/ActorInfo 初始化、可回收 AbilitySet/启动 GE 装配与 EndPlay 反装配；缺 Definition 记录错误并拒绝装配。还负责全部战斗组件、死亡入口与清理，`IsAliveCombatTarget` 全局目标校验 | 战斗细节逻辑、输入绑定 |
+| `Character/Data/ADCharacterDefinition.h` | 角色装配配方：AttributeSet、AbilitySet、启动 GE、StateTree、输入 | 运行时句柄、输入状态和 StateTree 状态 |
 | `Character/Player/ADPlayerCharacter.*` | 相机、玩家 StateTree 组件挂载、把窗口时机转发给 Controller | 输入分发（归 Controller） |
 | `Character/Enemy/ADEnemyCharacter.*` | 敌人 AI 配置引用、受击入口、死亡广播 | 感知/目标/决策（归 AIController） |
 | `Character/Enemy/ADEnemyConfigData.h` | 敌人 AI 感知与战斗距离参数 | Ability/GE 授予（归 CharacterDefinition） |
@@ -39,24 +39,23 @@
 | `AbilitySystem/Data/ADCombatActionData.*` | 动作主数据：Montage/时长/伤害/Motion Warping/CancelRules | 空战身份与连段跳转 |
 | `Components/Combat/ADCombatComponent.*` | 动作上下文与 Serial、命名窗口（按标签+来源动画计数）、`FADCombatSnapshot`、取消执行边界、命中确认入口与伤害上下文补全、残留 Montage 清理 | 扣血、StateTree 规则解析 |
 | `Components/Combat/ADAerialCombatComponent.*` | 一次离地空连机会、入口解析、连段族、阶段与周期 Serial；Handoff、普通空攻 Flying 落地，以及下落攻击 Flying 起手到 Falling 的切换 | 具体段数、动作跳转、特殊动画协议 |
-| `Components/Combat/ADHitDetectionComponent.*` | 插槽驱动命中窗口 Sweep、同窗口去重、标准命中数据构造 | 伤害计算与广播语义 |
-| `Components/Combat/ADCombatHitTypes.h`、`ADCombatHitReceiverInterface.h` | 标准命中数据、显式伤害请求/结果与同步受击接口 | — |
+| `Components/Combat/ADHitDetectionProfile.*` | 独立命中资产：体积/投射物模式、形状、锚点、采样与遮挡配置 | 窗口时机、伤害数值 |
+| `Components/Combat/ADHitDetectionComponent.*`、`ADCombatProjectile.*` | 按 Notify Instance ID 持有窗口；冻结 Action Serial、连续多体积 Sweep、窗口投射物、同窗口去重与标准命中数据构造 | 伤害计算与命中后广播语义 |
+| `Components/Combat/ADCombatHitTypes.h`、`ADCombatHitReceiverInterface.h` | 冻结命中来源上下文、标准命中数据、显式伤害请求/结果与同步受击接口 | — |
 | `Components/Combat/ADCombatCancelTypes.*` | 取消规则/请求/决策、战斗快照与无状态 `FADCombatCancelResolver` | 运行时组件写入 |
 | `Components/Input/ADAbilityQueueComponent.*` | 输入缓冲（有效期、DirectAbility/高优先级标记、按意图原子消费） | 分发决策 |
 | `Components/Camera/ADCombatCameraComponent.*`、`ADCameraParameterProvider.*` | 动作相机运行态：按 Notify Instance ID 持有 Global Modifier Rig、逐帧参数 Provider 与重叠视角锁；向 Provider 提供 Evaluation Data 并隔离迟到 NotifyEnd | Montage 时机、Rig 图内容、具体参数算法 |
 | `Input/Data/ADInputConfigData.h` | MappingContext 与战斗输入绑定数据结构 | 输入执行与重试 |
 | `Components/Target/ADTargetingComponent.*` | 候选搜索/评分/切换、`CurrentTarget` 唯一事实、目标死亡自动解锁（EndPlay 解绑） | 镜头/移动控制 |
 | `Components/Target/ADLockOnControlComponent.*` | 锁定朝向、锁敌相机动作（AimAtActor）启停、移动模式切换协调 | 目标事实 |
-| `Components/Equipment/ADWeaponManagerComponent.*` | 武器生成/附着/切换/显隐碰撞/装备广播的唯一事实源 | 命中判定 |
 | `Components/State/ADCharacterStateTagComponent.*` | 稳定事实标签（`State.Dead/InAir/OnGround`）随 MovementMode 同步；有效空战 Flying 也映射为 InAir | Ability 临时标签、空连机会 |
-| `Equipment/ADWeaponBase.*` | 武器 Actor：Mesh + 持有者引用 | 武器管理 |
 | `Tree/StateTree/*` | 玩家/敌人条件、快照 Evaluator、`PlayCombatAbility`（提出 ActionTag 意图，并把结构化失败/运行诊断作为任务属性写入 StateTree Trace）、空战快照条件、`MoveToEnemyTarget`、`PlayMontage` | 战斗事实写入、输入缓冲所有权、伤害/表现编排 |
 | `Animation/Notifies/*` | 动画时机通知：Combo / Cancel / Hit / Attack Finished / Dodge Finished / Aerial Descent / Camera Frame；Camera Frame 的 Tick 驱动动态参数 Provider，运行态交给 CameraComponent | 业务规则与运行时实例所有权 |
-| `Tests/ADCombatRulesTests.cpp` | 纯逻辑自动化测试（Serial/窗口隔离/取消矩阵/输入缓冲） | — |
+| `Tests/ADCombatRulesTests.cpp` | 纯逻辑自动化测试（Serial/窗口隔离/取消矩阵/输入缓冲/命中轨迹采样） | — |
 
 ## Editor 模块 `Source/ActionDemoEditor`
 
 | 目录/类 | 职责 |
 |---|---|
 | `RuntimeData/*` | `Window > ActionDemo > Runtime Data Panel`：PIE/SIE 中反射查看任意 ASC Actor 的 Attribute/Tag/Ability，10Hz 刷新 |
-| `Validation/ADCombatAssetValidators.*` | 资产校验器（ActionData/InputConfig/GameplayAbility Blueprint/CharacterDefinition），规则见 [testing.md](testing.md) |
+| `Validation/ADCombatAssetValidators.*` | 资产校验器（HitProfile/ActionData/InputConfig/GameplayAbility Blueprint/CharacterDefinition），规则见 [testing.md](testing.md) |

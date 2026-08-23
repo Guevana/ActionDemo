@@ -2,12 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "Animation/AnimNotifies/AnimNotifyState.h"
-#include "Components/Combat/ADHitDetectionComponent.h"
+#include "Components/Combat/ADHitDetectionProfile.h"
 #include "ADAnimNotifyState_HitDetection.generated.h"
+
+class UADHitDetectionComponent;
 
 /**
  * Montage 命中检测通知状态。
- * 只负责将动画时机与可调盒体参数传给 HitDetectionComponent。
+ * 只负责将动画时机、通知实例与命中 Profile 传给 HitDetectionComponent。
  */
 UCLASS(meta = (DisplayName = "AD Hit Detection"))
 class ACTIONDEMO_API UADAnimNotifyState_HitDetection : public UAnimNotifyState
@@ -23,7 +25,7 @@ public:
 	virtual void NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference) override;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ActionDemo|Hit")
-	FADHitDetectionWindowConfig HitConfig;
+	TObjectPtr<UADHitDetectionProfile> HitProfile;
 
 protected:
 	UADHitDetectionComponent* FindHitDetectionComponent(USkeletalMeshComponent* MeshComp) const;

@@ -13,6 +13,9 @@
 #include "Animation/AnimSequence.h"
 #include "Animation/Notifies/ADAnimNotify_AerialDescent.h"
 #include "Animation/Notifies/ADAnimNotify_AttackFinished.h"
+#include "Animation/Notifies/ADAnimNotifyState_HitDetection.h"
+#include "Components/Combat/ADCombatProjectile.h"
+#include "Components/Combat/ADHitDetectionProfile.h"
 #include "AnimNotifyState_MotionWarping.h"
 #include "Character/Data/ADCharacterDefinition.h"
 #include "Engine/Blueprint.h"
@@ -23,6 +26,11 @@
 
 namespace
 {
+bool IsPositiveBoxExtent(const FVector& Extent)
+{
+	return Extent.X > 0.0f && Extent.Y > 0.0f && Extent.Z > 0.0f;
+}
+
 void AddRootMotionErrors(
 	const UAnimMontage* Montage,
 	const FString& AbilityName,
@@ -252,6 +260,91 @@ const UADGameplayAbility* ResolveAbilityCDO(const UBlueprint* Blueprint)
 }
 
 // ---------------------------------------------------------------------------
+// UADAssetValidator_HitDetectionProfile
+// ---------------------------------------------------------------------------
+
+bool UADAssetValidator_HitDetectionProfile::CanValidateAsset_Implementation(
+	const FAssetData& InAssetData,
+	UObject* InAsset,
+	FDataValidationContext& InContext) const
+{
+	return Cast<UADHitDetectionProfile>(InAsset) != nullptr;
+}
+
+EDataValidationResult UADAssetValidator_HitDetectionProfile::ValidateLoadedAsset_Implementation(
+	const FAssetData& InAssetData,
+	UObject* InAsset,
+	FDataValidationContext& Context)
+{
+	const UADHitDetectionProfile* Profile = CastChecked<UADHitDetectionProfile>(InAsset);
+	bool bAnyError = false;
+	const auto AddError = [this, InAsset, &bAnyError](const FText& Error)
+	{
+		bAnyError = true;
+		AssetFails(InAsset, Error);
+	};
+
+	if (!Profile->HitEventTag.IsValid())
+	{
+		AddError(LOCTEXT("HitProfileEventTagMissing", "Hit Detection Profile 缺少 HitEventTag。"));
+	}
+	if (Profile->MaxPathError <= 0.0f || Profile->MaxSubstepsPerFrame < 1 || Profile->MaxSubstepsPerFrame > 16)
+	{
+		AddError(LOCTEXT("HitProfileSamplingInvalid", "Hit Detection Profile 的 MaxPathError 必须大于 0，MaxSubstepsPerFrame 必须在 1..16。"));
+	}
+
+	if (Profile->Mode == EADHitDetectionMode::WindowBoundProjectile)
+	{
+		if (Profile->ProjectileClass == nullptr || !Profile->ProjectileClass->IsChildOf(AADCombatProjectile::StaticClass()))
+		{
+			AddError(LOCTEXT("HitProfileProjectileMissing", "投射物模式必须配置 AADCombatProjectile 派生类。"));
+		}
+	}
+	else
+	{
+		if (Profile->Volumes.IsEmpty())
+		{
+			AddError(LOCTEXT("HitProfileVolumesEmpty", "体积模式必须至少配置一个命中体积。"));
+		}
+
+		for (int32 VolumeIndex = 0; VolumeIndex < Profile->Volumes.Num(); ++VolumeIndex)
+		{
+			const FADHitVolumeDefinition& Volume = Profile->Volumes[VolumeIndex];
+			const FText IndexText = FText::AsNumber(VolumeIndex);
+			if (Volume.AnchorMode == EADHitAnchorMode::MeshBoneOrSocketFollow && Volume.AnchorName.IsNone())
+			{
+				AddError(FText::Format(LOCTEXT("HitProfileAnchorMissing", "命中体积 #{0} 的 Mesh 锚点为空。"), IndexText));
+			}
+			if (Volume.AnchorMode == EADHitAnchorMode::MeshSegmentFollow)
+			{
+				if (Volume.Shape != EADHitVolumeShape::Box || Volume.AnchorName.IsNone() || Volume.SecondaryAnchorName.IsNone())
+				{
+					AddError(FText::Format(
+						LOCTEXT("HitProfileSegmentInvalid", "命中体积 #{0} 的 MeshSegment 必须使用 Box 且配置两个锚点。"),
+						IndexText));
+				}
+			}
+
+			const bool bShapeSizeValid =
+				(Volume.Shape == EADHitVolumeShape::Sphere && Volume.SphereRadius > 0.0f)
+				|| (Volume.Shape == EADHitVolumeShape::Capsule && Volume.CapsuleRadius > 0.0f
+					&& Volume.CapsuleHalfHeight >= Volume.CapsuleRadius)
+				|| (Volume.Shape == EADHitVolumeShape::Box && IsPositiveBoxExtent(Volume.BoxHalfExtent));
+			if (!bShapeSizeValid)
+			{
+				AddError(FText::Format(LOCTEXT("HitProfileShapeSizeInvalid", "命中体积 #{0} 的形状尺寸无效。"), IndexText));
+			}
+		}
+	}
+
+	if (!bAnyError)
+	{
+		AssetPasses(InAsset);
+	}
+	return bAnyError ? EDataValidationResult::Invalid : EDataValidationResult::Valid;
+}
+
+// ---------------------------------------------------------------------------
 // UADAssetValidator_CombatAction
 // ---------------------------------------------------------------------------
 
@@ -269,11 +362,16 @@ EDataValidationResult UADAssetValidator_CombatAction::ValidateLoadedAsset_Implem
 	{
 		const UAnimMontage* Montage = ActionData->AttackMontage;
 		bool bHasAttackFinishedNotify = false;
+		bool bHasInvalidHitDetectionNotify = false;
 		for (const FAnimNotifyEvent& NotifyEvent : Montage->Notifies)
 		{
 			if (Cast<UADAnimNotify_AttackFinished>(NotifyEvent.Notify) != nullptr)
 			{
 				bHasAttackFinishedNotify = true;
+			}
+			if (const UADAnimNotifyState_HitDetection* HitNotify = Cast<UADAnimNotifyState_HitDetection>(NotifyEvent.NotifyStateClass))
+			{
+				bHasInvalidHitDetectionNotify |= HitNotify->HitProfile == nullptr;
 			}
 		}
 
@@ -283,6 +381,13 @@ EDataValidationResult UADAssetValidator_CombatAction::ValidateLoadedAsset_Implem
 			AssetFails(InAsset, FText::Format(
 				LOCTEXT("MissingAttackFinished", "攻击 Montage {0} 缺少 AD Attack Finished 通知：攻击 Ability 将永久占用动作所有权，直到被取消。"),
 				FText::FromString(GetNameSafe(ActionData->AttackMontage))));
+		}
+		if (bHasInvalidHitDetectionNotify)
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("MissingHitDetectionProfile", "攻击 Montage {0} 的 AD Hit Detection 通知缺少 HitProfile。"),
+				FText::FromString(GetNameSafe(Montage))));
 		}
 
 		if (ActionData->bUpdateLockOnWarpTargetOnCommit && !ActionData->LockOnWarpTargetName.IsNone())
@@ -651,12 +756,6 @@ EDataValidationResult UADAssetValidator_CharacterDefinition::ValidateLoadedAsset
 				LOCTEXT("NullStartupEffect", "StartupGameplayEffects #{0} 为空。"),
 				FText::AsNumber(EffectIndex)));
 		}
-	}
-
-	if (!Definition->WeaponSpawnConfigs.IsEmpty() && !Definition->WeaponSpawnConfigs.IsValidIndex(Definition->InitialWeaponIndex))
-	{
-		bAnyError = true;
-		AssetFails(InAsset, LOCTEXT("InvalidInitialWeaponIndex", "InitialWeaponIndex 超出 WeaponSpawnConfigs 范围。"));
 	}
 
 	if (!bAnyError)

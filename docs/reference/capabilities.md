@@ -6,7 +6,7 @@
 |---|---|---|
 | 三段轻攻击、连段窗口与预输入 | 已验收 | `DevelopMap_1` PIE；自动化测试覆盖输入缓冲与取消矩阵 |
 | Feixue 普通闪避：有输入前闪、无输入后闪、攻击取消及移动/站定衔接 | 已验收 | `DevelopMap_1` PIE；`ActionDemo.AbilitySystem.DodgeMontageSelection` |
-| 命中检测、伤害、受击硬直和死亡闭环 | 已验收 | `CombatTestMap` PIE |
+| Profile 驱动的连续命中检测、伤害、受击硬直和死亡闭环 | 已验收 | Feixue 普通/爆发/下落攻击与 CommonMelee Profile；30/60/120 FPS、范围边界、多目标、遮挡、取消和死亡清理 PIE 回归 |
 | 锁敌、切换、朝向、移动模式与 Motion Warping | 已验收 | `DevelopMap_1` PIE |
 | 锁敌镜头与普通跟随（GCS 迁移后） | 计划中 | `CR_ThirdPerson` + `CA_PlayerFollow` 接入后 PIE 复验 |
 | 通用近战敌人感知、追击、攻击和死亡停机 | 已验收 | `CombatTestMap` PIE |
