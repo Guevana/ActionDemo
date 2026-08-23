@@ -78,6 +78,18 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 		return;
 	}
 
+	if (!SuccessfulHitRules.IsEmpty())
+	{
+		if (AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActorFromActorInfo()))
+		{
+			if (UADCombatComponent* CombatComponent = Character->GetCombatComponent())
+			{
+				CombatComponent->OnCombatHitConfirmed.AddUniqueDynamic(
+					this, &UADGameplayAbility_AttackBase::HandleCombatHitConfirmed);
+			}
+		}
+	}
+
 	TryUpdateLockOnWarpTarget();
 	StartAttackFinishedEventTask();
 	const bool bMontageTaskStarted = ActionData->bAutoPlayMontage && PlayAttackMontage();
@@ -124,6 +136,15 @@ void UADGameplayAbility_AttackBase::EndAbility(
 	bool bReplicateEndAbility,
 	bool bWasCancelled)
 {
+	if (AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActorFromActorInfo()))
+	{
+		if (UADCombatComponent* CombatComponent = Character->GetCombatComponent())
+		{
+			CombatComponent->OnCombatHitConfirmed.RemoveDynamic(
+				this, &UADGameplayAbility_AttackBase::HandleCombatHitConfirmed);
+		}
+	}
+
 	if (bWasCancelled)
 	{
 		bIgnoreAttackMontageAbort = true;
@@ -457,4 +478,28 @@ void UADGameplayAbility_AttackBase::HandleAttackMontageAborted()
 		*GetNameSafe(GetClass()), *GetNameSafe(ActionData != nullptr ? ActionData->AttackMontage : nullptr),
 		*AbilityTag.ToString(), RegisteredActionSerial));
 	EndAbility(CurrentSpecHandle, GetCurrentActorInfo(), GetCurrentActivationInfo(), true, true);
+}
+
+void UADGameplayAbility_AttackBase::HandleCombatHitConfirmed(const FADCombatHitEventData& HitData)
+{
+	const AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActorFromActorInfo());
+	if (bIsAbilityEnding || !IsMatchingSuccessfulHit(HitData, Character))
+	{
+		return;
+	}
+
+	ApplyMechanicRules(SuccessfulHitRules, GetCurrentActorInfo());
+}
+
+bool UADGameplayAbility_AttackBase::IsMatchingSuccessfulHit(
+	const FADCombatHitEventData& HitData,
+	const AADCharacterBase* AvatarCharacter) const
+{
+	// 命中回调必须同时校验来源角色、ActionTag 与 Serial，隔离迟到投射物和旧动作回调。
+	return AvatarCharacter != nullptr
+		&& HitData.InstigatorCharacter == AvatarCharacter
+		&& HitData.TargetCharacter != nullptr
+		&& HitData.SourceActionTag.MatchesTagExact(AbilityTag)
+		&& HitData.SourceActionSerial == RegisteredActionSerial
+		&& bCombatStateRegistered;
 }

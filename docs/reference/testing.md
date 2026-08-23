@@ -10,6 +10,7 @@
 | 测试路径 | 覆盖 |
 |---|---|
 | `ActionDemo.AbilitySystem.AbilitySetGrantAndRevoke` | AbilitySet 授予、句柄回收与重复回收幂等性 |
+| `ActionDemo.AbilitySystem.CharacterMechanicConditions` | Tag 精确条件、Attribute 五种比较与资源边界、Required GE All/Any、Blocked GE、失败标签、无效配置；Feixue 心念/寒意/双重击资源钳制与 Cost GE、Sp 第一段 `Chill > 100` 边界、Pre→Heavy 转换、窗口规则、命中来源 Tag/Serial 隔离 |
 | `ActionDemo.AbilitySystem.DodgeMontageSelection` | Pending/Last 移动输入回退，以及有/无输入 × 普通/完美判定的四类闪避 Montage 选择矩阵 |
 | `ActionDemo.AbilitySystem.JumpMontageSelection` | 默认 `State.Sprint`、未持有所需标签、可配置标签与空标签时的原地/前跳 Montage 选择 |
 | `ActionDemo.Character.CharacterDefinitionAssembly` | Definition 通过复用 AbilitySet 装配、反装配和重装不得累计 Ability |
@@ -36,7 +37,7 @@
 | `UADHitDetectionProfile` | 事件标签/采样预算无效；体积模式为空、形状尺寸或锚点无效；投射物模式缺正确派生类 | — |
 | `UADCombatActionData` | 自动播放 Montage 缺 `AD Attack Finished`；`AD Hit Detection` 缺 Profile；取消规则无匹配字段 | 没有取消规则；MotionWarping Target 名不一致 |
 | `UADInputConfigData` | 绑定缺 InputAction/InputTag；MappingContext 为空 | InputTag 重复 |
-| GameplayAbility Blueprint | JumpHeight 非正数、Jump 缺两类 Montage；空攻缺连段族/自动 Montage/`AD Aerial Descent`/Root Motion；下落攻击 Section 名为空或重名、缺已配置 Section、循环拓扑错误、Start 内下降通知不是恰好一个，或完成通知不在所配 End；疾跑缺 SprintEffectClass 或 SprintSpeedBonus 非正 | — |
+| GameplayAbility Blueprint | `ActivationConditions` 含空 Attribute/GE 类；`SuccessfulCommitRules` / `SuccessfulEndRules` / 攻击 `SuccessfulHitRules` 条件无效、没有应用/移除结果或含空 GE 类；JumpHeight 非正数、Jump 缺两类 Montage；空攻缺连段族/自动 Montage/`AD Aerial Descent`/Root Motion；下落攻击 Section 名为空或重名、缺已配置 Section、循环拓扑错误、Start 内下降通知不是恰好一个，或完成通知不在所配 End；疾跑缺 SprintEffectClass 或 SprintSpeedBonus 非正 | — |
 | `UADCharacterDefinition` | 缺 AttributeSet、空/重复授予、敌人 Definition 引用玩家角色目录 Ability、DirectAbility 无授予闭环、AbilitySet 动作映射缺失/不一致、已授予 Ability 配置无效、空启动 GE | — |
 
 新增“配错会静默失效”的资产字段时，应同步增加校验规则，并把规则写入本表和文档契约。
@@ -44,3 +45,5 @@
 `ActionDemo.Validation.DeliberateMisconfiguration` 使用瞬态测试对象注错，不保存测试资产；测试结束后项目内容不需要人工撤销。
 
 Full 验证只允许 [`contracts.yml`](../_meta/contracts.yml) 中逐资产登记的已知 Warning；出现未知 Warning、Error 或过期允许项都会失败。
+
+`ActionDemo.AbilitySystem.CharacterMechanicConditions` 是 C++ 规则入口，不替代 Feixue 资产链路验收。`GA_Feixue_CommonAttack_3`、`GA_Feixue_CommonSkill`、`GA_Feixue_CommonAttack_4`、`GA_Feixue_SwitchAttack_Common`、Feixue Definition/AbilitySet 的接线仍需通过蓝图编译、DataValidation 和 PIE 回归后，才能在 [当前能力](capabilities.md) 中提升状态。

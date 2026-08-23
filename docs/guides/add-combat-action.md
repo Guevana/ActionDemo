@@ -23,6 +23,21 @@
 
 形态切换攻击从 `UADGameplayAbility_StyleSwitch` 派生，在 Defaults 中把 `TargetStyleEffectClass` 设为 `UADGameplayEffect_CommonStyle` 或 `UADGameplayEffect_BurstStyle`（两个蓝图 GA 各进入一种形态），并配置对应的 `AbilityTag`（`Ability.StyleSwitch.EnterCommon` / `Ability.StyleSwitch.EnterBurst`）。形态 GE 的切换在该攻击 `AD Attack Finished` 正常完成后自动完成（被打断/取消不切换），蓝图里无需额外写切换逻辑。
 
+### 角色机制条件与成功规则
+
+动作需要形态、资源或临时解锁资格时，在 GA Defaults 配置 `ActivationConditions`，不要在 StateTree 重复判断：
+
+- 复杂标签布尔关系用 `OwnedTagQuery`；互斥形态等必须避免父标签误命中的事实用 `RequiredExactTags` / `BlockedExactTags`。
+- 数值门槛加入 `AttributeConditions`，选择 `<`、`<=`、`==`、`>=`、`>`；所有 Attribute 条件按 AND 组合。消耗仍配置标准 `CostGameplayEffectClass`，不能用成功结束规则代替 Commit Cost。
+- 持续窗口或解锁资格加入 `RequiredActiveEffects` / `BlockedActiveEffects`；Required 可选 All/Any，GE 类匹配包含派生类。
+- Ability 在 Commit 成功时就应产生、且后续中断不回滚的资源或窗口变更，配置在有序 `SuccessfulCommitRules`。
+- 正常完成后才发生的资源、窗口或解锁变更配置在有序 `SuccessfulEndRules`。每条规则可带同样的条件，并列出先移除、后应用到自身的 GE。不要在 Montage 蓝图事件或 StateTree 转移中复制这些结算。
+- 攻击每次确认命中后发生的变化配置在 `SuccessfulHitRules`。公共攻击基类会校验来源 Avatar、精确 ActionTag 与 Action Serial；不要从动画蓝图或伤害回调重复发放。规则按每个有效命中执行，因此多目标命中会分别结算。
+
+配置时保证 Attribute 有效、GE 类非空，且每条机制规则至少有一个应用或移除结果；否则资产校验会报 Error。Commit/结束规则每次激活各自只执行一次；命中规则按每次有效命中执行。每个触发点都会先冻结整组命中结果，因此不能依赖同组前一条规则刚写入的事实触发后一条。Commit 规则在 Commit 成功后立即生效，结束规则只在非取消结束时生效。
+
+新增角色专属资源时，从合适的通用 AttributeSet 派生角色 AttributeSet，并由该角色的 `CharacterDefinition.AttributeSetClass` 装配；资源增减使用 GE。临时资格使用无限或限时 GE 持有，必要时通过 GrantedTag 暴露给 StateTree、AnimBP、UI 和调试工具。不要把专属资源塞回共享玩家属性集。
+
 ## 4. 命中 Profile 与 Montage 通知
 
 先在角色内容的 `HitProfiles/` 创建 `UADHitDetectionProfile`：
@@ -45,6 +60,8 @@
 - 即时动作：在 `DA_<角色>Config` 输入绑定中加一行（DispatchMode 按需选 DirectAbility / BufferedStateTree）。
 
 若动作未能启动或在 Montage/通知阶段异常结束，优先查看 `PlayCombatAbility` Task Trace 的 `FailureReason` / `RuntimeDiagnostic`，以及 `LogActionDemo` 中同一 ActionTag 与 Serial 的诊断；不要用 StateTree 状态转移结果反推 GAS 拒绝原因。
+
+资格失败时还应检查 Trace `RelevantTags`：`Ability.ActivateFail.Requirement.Tag`、`.Attribute`、`.Effect` 分别定位标签、资源与活动 GE 条件。目标资格或 Commit 预检失败必须发生在取消旧动作和消费缓冲输入之前。
 
 ## 6. 验证
 

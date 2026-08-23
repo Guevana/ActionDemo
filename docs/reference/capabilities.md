@@ -15,6 +15,9 @@
 | 攻击执行拒绝原因与 Montage/Notify 异步诊断写入 StateTree Trace | C++ 首版 | `UADCombatAbilityExecutionTypes`、`PlayCombatAbility` Task Trace 与 `LogActionDemo`；需在 Rewind Debugger/PIE 复验 |
 | CombatTestMap 基础战斗场地 | 已验收 | 地图加载、NavMesh 与三名敌人 PIE 冒烟 |
 | ActionData、InputConfig、GameplayAbility、CharacterDefinition 资产校验规则 | C++ 首版 | DataValidation；规则见 [testing.md](testing.md) |
+| 可扩展角色机制层：Tag/Attribute/Active GE 激活条件与 Commit 成功/正常结束 GE 规则 | C++ 首版 | `ActionDemo.AbilitySystem.CharacterMechanicConditions`；完整自动化与资产链路仍需验证 |
+| Feixue 首期心念→重击→Liberation 解锁链路 | 待验证 | CommonAttack_3/CommonSkill/CommonAttack_4/SwitchAttack_Common、Feixue Definition/AbilitySet；需经蓝图编译、DataValidation 与 PIE 链路验收 |
+| Feixue Burst 寒意→SpAttack→重击能量链路 | 待验证 | SwitchAttack、BurstSkill、BurstAttack 1-6Pro、地面/空中 SpAttack；需经资产保存、DataValidation 与 PIE 链路验收 |
 | 分层空战 Ability、双入口空连、Jump 接入口与重力下落攻击 | 已验收 | 编辑器 PIE：Jump/上挑接入、普通空连、Landing Start 升空根运动→通知切重力，以及同高度与高台到低台落地进入 End |
 | 按住疾跑：按下加速、松开回步行速度 | 已验收 | `DevelopMap_1` PIE；`MoveSpeed` 属性驱动 `MaxWalkSpeed` |
 

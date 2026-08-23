@@ -33,6 +33,32 @@
 
 StateTree 与 AnimBP 只读这些标签判断当前形态：用 `OwnedGameplayTags` 条件并开启 `bExactMatch`，避免 `State.Combat` 父子层级互相命中。两个切换攻击的身份标签为 `Ability.StyleSwitch.EnterCommon` / `Ability.StyleSwitch.EnterBurst`。
 
+## 可扩展角色机制层
+
+角色机制的运行时事实继续归 GAS：持续数值资源放在角色专属 AttributeSet，形态、一次性增益窗口和派生技能解锁由 GameplayEffect 持有，并用 GrantedTag 提供可观察语义。StateTree 只根据输入和已公开事实路由动作意图，不复制资源阈值、活动 GE 或成功结算规则。
+
+`UADGameplayAbility` 在引擎原生 `CanActivateAbility` 通过后统一评估 `ActivationConditions`。`FADAbilityConditionSet` 支持 GameplayTagQuery、精确 Required/Blocked Tag、Attribute 的 `<`、`<=`、`==`、`>=`、`>` 比较，以及 Required/Blocked Active GE；四类条件整体按 AND 组合，Required GE 可选 All/Any，GE 类匹配接受派生类。ASC 缺失、Attribute 不存在或配置无效都安全拒绝。Tag、Attribute、Effect 三类运行时拒绝分别写入 `Ability.ActivateFail.Requirement.*`，由现有执行结果和 StateTree Trace 的 `RelevantTags` 暴露原因。
+
+通过资格检查不代表可以绕过动作取消规则。ASC 仍在取消旧动作前完成目标 Ability 的资格与 Commit 级只读预检；任一预检失败时不取消当前动作，也不消费匹配的缓冲输入。
+
+`SuccessfulCommitRules` 描述 Ability 释放成功（`CommitAbility` 返回成功）后立即发生的条件化 GE 变更；后续取消或中断不会回滚。未 Commit、Commit 失败不执行，同一次激活重复 Commit 也只执行一次。`SuccessfulEndRules` 描述 Ability 正常结束后才发生的变更；取消、Commit 失败和异常结束不执行。攻击 Ability 额外提供 `SuccessfulHitRules`，只接受当前 Avatar、精确 ActionTag 和 Action Serial 均匹配的有效命中确认；迟到命中、其他动作命中与完美闪避不会结算。三类规则都会先基于修改前的 ASC 状态冻结本次全部命中规则，再按配置顺序移除和应用 GE，避免前一条规则改变后一条资格。应用 GE 使用当前 Ability Level，并把 Avatar 设为 SourceObject。
+
+Feixue 首期接线契约如下，资产配置与 PIE 结果仍以 [当前能力](../reference/capabilities.md) 和 [测试与资产校验](../reference/testing.md) 为准：
+
+- `UADFeixueAttributeSet` 在通用玩家属性上增加 `Mind/MaxMind`，初始为 `0/300`，并把心念限制在 `[0, MaxMind]`。
+- `CommonAttack_3` 正常收到匹配的 `AD Attack Finished` 后获得 100 心念；若存在 CommonSkill 一次性窗口则额外获得 100 并消费窗口。被打断时不结算，挥空但正常完成仍结算。
+- `CommonSkill` 正常完成后授予无限时长、最大一层的普攻三段加成窗口；重复授予只刷新或保持一层。
+- `CommonAttack_4` 要求精确持有 CommonStyle 且 `Mind >= 300`，Commit 通过标准 Cost GE 消耗 300；中断不返还，只有正常完成才授予 Liberation 解锁窗口。
+- `SwitchAttack_Common` 的动作身份仍为 `Ability.StyleSwitch.EnterBurst`；要求 CommonStyle 和 Liberation 解锁事实。中断保留解锁，正常完成且切换结果已是 BurstStyle 时才消费解锁窗口。
+
+Burst 形态首期机制同样由 Feixue AttributeSet 与即时 GE 驱动：
+
+- `Chill/MaxChill` 初始 `0/300`。`SwitchAttack_Common` Commit 成功获得 50，地面/空中 BurstSkill Commit 成功获得 100，`BurstAttack_1` 至 `_5` 每次有效命中获得 10。
+- 地面与空中 Burst SpAttack 第一段是架势段，要求 BurstStyle 且 Chill 至少 100；该段没有 Cost，也不改变 Chill、PreHeavyPower 或 HeavyPower。
+- 地面与空中 Burst SpAttack 第二、三段要求 BurstStyle 且 Chill 至少 100，并使用标准 Cost GE 在 Commit 时消耗 100；后续中断不返还。
+- `PreHeavyPower/MaxPreHeavyPower` 与 `HeavyPower/MaxHeavyPower` 均初始 `0/3`。`SwitchAttack_Common` Commit 成功补充 3 点 PreHeavyPower；SpAttack 第二、三段 Commit 成功且 PreHeavyPower 至少 1 时，消耗 1 点 PreHeavyPower 并增加 1 点 HeavyPower。
+- `BurstAttack_6Pro` 要求 BurstStyle 且 HeavyPower 达到 3，激活与完成均不消耗 HeavyPower。`SwitchAttack_Burst` 要求 BurstStyle 且 HeavyPower 达到 3，并通过标准 Cost GE 在 Commit 时消耗 3 点。
+
 ## 空中攻击与跳跃
 
 `UADAerialCombatComponent` 是空战周期的事实源，区分物理 `State.InAir` 与一次离地可消费的空连机会。固定高度 Jump Ability 不占 Combat 动作所有权，只在地面打开一次 `Eligible` 机会；`JumpHeight`、原地/前跳 Montage 与决定前跳的角色持有标签属于 Jump Ability 自身。默认所需标签为 `State.Sprint`，ASC 精确持有该可配置标签时选择前跳，否则原地跳。Falling 阶段由 CharacterMovement 计算竖直速度，只消费动画水平根运动。空中攻击 Montage 抢占 Jump Montage 时只结束 Jump Ability，不回收已打开的机会。

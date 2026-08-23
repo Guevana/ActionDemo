@@ -17,6 +17,24 @@ struct FADRuntimeActorOption
 	FString Label;
 };
 
+/** 用于在 PIE 重建 Actor 后恢复上次选择，不能保存运行时 Actor 指针。 */
+struct FADRuntimeActorSelectionKey
+{
+	FString ActorName;
+	FString ClassPath;
+
+	bool IsValid() const
+	{
+		return !ActorName.IsEmpty() && !ClassPath.IsEmpty();
+	}
+
+	void Reset()
+	{
+		ActorName.Reset();
+		ClassPath.Reset();
+	}
+};
+
 class SADRuntimeDataPanel : public SCompoundWidget
 {
 public:
@@ -36,6 +54,9 @@ private:
 	bool IsInspectableActor(const AActor* Actor) const;
 	bool IsSelectedActorStillAvailable() const;
 	FString BuildActorLabel(const AActor* Actor) const;
+	FADRuntimeActorSelectionKey BuildSelectionKey(const AActor* Actor) const;
+	bool MatchesRememberedActor(const AActor* Actor) const;
+	void TryRestoreSelectedActor();
 
 	TSharedRef<SWidget> BuildActorCombo();
 	TSharedRef<SWidget> BuildNavigationBar();
@@ -50,6 +71,7 @@ private:
 	TArray<FActorOptionPtr> ActorOptions;
 	TSharedPtr<SComboBox<FActorOptionPtr>> ActorComboBox;
 	TWeakObjectPtr<AActor> SelectedActor;
+	FADRuntimeActorSelectionKey RememberedActor;
 
 	TArray<TSharedRef<IADRuntimeDataPage>> Pages;
 	FName ActivePageId;

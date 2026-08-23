@@ -13,6 +13,12 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(State_Hit_React, "State.Hit.React");
 	UE_DEFINE_GAMEPLAY_TAG(State_Sprint, "State.Sprint");
 	UE_DEFINE_GAMEPLAY_TAG(Status_Invincible, "Status.Invincible");
+	UE_DEFINE_GAMEPLAY_TAG(Status_Mechanic_Feixue_CommonAttack3BonusReady, "Status.Mechanic.Feixue.CommonAttack3BonusReady");
+	UE_DEFINE_GAMEPLAY_TAG(Status_Mechanic_Feixue_LiberationReady, "Status.Mechanic.Feixue.LiberationReady");
+
+	UE_DEFINE_GAMEPLAY_TAG(Ability_ActivateFail_Requirement_Tag, "Ability.ActivateFail.Requirement.Tag");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_ActivateFail_Requirement_Attribute, "Ability.ActivateFail.Requirement.Attribute");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_ActivateFail_Requirement_Effect, "Ability.ActivateFail.Requirement.Effect");
 
 	UE_DEFINE_GAMEPLAY_TAG(Window_Combo, "Window.Combo");
 	UE_DEFINE_GAMEPLAY_TAG(Window_Cancel_Action, "Window.Cancel.Action");

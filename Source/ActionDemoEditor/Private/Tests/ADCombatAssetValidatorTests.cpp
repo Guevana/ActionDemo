@@ -265,6 +265,40 @@ bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 	}
 
 	{
+		UADGameplayAbility_Dodge* DodgeCDO = GetMutableDefault<UADGameplayAbility_Dodge>();
+		const FADAbilityConditionSet SavedActivationConditions = DodgeCDO->ActivationConditions;
+		const TArray<FADAbilitySuccessfulEndRule> SavedSuccessfulCommitRules = DodgeCDO->SuccessfulCommitRules;
+		const TArray<FADAbilitySuccessfulEndRule> SavedSuccessfulEndRules = DodgeCDO->SuccessfulEndRules;
+		ON_SCOPE_EXIT
+		{
+			DodgeCDO->ActivationConditions = SavedActivationConditions;
+			DodgeCDO->SuccessfulCommitRules = SavedSuccessfulCommitRules;
+			DodgeCDO->SuccessfulEndRules = SavedSuccessfulEndRules;
+		};
+
+		DodgeCDO->ActivationConditions.AttributeConditions.AddDefaulted();
+		DodgeCDO->SuccessfulCommitRules.AddDefaulted();
+		DodgeCDO->SuccessfulEndRules.AddDefaulted();
+		const FADValidationResult Result = ValidateAbilityClass(UADGameplayAbility_Dodge::StaticClass());
+		TestEqual(TEXT("无效角色机制配置应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("空 Attribute 与两类空成功规则应分别产生 Error"), Result.Errors >= 3);
+	}
+
+	{
+		UADGameplayAbility_AerialAttackBase* AttackCDO = GetMutableDefault<UADGameplayAbility_AerialAttackBase>();
+		const TArray<FADAbilitySuccessfulEndRule> SavedSuccessfulHitRules = AttackCDO->SuccessfulHitRules;
+		ON_SCOPE_EXIT
+		{
+			AttackCDO->SuccessfulHitRules = SavedSuccessfulHitRules;
+		};
+
+		AttackCDO->SuccessfulHitRules.AddDefaulted();
+		const FADValidationResult Result = ValidateAbilityClass(UADGameplayAbility_AerialAttackBase::StaticClass());
+		TestEqual(TEXT("空命中规则应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("空命中规则应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
 		UADCharacterDefinition* Definition = NewObject<UADCharacterDefinition>();
 		UADInputConfigData* InputConfig = NewObject<UADInputConfigData>(Definition);
 		FADAbilityInputBinding DirectBinding;

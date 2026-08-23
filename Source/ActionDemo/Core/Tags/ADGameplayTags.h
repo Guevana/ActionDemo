@@ -20,6 +20,12 @@ namespace ADGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Hit_React);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Sprint);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Status_Invincible);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Status_Mechanic_Feixue_CommonAttack3BonusReady);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Status_Mechanic_Feixue_LiberationReady);
+
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_ActivateFail_Requirement_Tag);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_ActivateFail_Requirement_Attribute);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_ActivateFail_Requirement_Effect);
 
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Window_Combo);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Window_Cancel_Action);

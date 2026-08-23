@@ -4,6 +4,7 @@
 #include "AbilitySystem/Effects/ADGameplayEffect_CombatStyle.h"
 #include "AbilitySystem/Effects/ADGameplayEffect_Sprint.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
+#include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_AerialAttackBase.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_Jump.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_LandingAttack.h"
@@ -79,6 +80,63 @@ void AddAbilityConfigurationErrors(const UADGameplayAbility* AbilityCDO, TArray<
 	}
 
 	const FString AbilityName = GetNameSafe(AbilityCDO->GetClass());
+	FString MechanicConfigurationError;
+	if (!AbilityCDO->ActivationConditions.HasValidConfiguration(&MechanicConfigurationError))
+	{
+		OutErrors.Add(FText::Format(
+			LOCTEXT("AbilityActivationConditionsInvalid", "Ability {0} 的 ActivationConditions 无效：{1}"),
+			FText::FromString(AbilityName), FText::FromString(MechanicConfigurationError)));
+	}
+	const auto AddMechanicRuleErrors = [&AbilityName, &MechanicConfigurationError, &OutErrors](
+		const TArray<FADAbilitySuccessfulEndRule>& Rules,
+		const FText& RuleSetName)
+	{
+		for (int32 RuleIndex = 0; RuleIndex < Rules.Num(); ++RuleIndex)
+		{
+			const FADAbilitySuccessfulEndRule& Rule = Rules[RuleIndex];
+			MechanicConfigurationError.Reset();
+			if (!Rule.Conditions.HasValidConfiguration(&MechanicConfigurationError))
+			{
+				OutErrors.Add(FText::Format(
+					LOCTEXT("AbilityMechanicRuleConditionsInvalid", "Ability {0} 的 {1} #{2} 条件无效：{3}"),
+					FText::FromString(AbilityName), RuleSetName, FText::AsNumber(RuleIndex),
+					FText::FromString(MechanicConfigurationError)));
+			}
+			if (Rule.EffectsToApply.IsEmpty() && Rule.EffectsToRemove.IsEmpty())
+			{
+				OutErrors.Add(FText::Format(
+					LOCTEXT("AbilityMechanicRuleEmpty", "Ability {0} 的 {1} #{2} 没有应用或移除任何 GameplayEffect。"),
+					FText::FromString(AbilityName), RuleSetName, FText::AsNumber(RuleIndex)));
+			}
+			for (int32 EffectIndex = 0; EffectIndex < Rule.EffectsToApply.Num(); ++EffectIndex)
+			{
+				if (Rule.EffectsToApply[EffectIndex] == nullptr)
+				{
+					OutErrors.Add(FText::Format(
+						LOCTEXT("AbilityMechanicApplyEffectNull", "Ability {0} 的 {1} #{2} EffectsToApply #{3} 为空。"),
+						FText::FromString(AbilityName), RuleSetName, FText::AsNumber(RuleIndex),
+						FText::AsNumber(EffectIndex)));
+				}
+			}
+			for (int32 EffectIndex = 0; EffectIndex < Rule.EffectsToRemove.Num(); ++EffectIndex)
+			{
+				if (Rule.EffectsToRemove[EffectIndex] == nullptr)
+				{
+					OutErrors.Add(FText::Format(
+						LOCTEXT("AbilityMechanicRemoveEffectNull", "Ability {0} 的 {1} #{2} EffectsToRemove #{3} 为空。"),
+						FText::FromString(AbilityName), RuleSetName, FText::AsNumber(RuleIndex),
+						FText::AsNumber(EffectIndex)));
+				}
+			}
+		}
+	};
+	AddMechanicRuleErrors(AbilityCDO->SuccessfulCommitRules, FText::FromString(TEXT("SuccessfulCommitRules")));
+	AddMechanicRuleErrors(AbilityCDO->SuccessfulEndRules, FText::FromString(TEXT("SuccessfulEndRules")));
+	if (const UADGameplayAbility_AttackBase* AttackCDO = Cast<UADGameplayAbility_AttackBase>(AbilityCDO))
+	{
+		AddMechanicRuleErrors(AttackCDO->SuccessfulHitRules, FText::FromString(TEXT("SuccessfulHitRules")));
+	}
+
 	if (const UADGameplayAbility_Jump* JumpCDO = Cast<UADGameplayAbility_Jump>(AbilityCDO))
 	{
 		if (JumpCDO->GetJumpHeight() <= 0.0f)

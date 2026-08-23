@@ -6,6 +6,7 @@
 #include "EngineUtils.h"
 #include "RuntimeData/ADAttributeRuntimeDataPage.h"
 #include "RuntimeData/ADAbilityRuntimeDataPage.h"
+#include "RuntimeData/ADGameplayEffectRuntimeDataPage.h"
 #include "RuntimeData/ADTagRuntimeDataPage.h"
 #include "Styling/AppStyle.h"
 #include "Widgets/Input/SButton.h"
@@ -24,6 +25,7 @@ void SADRuntimeDataPanel::Construct(const FArguments& InArgs)
 	Pages.Add(MakeShared<FADAttributeRuntimeDataPage>());
 	Pages.Add(MakeShared<FADTagRuntimeDataPage>());
 	Pages.Add(MakeShared<FADAbilityRuntimeDataPage>());
+	Pages.Add(MakeShared<FADGameplayEffectRuntimeDataPage>());
 	ActivePageId = Pages[0]->GetId();
 
 	ChildSlot
@@ -143,6 +145,9 @@ void SADRuntimeDataPanel::RefreshActorOptions()
 	{
 		SelectedActor.Reset();
 	}
+
+	// PIE 结束后 Actor 实例会失效；新会话生成同名同类 Actor 时恢复上次人工选择。
+	TryRestoreSelectedActor();
 }
 
 void SADRuntimeDataPanel::RefreshActivePage()
@@ -223,6 +228,51 @@ FString SADRuntimeDataPanel::BuildActorLabel(const AActor* Actor) const
 	}
 
 	return FString::Printf(TEXT("%s (%s)"), *Actor->GetActorNameOrLabel(), *Actor->GetClass()->GetName());
+}
+
+FADRuntimeActorSelectionKey SADRuntimeDataPanel::BuildSelectionKey(const AActor* Actor) const
+{
+	FADRuntimeActorSelectionKey SelectionKey;
+	if (Actor != nullptr)
+	{
+		SelectionKey.ActorName = Actor->GetFName().ToString();
+		SelectionKey.ClassPath = Actor->GetClass()->GetPathName();
+	}
+
+	return SelectionKey;
+}
+
+bool SADRuntimeDataPanel::MatchesRememberedActor(const AActor* Actor) const
+{
+	if (!RememberedActor.IsValid() || !IsValid(Actor))
+	{
+		return false;
+	}
+
+	const FADRuntimeActorSelectionKey CandidateKey = BuildSelectionKey(Actor);
+	return CandidateKey.ActorName == RememberedActor.ActorName
+		&& CandidateKey.ClassPath == RememberedActor.ClassPath;
+}
+
+void SADRuntimeDataPanel::TryRestoreSelectedActor()
+{
+	if (SelectedActor.IsValid() || !RememberedActor.IsValid())
+	{
+		return;
+	}
+
+	for (const FActorOptionPtr& Option : ActorOptions)
+	{
+		if (Option.IsValid() && MatchesRememberedActor(Option->Actor.Get()))
+		{
+			SelectedActor = Option->Actor;
+			if (ActorComboBox.IsValid())
+			{
+				ActorComboBox->SetSelectedItem(Option);
+			}
+			return;
+		}
+	}
 }
 
 TSharedRef<SWidget> SADRuntimeDataPanel::BuildActorCombo()
@@ -321,6 +371,14 @@ FText SADRuntimeDataPanel::GetRuntimeWorldStatusText() const
 void SADRuntimeDataPanel::HandleActorSelectionChanged(FActorOptionPtr NewSelection, ESelectInfo::Type SelectInfo)
 {
 	SelectedActor = NewSelection.IsValid() ? NewSelection->Actor : nullptr;
+	if (AActor* Actor = SelectedActor.Get())
+	{
+		RememberedActor = BuildSelectionKey(Actor);
+	}
+	else if (NewSelection == nullptr)
+	{
+		RememberedActor.Reset();
+	}
 	RefreshActivePage();
 }
 

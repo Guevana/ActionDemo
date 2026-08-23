@@ -39,6 +39,9 @@ void AADPlayerCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
 
+	// 关卡自动占有可能早于 PreInitializeComponents；先解析 Definition，
+	// 避免默认 Player AttributeSet 抢先注册后无法替换为角色专属类型。
+	ConfigureCharacterDefinitionBeforeBeginPlay();
 	InitializeAbilityActorInfo();
 }
 

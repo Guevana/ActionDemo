@@ -87,9 +87,7 @@ data_validation_warning_allowlist:
     contains: 未配置任何取消规则
   - asset: Content/ActionDemo/Characters/BaseMan/GAS/DA_ActionData_LightAttack_3.uasset
     contains: 未配置任何取消规则
-  - asset: Content/ActionDemo/Characters/Feixue/GAS/DA_Feixue_CommonAttack_3.uasset
-    contains: 未配置任何取消规则
-  - asset: Content/ActionDemo/Characters/Feixue/GAS/DA_Feixue_CommonSkill.uasset
+  - asset: Content/ActionDemo/Characters/Feixue/GAS/DA_FeixueAirBurstSkill_Air.uasset
     contains: 未配置任何取消规则
   - asset: Content/ActionDemo/Enemies/CommonMelee/GAS/DA_Enemy_NormalAttack.uasset
     contains: 未配置任何取消规则

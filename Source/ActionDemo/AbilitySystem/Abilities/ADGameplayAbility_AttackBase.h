@@ -8,6 +8,8 @@ class UAbilityTask_PlayMontageAndWait;
 class UAbilityTask_WaitGameplayEvent;
 class UADCombatActionData;
 class UAnimInstance;
+class AADCharacterBase;
+struct FADCombatHitEventData;
 
 /** 攻击公共生命周期；空战入口和特殊动画编排由派生 Ability 负责。 */
 UCLASS(Blueprintable, Abstract)
@@ -43,6 +45,10 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Attack")
 	TObjectPtr<UADCombatActionData> ActionData;
+
+	/** 当前动作实例每次确认命中敌人时执行；完美闪避和过期动作命中不会触发。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Ability|Mechanics")
+	TArray<FADAbilitySuccessfulEndRule> SuccessfulHitRules;
 
 protected:
 	/** 派生 Ability 的无副作用激活预检。 */
@@ -96,6 +102,13 @@ protected:
 	UFUNCTION()
 	void HandleAttackMontageAborted();
 
+	UFUNCTION()
+	void HandleCombatHitConfirmed(const FADCombatHitEventData& HitData);
+
+	bool IsMatchingSuccessfulHit(
+		const FADCombatHitEventData& HitData,
+		const AADCharacterBase* AvatarCharacter) const;
+
 	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Attack", meta = (DisplayName = "On Attack Started"))
 	void K2_OnAttackStarted();
 
@@ -116,4 +129,8 @@ protected:
 
 	UPROPERTY()
 	TObjectPtr<UAbilityTask_WaitGameplayEvent> AttackFinishedEventTask;
+
+#if WITH_DEV_AUTOMATION_TESTS
+	friend class FADAbilityMechanicConditionsTest;
+#endif
 };

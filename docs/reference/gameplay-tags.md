@@ -18,6 +18,8 @@
 | `State.Hit.React` | 受击硬直 | HitReact Ability |
 | `State.Sprint` | 疾跑状态 | Sprint Ability |
 | `Status.Invincible` | 无敌帧 | Dodge Ability |
+| `Status.Mechanic.Feixue.CommonAttack3BonusReady` | CommonSkill 已开启下一次 CommonAttack_3 额外心念窗口 | `UADGameplayEffect_FeixueCommonAttack3BonusWindow` GrantedTag |
+| `Status.Mechanic.Feixue.LiberationReady` | CommonAttack_4 已解锁一次 Liberation 切换攻击 | `UADGameplayEffect_FeixueLiberationReady` GrantedTag |
 | `Window.Combo` | 连段衔接窗口 | CombatComponent |
 | `Window.Cancel.Action` | 动作取消窗口 | CombatComponent |
 
@@ -56,6 +58,14 @@
 | `Ability.Sprint` | 疾跑 Ability 身份 |
 | `Ability.StyleSwitch.EnterCommon` | 进入常规形态的切换攻击身份 |
 | `Ability.StyleSwitch.EnterBurst` | 进入爆发形态的切换攻击身份 |
+
+## Ability 资格失败原因
+
+| Tag | 用途 |
+|---|---|
+| `Ability.ActivateFail.Requirement.Tag` | Ability 的 Tag 条件不满足时写入 `RelevantTags` 的资格失败原因 |
+| `Ability.ActivateFail.Requirement.Attribute` | Ability 的 Attribute 条件不满足或 ASC 缺少该 Attribute 时写入的资格失败原因 |
+| `Ability.ActivateFail.Requirement.Effect` | Ability 的 Required/Blocked Active GE 条件不满足时写入的资格失败原因 |
 
 ## 输入、事件与数据
 
