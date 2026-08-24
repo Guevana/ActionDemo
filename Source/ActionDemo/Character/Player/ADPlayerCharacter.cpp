@@ -55,6 +55,7 @@ void AADPlayerCharacter::HandleCharacterDefinitionAssemblyReady()
 	if (AADPlayerController* PlayerController = Cast<AADPlayerController>(GetController()))
 	{
 		PlayerController->RefreshConfiguredInputConfiguration();
+		PlayerController->RefreshCombatUIBinding();
 	}
 }
 

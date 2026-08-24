@@ -55,6 +55,7 @@ nav:
       - ADR-0018: decisions/0018-remove-equipment-weapon-system.md
       - ADR-0019: decisions/0019-profile-driven-continuous-hit-detection.md
       - ADR-0020: decisions/0020-gas-owned-character-mechanics.md
+      - ADR-0021: decisions/0021-ui-observes-gas-mechanic-availability.md
   - 计划:
       - 路线图: plans/roadmap.md
 

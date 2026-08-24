@@ -10,6 +10,7 @@
 #include "AbilitySystem/Data/ADAbilitySet.h"
 #include "AbilitySystem/Attributes/ADFeixueAttributeSet.h"
 #include "Character/Base/ADCharacterBase.h"
+#include "Character/Player/ADPlayerCharacter.h"
 #include "Character/Data/ADCharacterDefinition.h"
 #include "AbilitySystem/Attributes/ADBaseAttributeSet.h"
 #include "Core/Tags/ADGameplayTags.h"
@@ -17,11 +18,175 @@
 #include "AbilitySystem/Effects/ADGameplayEffect_FeixueMechanics.h"
 #include "Components/Combat/ADCombatHitTypes.h"
 #include "Engine/World.h"
+#include "UI/ADCombatUIViewModel.h"
+#include "UI/Data/ADCombatUIConfigData.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FADAbilityMechanicConditionsTest,
 	"ActionDemo.AbilitySystem.CharacterMechanicConditions",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADAbilityAvailabilityQueryTest,
+	"ActionDemo.AbilitySystem.AbilityAvailabilityQuery",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADCombatUIViewModelTest,
+	"ActionDemo.UI.CombatUIViewModel",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADCombatUIViewModelTest::RunTest(const FString& Parameters)
+{
+	UWorld* TestWorld = UWorld::CreateWorld(EWorldType::Game, false);
+	if (!TestNotNull(TEXT("ViewModel 测试应能创建 World"), TestWorld))
+	{
+		return false;
+	}
+
+	AADPlayerCharacter* Character = TestWorld->SpawnActor<AADPlayerCharacter>();
+	UADAbilitySystemComponent* ASC = Character != nullptr ? Character->GetADAbilitySystemComponent() : nullptr;
+	if (!TestNotNull(TEXT("ViewModel 测试需要玩家 ASC"), ASC))
+	{
+		TestWorld->DestroyWorld(false);
+		return false;
+	}
+	ASC->InitAbilityActorInfo(Character, Character);
+	ASC->InitStats(UADFeixueAttributeSet::StaticClass(), nullptr);
+
+	UADCombatUIConfigData* Config = NewObject<UADCombatUIConfigData>();
+	const auto AddAttribute = [Config](
+		const FName ViewId,
+		const TCHAR* DisplayName,
+		const FGameplayAttribute Current,
+		const FGameplayAttribute Max)
+	{
+		FADUIAttributeBinding& Binding = Config->Attributes.AddDefaulted_GetRef();
+		Binding.ViewId = ViewId;
+		Binding.DisplayName = FText::FromString(DisplayName);
+		Binding.CurrentAttribute = Current;
+		Binding.MaxAttribute = Max;
+	};
+	AddAttribute(TEXT("Mind"), TEXT("心念"),
+		UADFeixueAttributeSet::GetMindAttribute(), UADFeixueAttributeSet::GetMaxMindAttribute());
+	AddAttribute(TEXT("Chill"), TEXT("寒意"),
+		UADFeixueAttributeSet::GetChillAttribute(), UADFeixueAttributeSet::GetMaxChillAttribute());
+	AddAttribute(TEXT("PreHeavyPower"), TEXT("预备重击能量"),
+		UADFeixueAttributeSet::GetPreHeavyPowerAttribute(), UADFeixueAttributeSet::GetMaxPreHeavyPowerAttribute());
+	AddAttribute(TEXT("HeavyPower"), TEXT("重击能量"),
+		UADFeixueAttributeSet::GetHeavyPowerAttribute(), UADFeixueAttributeSet::GetMaxHeavyPowerAttribute());
+
+	const FGameplayTag AbilityTags[] = {
+		ADGameplayTags::Ability_CommonAttack_4,
+		ADGameplayTags::Ability_StyleSwitch_EnterBurst,
+		ADGameplayTags::Ability_StyleSwitch_EnterCommon,
+		ADGameplayTags::Ability_BurstSpAttack_2,
+		ADGameplayTags::Ability_BurstSpAttack_3,
+		ADGameplayTags::Ability_BurstAirSpAttack_2,
+		ADGameplayTags::Ability_BurstAirSpAttack_3,
+		ADGameplayTags::Ability_BurstAttack_6
+	};
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(AbilityTags); ++Index)
+	{
+		FADUIAbilityBinding& Binding = Config->Abilities.AddDefaulted_GetRef();
+		Binding.ViewId = *FString::Printf(TEXT("Ability%d"), Index);
+		Binding.DisplayName = FText::FromString(AbilityTags[Index].ToString());
+		Binding.ActionTag = AbilityTags[Index];
+	}
+
+	UADCombatUIViewModel* ViewModel = NewObject<UADCombatUIViewModel>(Character);
+	ViewModel->BindToCharacter(Character, Config);
+	TArray<FADUIAttributeState> AttributeStates = ViewModel->GetAttributeStates();
+	TestEqual(TEXT("应创建四项 Feixue 资源快照"), AttributeStates.Num(), 4);
+	TestEqual(TEXT("应创建八项关键 Ability 快照"), ViewModel->GetAbilityStates().Num(), 8);
+	TestTrue(TEXT("Mind Attribute 应有效"), AttributeStates[0].bIsValid);
+	TestEqual(TEXT("Mind 初始最大值应为 300"), AttributeStates[0].MaxValue, 300.0f);
+
+	ASC->SetNumericAttributeBase(UADFeixueAttributeSet::GetMindAttribute(), 150.0f);
+	AttributeStates = ViewModel->GetAttributeStates();
+	TestEqual(TEXT("Attribute 委托应即时刷新 Mind"), AttributeStates[0].CurrentValue, 150.0f);
+	TestEqual(TEXT("Mind 归一化值应为 0.5"), AttributeStates[0].NormalizedValue, 0.5f);
+	ASC->SetNumericAttributeBase(UADFeixueAttributeSet::GetMaxMindAttribute(), 0.0f);
+	AttributeStates = ViewModel->GetAttributeStates();
+	TestEqual(TEXT("Max 为零时归一化值必须安全归零"), AttributeStates[0].NormalizedValue, 0.0f);
+
+	ViewModel->Unbind();
+	TestTrue(TEXT("Unbind 后资源快照应清空"), ViewModel->GetAttributeStates().IsEmpty());
+	TestTrue(TEXT("Unbind 后 Ability 快照应清空"), ViewModel->GetAbilityStates().IsEmpty());
+	ASC->SetNumericAttributeBase(UADFeixueAttributeSet::GetMindAttribute(), 10.0f);
+
+	TestWorld->DestroyWorld(false);
+	return true;
+}
+
+bool FADAbilityAvailabilityQueryTest::RunTest(const FString& Parameters)
+{
+	UWorld* TestWorld = UWorld::CreateWorld(EWorldType::Game, false);
+	if (!TestNotNull(TEXT("资格查询测试应能创建 World"), TestWorld))
+	{
+		return false;
+	}
+
+	AADCharacterBase* Character = TestWorld->SpawnActor<AADCharacterBase>();
+	UADAbilitySystemComponent* ASC = Character != nullptr ? Character->GetADAbilitySystemComponent() : nullptr;
+	if (!TestNotNull(TEXT("资格查询测试需要 ASC"), ASC))
+	{
+		TestWorld->DestroyWorld(false);
+		return false;
+	}
+
+	ASC->InitAbilityActorInfo(Character, Character);
+	ASC->InitStats(UADFeixueAttributeSet::StaticClass(), nullptr);
+
+	const FADAbilityAvailabilityResult InvalidResult = ASC->QueryAbilityAvailabilityByActionTag(FGameplayTag());
+	TestEqual(TEXT("无效 ActionTag 应返回 InvalidRequest"), InvalidResult.FailureStage,
+		EADAbilityAvailabilityFailureStage::InvalidRequest);
+	const FADAbilityAvailabilityResult NotGrantedResult =
+		ASC->QueryAbilityAvailabilityByActionTag(ADGameplayTags::Ability_CommonAttack_4);
+	TestEqual(TEXT("未授予 ActionTag 应返回 NotGranted"), NotGrantedResult.FailureStage,
+		EADAbilityAvailabilityFailureStage::NotGranted);
+
+	UADGameplayAbility_Dodge* Ability = GetMutableDefault<UADGameplayAbility_Dodge>();
+	const FGameplayTag SavedAbilityTag = Ability->AbilityTag;
+	const FADAbilityConditionSet SavedConditions = Ability->ActivationConditions;
+	const TSubclassOf<UGameplayEffect> SavedCost = Ability->CostGameplayEffectClass;
+	Ability->AbilityTag = ADGameplayTags::Ability_CommonAttack_4;
+	Ability->ActivationConditions = FADAbilityConditionSet();
+	Ability->CostGameplayEffectClass = nullptr;
+	ASC->GiveAbility(FGameplayAbilitySpec(Ability, 1));
+
+	FADAbilityAvailabilityResult Result =
+		ASC->QueryAbilityAvailabilityByActionTag(ADGameplayTags::Ability_CommonAttack_4);
+	TestTrue(TEXT("已授予且无额外条件时基础机制应满足"), Result.bMechanicallyAvailable);
+
+	Ability->ActivationConditions.RequiredExactTags.AddTag(ADGameplayTags::State_Combat_CommonStyle);
+	Result = ASC->QueryAbilityAvailabilityByActionTag(ADGameplayTags::Ability_CommonAttack_4);
+	TestEqual(TEXT("缺 Required Tag 应在 Activation 阶段拒绝"), Result.FailureStage,
+		EADAbilityAvailabilityFailureStage::ActivationRejected);
+	ASC->AddLooseGameplayTag(ADGameplayTags::State_Combat_CommonStyle);
+	Result = ASC->QueryAbilityAvailabilityByActionTag(ADGameplayTags::Ability_CommonAttack_4);
+	TestTrue(TEXT("补齐 Required Tag 后应通过"), Result.bMechanicallyAvailable);
+
+	Ability->CostGameplayEffectClass = UADGameplayEffect_FeixueMindCost300::StaticClass();
+	ASC->SetNumericAttributeBase(UADFeixueAttributeSet::GetMindAttribute(), 299.0f);
+	const float MindBeforeQuery = ASC->GetNumericAttribute(UADFeixueAttributeSet::GetMindAttribute());
+	Result = ASC->QueryAbilityAvailabilityByActionTag(ADGameplayTags::Ability_CommonAttack_4);
+	TestEqual(TEXT("Cost 不足应在 Commit 阶段拒绝"), Result.FailureStage,
+		EADAbilityAvailabilityFailureStage::CommitRejected);
+	TestEqual(TEXT("只读查询不得消耗 Attribute"),
+		ASC->GetNumericAttribute(UADFeixueAttributeSet::GetMindAttribute()), MindBeforeQuery);
+	ASC->SetNumericAttributeBase(UADFeixueAttributeSet::GetMindAttribute(), 300.0f);
+	Result = ASC->QueryAbilityAvailabilityByActionTag(ADGameplayTags::Ability_CommonAttack_4);
+	TestTrue(TEXT("Cost 足够后应通过 Commit 预检"), Result.bMechanicallyAvailable);
+	TestEqual(TEXT("通过查询仍不得消耗 Attribute"),
+		ASC->GetNumericAttribute(UADFeixueAttributeSet::GetMindAttribute()), 300.0f);
+
+	Ability->AbilityTag = SavedAbilityTag;
+	Ability->ActivationConditions = SavedConditions;
+	Ability->CostGameplayEffectClass = SavedCost;
+	TestWorld->DestroyWorld(false);
+	return true;
+}
 
 bool FADAbilityMechanicConditionsTest::RunTest(const FString& Parameters)
 {

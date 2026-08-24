@@ -16,6 +16,9 @@
 | `Character/Enemy/ADEnemyCharacter.*` | 敌人 AI 配置引用、受击入口、死亡广播 | 感知/目标/决策（归 AIController） |
 | `Character/Enemy/ADEnemyConfigData.h` | 敌人 AI 感知与战斗距离参数 | Ability/GE 授予（归 CharacterDefinition） |
 | `Game/ADPlayerController.*` | Enhanced Input 绑定与 MappingContext、消费 CharacterDefinition InputConfig、战斗输入 DispatchMode 分发、缓冲输入重发/重试、Free/LockOn 移动模式解释 | Ability 授予（归角色） |
+| `UI/Data/ADCombatUIConfigData.h` | PlayerController 使用的 Attribute/ActionTag UI 观察清单与显示元数据 | 机制阈值、GE 资格和数值事实 |
+| `UI/ADCombatUIViewModel.*` | 绑定本地玩家 ASC，生成资源与基础机制资格快照，管理委托、定时刷新和换 Pawn 解绑 | 修改 GAS 事实、输入分发和 Widget 布局 |
+| `UI/Widgets/ADCombatHUDWidget.*` | 消费 ViewModel 快照并生成最小 HUD 文本行 | 直接访问 ASC、AttributeSet 或激活 Ability |
 | `Game/ADGameModeBase.*` | 项目 GameMode C++ 基类 | 开发地图的具体资产配置 |
 | `AI/ADEnemyAIController.*` | 感知、`CombatTarget` 事实与同步、敌人 StateTree 宿主；占有前从 CharacterDefinition 读取 StateTree，缺失时拒绝启动逻辑，死亡停机 | 动作执行 |
 | `AbilitySystem/ADAbilitySystemComponent.*` | 按 InputTag/ActionTag 激活已授予 Ability（统一谓词循环）、激活前取消规则判定与 Commit 级预检、返回供 StateTree Trace 使用的结构化拒绝原因、取消活跃攻击 | 取消规则内容（归 CombatComponent/ActionData） |

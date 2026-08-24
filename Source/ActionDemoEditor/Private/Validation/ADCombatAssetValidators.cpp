@@ -22,6 +22,7 @@
 #include "Engine/Blueprint.h"
 #include "Input/Data/ADInputConfigData.h"
 #include "RootMotionModifier.h"
+#include "UI/Data/ADCombatUIConfigData.h"
 
 #define LOCTEXT_NAMESPACE "ADCombatAssetValidators"
 
@@ -821,6 +822,73 @@ EDataValidationResult UADAssetValidator_CharacterDefinition::ValidateLoadedAsset
 		AssetPasses(InAsset);
 	}
 
+	return bAnyError ? EDataValidationResult::Invalid : EDataValidationResult::Valid;
+}
+
+bool UADAssetValidator_CombatUIConfig::CanValidateAsset_Implementation(
+	const FAssetData& InAssetData,
+	UObject* InAsset,
+	FDataValidationContext& InContext) const
+{
+	return InAsset != nullptr && InAsset->IsA<UADCombatUIConfigData>();
+}
+
+EDataValidationResult UADAssetValidator_CombatUIConfig::ValidateLoadedAsset_Implementation(
+	const FAssetData& InAssetData,
+	UObject* InAsset,
+	FDataValidationContext& Context)
+{
+	const UADCombatUIConfigData* Config = CastChecked<UADCombatUIConfigData>(InAsset);
+	bool bAnyError = false;
+	TSet<FName> AttributeViewIds;
+	for (int32 Index = 0; Index < Config->Attributes.Num(); ++Index)
+	{
+		const FADUIAttributeBinding& Binding = Config->Attributes[Index];
+		bool bDuplicateViewId = false;
+		if (!Binding.ViewId.IsNone())
+		{
+			AttributeViewIds.Add(Binding.ViewId, &bDuplicateViewId);
+		}
+		if (Binding.ViewId.IsNone() || bDuplicateViewId || Binding.DisplayName.IsEmpty()
+			|| !Binding.CurrentAttribute.IsValid() || !Binding.MaxAttribute.IsValid()
+			|| Binding.CurrentAttribute == Binding.MaxAttribute)
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("InvalidUIAttributeBinding", "Attributes #{0} 必须具有唯一 ViewId、非空名称以及不同且有效的 Current/Max Attribute。"),
+				FText::AsNumber(Index)));
+		}
+	}
+
+	TSet<FName> AbilityViewIds;
+	TSet<FGameplayTag> AbilityActionTags;
+	for (int32 Index = 0; Index < Config->Abilities.Num(); ++Index)
+	{
+		const FADUIAbilityBinding& Binding = Config->Abilities[Index];
+		bool bDuplicateViewId = false;
+		bool bDuplicateActionTag = false;
+		if (!Binding.ViewId.IsNone())
+		{
+			AbilityViewIds.Add(Binding.ViewId, &bDuplicateViewId);
+		}
+		if (Binding.ActionTag.IsValid())
+		{
+			AbilityActionTags.Add(Binding.ActionTag, &bDuplicateActionTag);
+		}
+		if (Binding.ViewId.IsNone() || bDuplicateViewId || Binding.DisplayName.IsEmpty()
+			|| !Binding.ActionTag.IsValid() || bDuplicateActionTag)
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("InvalidUIAbilityBinding", "Abilities #{0} 必须具有唯一 ViewId、非空名称以及唯一且有效的 ActionTag。"),
+				FText::AsNumber(Index)));
+		}
+	}
+
+	if (!bAnyError)
+	{
+		AssetPasses(InAsset);
+	}
 	return bAnyError ? EDataValidationResult::Invalid : EDataValidationResult::Valid;
 }
 

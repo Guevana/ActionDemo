@@ -14,6 +14,8 @@
 #include "InputAction.h"
 #include "Math/RotationMatrix.h"
 #include "GameplayEffect.h"
+#include "UI/ADCombatUIViewModel.h"
+#include "UI/Widgets/ADCombatHUDWidget.h"
 
 AADPlayerController::AADPlayerController()
 {
@@ -32,6 +34,14 @@ void AADPlayerController::BeginPlay()
 	Super::BeginPlay();
 
 	RefreshConfiguredInputConfiguration();
+	InitializeCombatUI();
+	RefreshCombatUIBinding();
+}
+
+void AADPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	ShutdownCombatUI();
+	Super::EndPlay(EndPlayReason);
 }
 
 void AADPlayerController::SetPawn(APawn* InPawn)
@@ -46,12 +56,14 @@ void AADPlayerController::SetPawn(APawn* InPawn)
 	}
 
 	RefreshConfiguredInputConfiguration();
+	RefreshCombatUIBinding();
 }
 
 void AADPlayerController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
 	RefreshConfiguredInputConfiguration();
+	RefreshCombatUIBinding();
 }
 
 void AADPlayerController::SetFreeMovementMode()
@@ -85,6 +97,61 @@ void AADPlayerController::RefreshConfiguredInputConfiguration()
 	RebindConfiguredCombatInputActions();
 	ResetConfiguredInputMappings();
 	InitializeConfiguredInputMappings();
+}
+
+void AADPlayerController::InitializeCombatUI()
+{
+	if (!HasActorBegunPlay() || !IsLocalController())
+	{
+		return;
+	}
+
+	if (CombatUIViewModel == nullptr)
+	{
+		CombatUIViewModel = NewObject<UADCombatUIViewModel>(this);
+	}
+
+	if (CombatHUDWidget == nullptr && CombatHUDWidgetClass != nullptr)
+	{
+		CombatHUDWidget = CreateWidget<UADCombatHUDWidget>(this, CombatHUDWidgetClass);
+		if (CombatHUDWidget != nullptr)
+		{
+			CombatHUDWidget->SetViewModel(CombatUIViewModel);
+			CombatHUDWidget->AddToPlayerScreen();
+		}
+	}
+}
+
+void AADPlayerController::RefreshCombatUIBinding()
+{
+	InitializeCombatUI();
+	if (CombatUIViewModel == nullptr)
+	{
+		return;
+	}
+
+	AADPlayerCharacter* PlayerCharacter = GetControlledPlayerCharacter();
+	if (PlayerCharacter == nullptr || CombatUIConfig == nullptr || !PlayerCharacter->IsCharacterDefinitionAssembled())
+	{
+		CombatUIViewModel->Unbind();
+		return;
+	}
+
+	CombatUIViewModel->BindToCharacter(PlayerCharacter, CombatUIConfig);
+}
+
+void AADPlayerController::ShutdownCombatUI()
+{
+	if (CombatUIViewModel != nullptr)
+	{
+		CombatUIViewModel->Unbind();
+	}
+	if (CombatHUDWidget != nullptr)
+	{
+		CombatHUDWidget->RemoveFromParent();
+	}
+	CombatHUDWidget = nullptr;
+	CombatUIViewModel = nullptr;
 }
 
 void AADPlayerController::BindConfiguredInputActions()

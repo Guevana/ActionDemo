@@ -103,5 +103,6 @@ protected:
 
 #if WITH_DEV_AUTOMATION_TESTS
 	friend class FADAbilityMechanicConditionsTest;
+	friend class FADAbilityAvailabilityQueryTest;
 #endif
 };

@@ -9,6 +9,77 @@
 #include "Components/Combat/ADAerialCombatComponent.h"
 #include "GameplayAbilitySpec.h"
 
+FADAbilityAvailabilityResult UADAbilitySystemComponent::QueryAbilityAvailabilityByActionTag(
+	const FGameplayTag ActionTag) const
+{
+	FADAbilityAvailabilityResult Result;
+	Result.ActionTag = ActionTag;
+	if (!ActionTag.IsValid() || AbilityActorInfo == nullptr)
+	{
+		return Result;
+	}
+
+	bool bCapturedFirstFailure = false;
+	for (const FGameplayAbilitySpec& AbilitySpec : GetActivatableAbilities())
+	{
+		const UADGameplayAbility* AbilityCDO = Cast<UADGameplayAbility>(AbilitySpec.Ability);
+		if (AbilityCDO == nullptr || !AbilityCDO->AbilityTag.MatchesTagExact(ActionTag))
+		{
+			continue;
+		}
+
+		Result.bIsGranted = true;
+		Result.bIsActive |= AbilitySpec.IsActive();
+
+		FGameplayTagContainer ActivationRelevantTags;
+		if (!AbilitySpec.Ability->CanActivateAbility(
+			AbilitySpec.Handle, AbilityActorInfo.Get(), nullptr, nullptr, &ActivationRelevantTags))
+		{
+			// 引擎原生 CanActivateAbility 也会检查 Cost/Cooldown；独立执行同源 Commit 预检，
+			// 让 UI 能把纯机制/标签拒绝与资源/冷却拒绝稳定分层，同时保持查询无副作用。
+			FGameplayTagContainer CommitRelevantTags;
+			const bool bCommitPasses = AbilityCDO->CanCommitAbility(
+				AbilitySpec.Handle, AbilityActorInfo.Get(), &CommitRelevantTags);
+			Result.bPassesCommit |= bCommitPasses;
+			if (!bCapturedFirstFailure)
+			{
+				Result.FailureStage = bCommitPasses
+					? EADAbilityAvailabilityFailureStage::ActivationRejected
+					: EADAbilityAvailabilityFailureStage::CommitRejected;
+				Result.RelevantTags = MoveTemp(ActivationRelevantTags);
+				Result.RelevantTags.AppendTags(CommitRelevantTags);
+				bCapturedFirstFailure = true;
+			}
+			continue;
+		}
+
+		Result.bPassesActivation = true;
+		FGameplayTagContainer CommitRelevantTags;
+		if (!AbilityCDO->CanCommitAbility(AbilitySpec.Handle, AbilityActorInfo.Get(), &CommitRelevantTags))
+		{
+			if (!bCapturedFirstFailure)
+			{
+				Result.FailureStage = EADAbilityAvailabilityFailureStage::CommitRejected;
+				Result.RelevantTags = MoveTemp(CommitRelevantTags);
+				bCapturedFirstFailure = true;
+			}
+			continue;
+		}
+
+		Result.bPassesCommit = true;
+		Result.bMechanicallyAvailable = true;
+		Result.FailureStage = EADAbilityAvailabilityFailureStage::None;
+		Result.RelevantTags.Reset();
+		return Result;
+	}
+
+	if (!Result.bIsGranted)
+	{
+		Result.FailureStage = EADAbilityAvailabilityFailureStage::NotGranted;
+	}
+	return Result;
+}
+
 bool UADAbilitySystemComponent::TryActivateAbilityByInputTag(const FGameplayTag& InputTag, bool bHighPriorityCancelInput)
 {
 	if (!InputTag.IsValid())

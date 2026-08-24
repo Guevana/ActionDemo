@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AbilitySystem/ADAbilityAvailabilityTypes.h"
 #include "AbilitySystemComponent.h"
 #include "Components/Combat/ADCombatAbilityExecutionTypes.h"
 #include "ADAbilitySystemComponent.generated.h"
@@ -15,6 +16,13 @@ class ACTIONDEMO_API UADAbilitySystemComponent : public UAbilitySystemComponent
 	GENERATED_BODY()
 
 public:
+	/**
+	 * 只读查询精确 ActionTag 对应 Ability 的基础机制资格。
+	 * 只检查 CanActivateAbility 与 CanCommitAbility，不评估取消规则、StateTree、空战入口或输入缓冲。
+	 */
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Ability|Query")
+	FADAbilityAvailabilityResult QueryAbilityAvailabilityByActionTag(FGameplayTag ActionTag) const;
+
 	/** 尝试激活带有指定输入标签的 Ability。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Ability")
 	bool TryActivateAbilityByInputTag(const FGameplayTag& InputTag, bool bHighPriorityCancelInput = false);

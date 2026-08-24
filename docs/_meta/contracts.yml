@@ -9,6 +9,7 @@ documents:
       - Source/ActionDemo/Components/Camera
       - Source/ActionDemo/Components/Combat
       - Source/ActionDemo/Game/ADPlayerController.cpp
+      - Source/ActionDemo/UI
     checks:
       - sources_exist
 
@@ -17,6 +18,7 @@ documents:
     sources:
       - Source/ActionDemo
       - Source/ActionDemoEditor
+      - Source/ActionDemo/UI
     checks:
       - sources_exist
 
@@ -49,6 +51,15 @@ documents:
       - sources_exist
       - automation_test_names_match
 
+  docs/reference/capabilities.md:
+    kind: reference
+    sources:
+      - Source/ActionDemo/UI
+      - Content/ActionDemo/UI
+      - Content/ActionDemo/Characters/Feixue/UI
+    checks:
+      - sources_exist
+
   docs/decisions/README.md:
     kind: reference
     sources:
@@ -67,6 +78,8 @@ critical_asset_paths:
   - Content/ActionDemo/Characters/Feixue/GAS/DA_FeixueConfig.uasset
   - Content/ActionDemo/Characters/Feixue/GAS/GA_Feixue_Dodge.uasset
   - Content/ActionDemo/Characters/Feixue/GAS/DA_Feixue_CommonSkill.uasset
+  - Content/ActionDemo/Characters/Feixue/UI/DA_Feixue_CombatUI.uasset
+  - Content/ActionDemo/UI/WBP_MainCombatWidget.uasset
   - Content/ActionDemo/Characters/Feixue/GAS/GA_CommonSkill.uasset
   - Content/ActionDemo/Characters/Feixue/StateTree/ST_Feixue_Combat.uasset
   - Content/ActionDemo/Characters/Feixue/Animations/Montages/AM_Feixue_Move_F.uasset

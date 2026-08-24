@@ -36,3 +36,4 @@
 | [0018](0018-remove-equipment-weapon-system.md) | 移除装备武器运行时系统 | 已接受 |
 | [0019](0019-profile-driven-continuous-hit-detection.md) | Profile 驱动的连续命中检测 | 已接受 |
 | [0020](0020-gas-owned-character-mechanics.md) | GAS 持有角色机制事实，Ability 统一资格与成功结算 | 已接受 |
+| [0021](0021-ui-observes-gas-mechanic-availability.md) | UI 只读观察 GAS 机制资格 | 已接受 |

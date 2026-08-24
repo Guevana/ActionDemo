@@ -59,6 +59,12 @@ Burst 形态首期机制同样由 Feixue AttributeSet 与即时 GE 驱动：
 - `PreHeavyPower/MaxPreHeavyPower` 与 `HeavyPower/MaxHeavyPower` 均初始 `0/3`。`SwitchAttack_Common` Commit 成功补充 3 点 PreHeavyPower；SpAttack 第二、三段 Commit 成功且 PreHeavyPower 至少 1 时，消耗 1 点 PreHeavyPower 并增加 1 点 HeavyPower。
 - `BurstAttack_6Pro` 要求 BurstStyle 且 HeavyPower 达到 3，激活与完成均不消耗 HeavyPower。`SwitchAttack_Burst` 要求 BurstStyle 且 HeavyPower 达到 3，并通过标准 Cost GE 在 Commit 时消耗 3 点。
 
+### UI 只读观察
+
+本地玩家 HUD 不直接读取 AttributeSet、活动 GE 或复制 Ability 条件。`AADPlayerController` 持有 `UADCombatUIConfigData` 与 `UADCombatUIViewModel`：配置只声明需要观察的 Current/Max Attribute 和精确 ActionTag，ViewModel 从 ASC 生成快照并以属性委托、Ability/GE 事件和 0.1 秒定时补偿刷新 Widget。
+
+`UADAbilitySystemComponent::QueryAbilityAvailabilityByActionTag()` 是无副作用的基础机制资格入口：结果要求 GA 已授予，并依次通过完整虚函数链 `CanActivateAbility` 与 `CanCommitAbility`。公开字段使用 `bMechanicallyAvailable`，明确不包含 `ActionData.CancelRules`、StateTree 路由、空战入口/Handoff 或输入缓冲；真正执行仍走原有 ASC 执行边界。查询不得取消 Ability、修改 GE/Attribute、消费缓冲或改变动作 Serial。
+
 ## 空中攻击与跳跃
 
 `UADAerialCombatComponent` 是空战周期的事实源，区分物理 `State.InAir` 与一次离地可消费的空连机会。固定高度 Jump Ability 不占 Combat 动作所有权，只在地面打开一次 `Eligible` 机会；`JumpHeight`、原地/前跳 Montage 与决定前跳的角色持有标签属于 Jump Ability 自身。默认所需标签为 `State.Sprint`，ASC 精确持有该可配置标签时选择前跳，否则原地跳。Falling 阶段由 CharacterMovement 计算竖直速度，只消费动画水平根运动。空中攻击 Montage 抢占 Jump Montage 时只结束 Jump Ability，不回收已打开的机会。

@@ -7,6 +7,9 @@
 #include "ADPlayerController.generated.h"
 
 class UADInputConfigData;
+class UADCombatHUDWidget;
+class UADCombatUIConfigData;
+class UADCombatUIViewModel;
 class UInputAction;
 class UInputMappingContext;
 struct FADAbilityInputBinding;
@@ -47,6 +50,7 @@ public:
 
 	virtual void SetupInputComponent() override;
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void SetPawn(APawn* InPawn) override;
 	virtual void OnPossess(APawn* InPawn) override;
 
@@ -62,7 +66,27 @@ public:
 	/** Pawn 的 CharacterDefinition 就绪或切换时，原子地刷新其战斗输入绑定和 MappingContext。 */
 	void RefreshConfiguredInputConfiguration();
 
+	/** Pawn 装配完成或切换时刷新本地战斗 UI 的只读数据绑定。 */
+	void RefreshCombatUIBinding();
+
 protected:
+	/** 本 Controller 观察的战斗 UI 清单。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|UI")
+	TObjectPtr<UADCombatUIConfigData> CombatUIConfig;
+
+	/** 本地玩家创建的主战斗 HUD 类型。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|UI")
+	TSubclassOf<UADCombatHUDWidget> CombatHUDWidgetClass;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UADCombatUIViewModel> CombatUIViewModel;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UADCombatHUDWidget> CombatHUDWidget;
+
+	void InitializeCombatUI();
+	void ShutdownCombatUI();
+
 	/** 移动输入动作。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input")
 	TObjectPtr<UInputAction> MoveInputAction;

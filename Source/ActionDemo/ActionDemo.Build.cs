@@ -25,6 +25,7 @@ public class ActionDemo : ModuleRules
 			"GameplayTags",
 			"GameplayStateTreeModule",
 			"StateTreeModule",
+			"UMG",
 			"AIModule"
 		});
 
