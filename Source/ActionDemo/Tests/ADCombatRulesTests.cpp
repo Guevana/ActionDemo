@@ -14,9 +14,49 @@
 #include "Components/Combat/ADAerialCombatTypes.h"
 #include "Components/Combat/ADCombatHitTypes.h"
 #include "Components/Combat/ADHitDetectionComponent.h"
+#include "Components/Camera/ADLockOnFramingMath.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Core/Tags/ADGameplayTags.h"
 #include "Misc/ScopeExit.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADLockOnFramingMathTest,
+	"ActionDemo.Camera.LockOnFraming",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADLockOnFramingMathTest::RunTest(const FString& Parameters)
+{
+	const FADLockOnScreenSafeZone SafeZone;
+
+	const FVector2d InsideScreenPosition(0.50, 0.50);
+	TestTrue(TEXT("安全区内不应请求镜头修正"), FADLockOnFramingMath::IsInsideSafeZone(InsideScreenPosition, SafeZone));
+	TestEqual(TEXT("安全区内位置保持不变"),
+		FADLockOnFramingMath::ClampToSafeZone(InsideScreenPosition, SafeZone),
+		InsideScreenPosition);
+
+	TestEqual(TEXT("左侧越界应钳到左边界"),
+		FADLockOnFramingMath::ClampToSafeZone(FVector2d(0.10, 0.50), SafeZone), FVector2d(0.30, 0.50));
+	TestEqual(TEXT("右侧越界应钳到右边界"),
+		FADLockOnFramingMath::ClampToSafeZone(FVector2d(0.90, 0.50), SafeZone), FVector2d(0.70, 0.50));
+	TestEqual(TEXT("上侧越界应钳到上边界"),
+		FADLockOnFramingMath::ClampToSafeZone(FVector2d(0.50, 0.10), SafeZone), FVector2d(0.50, 0.32));
+	TestEqual(TEXT("下侧越界应钳到下边界"),
+		FADLockOnFramingMath::ClampToSafeZone(FVector2d(0.50, 0.90), SafeZone), FVector2d(0.50, 0.68));
+	TestEqual(TEXT("左上角越界应分别钳到最近边界"),
+		FADLockOnFramingMath::ClampToSafeZone(FVector2d(0.10, 0.10), SafeZone), FVector2d(0.30, 0.32));
+	TestEqual(TEXT("右下角越界应分别钳到最近边界"),
+		FADLockOnFramingMath::ClampToSafeZone(FVector2d(0.90, 0.90), SafeZone), FVector2d(0.70, 0.68));
+
+	const FRotator3d SaturatedRotation = FADLockOnFramingMath::AccumulateWithPitchLimit(
+		FRotator3d(18.0, 10.0, 0.0), FRotator3d(8.0, 15.0, 0.0), 20.0);
+	TestEqual(TEXT("Pitch 必须在正向上限饱和"), SaturatedRotation.Pitch, 20.0);
+	TestEqual(TEXT("Pitch 饱和后 Yaw 仍继续累积"), SaturatedRotation.Yaw, 25.0);
+	TestEqual(TEXT("镜头修正不得引入 Roll"), SaturatedRotation.Roll, 0.0);
+	TestEqual(TEXT("负向 Pitch 也必须饱和"),
+		FADLockOnFramingMath::AccumulateWithPitchLimit(FRotator3d(-18.0, 0.0, 0.0), FRotator3d(-8.0, 0.0, 0.0), 20.0).Pitch,
+		-20.0);
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FADHitDetectionSamplingTest,

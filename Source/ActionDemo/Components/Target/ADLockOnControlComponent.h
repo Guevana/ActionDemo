@@ -2,11 +2,13 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
-#include "Services/CameraActionInstanceID.h"
+#include "Core/CameraRigInstanceID.h"
 #include "ADLockOnControlComponent.generated.h"
 
 class AADCharacterBase;
 class UADTargetingComponent;
+class UCameraRigAsset;
+class UVector3dCameraVariable;
 
 /**
  * Consumes TargetingComponent target facts and drives lock-on character control.
@@ -48,6 +50,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|LockOn|Movement")
 	bool bAllowLockOnForwardMoveAtCloseRange = false;
 
+	/** 锁敌安全区构图 Rig；作为全局 Modifier，OrderKey 低于动作镜头。 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|LockOn|Camera")
+	TObjectPtr<UCameraRigAsset> LockOnFramingCameraRig;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|LockOn|Camera")
+	int32 LockOnCameraOrderKey = -100;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -62,8 +71,11 @@ protected:
 	void ApplyLockMovementRotationSettings() const;
 	void RestoreMovementRotationSettings();
 	void UpdateFacingRotation(float DeltaTime, const AActor* CurrentTarget) const;
-	void StartCameraAimAction();
-	void StopCameraAimAction();
+	void StartLockOnFramingRig();
+	void StopLockOnFramingRig();
+	void UpdateLockOnTargetLocation(const AActor* CurrentTarget) const;
+	UCameraRigAsset* ResolveLockOnFramingRig();
+	UVector3dCameraVariable* ResolveLockOnTargetLocationVariable() const;
 	void ApplyControllerMovementMode(AActor* CurrentTarget) const;
 	void ClearControllerMovementMode() const;
 	bool IsValidLockTarget(const AActor* Target) const;
@@ -79,6 +91,13 @@ protected:
 	bool bCachedOrientRotationToMovement = false;
 	bool bCachedUseControllerDesiredRotation = false;
 
-	/** 锁敌期间运行的 AimAtActor 相机动作实例句柄。 */
-	FCameraActionInstanceID ActiveCameraAimActionID;
+	/** 锁敌期间运行的安全区构图 Global Modifier Rig 实例句柄。 */
+	FCameraRigInstanceID ActiveLockOnFramingRigID;
+
+	/** 资产尚未接线时的安全回退：仍使用相同节点与默认构图参数，避免锁敌退化回 AimAtActor。 */
+	UPROPERTY(Transient)
+	TObjectPtr<UCameraRigAsset> RuntimeLockOnFramingRig;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UVector3dCameraVariable> RuntimeLockOnTargetLocationVariable;
 };

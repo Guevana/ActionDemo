@@ -1,9 +1,14 @@
 #include "Components/Target/ADLockOnControlComponent.h"
 
-#include "Actions/AimAtActorCameraAction.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Character/Player/ADPlayerCharacter.h"
+#include "Components/Camera/ADLockOnFramingCameraNode.h"
 #include "Components/Target/ADTargetingComponent.h"
+#include "Core/CameraNodeEvaluator.h"
+#include "Core/ADLog.h"
+#include "Core/CameraRigAsset.h"
+#include "Core/CameraVariableAssets.h"
+#include "Core/CameraVariableTable.h"
 #include "Game/ADPlayerController.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -65,6 +70,8 @@ void UADLockOnControlComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	{
 		UpdateFacingRotation(DeltaTime, CurrentTarget);
 	}
+
+	UpdateLockOnTargetLocation(CurrentTarget);
 }
 
 void UADLockOnControlComponent::HandleTargetChanged(AActor* OldTarget, AActor* NewTarget)
@@ -81,7 +88,7 @@ void UADLockOnControlComponent::HandleTargetChanged(AActor* OldTarget, AActor* N
 
 void UADLockOnControlComponent::StartLockControl()
 {
-	if ((!bFaceTargetWhileLocked && !bUpdateControllerMovementModeWhileLocked) || OwnerCharacter == nullptr)
+	if (OwnerCharacter == nullptr)
 	{
 		return;
 	}
@@ -94,15 +101,24 @@ void UADLockOnControlComponent::StartLockControl()
 
 	ApplyControllerMovementMode(TargetingComponent != nullptr ? TargetingComponent->CurrentTarget : nullptr);
 
-	StartCameraAimAction();
+	StartLockOnFramingRig();
+	if (AADPlayerCharacter* PlayerCharacter = Cast<AADPlayerCharacter>(OwnerCharacter))
+	{
+		PlayerCharacter->SetLockOnLookInputLocked(true);
+	}
 
 	bLockControlActive = true;
-	SetComponentTickEnabled(bFaceTargetWhileLocked);
+	// 即使不驱动角色朝向，也必须持续更新 GCS 目标位置变量。
+	SetComponentTickEnabled(true);
 }
 
 void UADLockOnControlComponent::StopLockControl(bool bRestoreMovementSettings)
 {
-	StopCameraAimAction();
+	StopLockOnFramingRig();
+	if (AADPlayerCharacter* PlayerCharacter = Cast<AADPlayerCharacter>(OwnerCharacter))
+	{
+		PlayerCharacter->SetLockOnLookInputLocked(false);
+	}
 
 	if (!bLockControlActive && !bHasCachedMovementRotationSettings)
 	{
@@ -231,12 +247,12 @@ bool UADLockOnControlComponent::IsValidLockTarget(const AActor* Target) const
 	return AADCharacterBase::IsAliveCombatTarget(Target, OwnerCharacter);
 }
 
-void UADLockOnControlComponent::StartCameraAimAction()
+void UADLockOnControlComponent::StartLockOnFramingRig()
 {
-	// 锁敌镜头交给 GCS：用内置 AimAtActor 动作持续瞄准锁定目标（KeepLock）。
 	// 相机不再写 ControlRotation；角色朝向仍由 UpdateFacingRotation 负责。
 	AADPlayerCharacter* PlayerCharacter = Cast<AADPlayerCharacter>(OwnerCharacter);
-	if (PlayerCharacter == nullptr || PlayerCharacter->GetCameraComponent() == nullptr)
+	UCameraRigAsset* CameraRig = ResolveLockOnFramingRig();
+	if (PlayerCharacter == nullptr || PlayerCharacter->GetCameraComponent() == nullptr || CameraRig == nullptr)
 	{
 		return;
 	}
@@ -247,24 +263,98 @@ void UADLockOnControlComponent::StartCameraAimAction()
 		return;
 	}
 
-	// 目标切换时先停旧动作，避免叠加多个 AimAt 动作。
-	StopCameraAimAction();
-
-	UAimAtActorCameraAction* AimAction = NewObject<UAimAtActorCameraAction>(this);
-	AimAction->TargetActor = CurrentTarget;
-	AimAction->LockOnPolicy = EAimAtCameraActionLockOnPolicy::KeepLock;
-	// Interpolator 留空：BaseAimAtCameraAction 回退到瞬时锁定插值器。
-	ActiveCameraAimActionID = PlayerCharacter->GetCameraComponent()->StartAction(AimAction);
+	// 目标切换时先停旧 Rig，新的 Evaluator 从零累计本次 Pitch 偏移。
+	StopLockOnFramingRig();
+	UpdateLockOnTargetLocation(CurrentTarget);
+	ActiveLockOnFramingRigID = PlayerCharacter->GetCameraComponent()->StartGlobalCameraModifierRig(
+		CameraRig,
+		LockOnCameraOrderKey);
+	if (!ActiveLockOnFramingRigID.IsValid())
+	{
+		UE_LOG(LogActionDemo, Warning, TEXT("锁敌安全区 Rig 启动失败：Gameplay Camera 尚未激活或 Rig 无效。"));
+	}
 }
 
-void UADLockOnControlComponent::StopCameraAimAction()
+void UADLockOnControlComponent::StopLockOnFramingRig()
 {
 	AADPlayerCharacter* PlayerCharacter = Cast<AADPlayerCharacter>(OwnerCharacter);
-	if (PlayerCharacter == nullptr || PlayerCharacter->GetCameraComponent() == nullptr || !ActiveCameraAimActionID.IsValid())
+	if (PlayerCharacter != nullptr && PlayerCharacter->GetCameraComponent() != nullptr && ActiveLockOnFramingRigID.IsValid())
+	{
+		PlayerCharacter->GetCameraComponent()->StopCameraModifierRig(ActiveLockOnFramingRigID, true);
+	}
+
+	ActiveLockOnFramingRigID = FCameraRigInstanceID();
+	UpdateLockOnTargetLocation(nullptr);
+}
+
+void UADLockOnControlComponent::UpdateLockOnTargetLocation(const AActor* CurrentTarget) const
+{
+	AADPlayerCharacter* PlayerCharacter = Cast<AADPlayerCharacter>(OwnerCharacter);
+	UVector3dCameraVariable* TargetLocationVariable = ResolveLockOnTargetLocationVariable();
+	if (PlayerCharacter == nullptr || PlayerCharacter->GetCameraComponent() == nullptr || TargetLocationVariable == nullptr)
 	{
 		return;
 	}
 
-	PlayerCharacter->GetCameraComponent()->StopAction(ActiveCameraAimActionID);
-	ActiveCameraAimActionID = FCameraActionInstanceID();
+	const auto CameraData = PlayerCharacter->GetCameraComponent()->GetInitialResult();
+	UE::Cameras::FCameraNodeEvaluationResult* CameraResult = CameraData.GetResult();
+	if (CameraResult == nullptr)
+	{
+		return;
+	}
+
+	FCameraVariableDefinition ExistingDefinition;
+	if (!CameraResult->VariableTable.TryGetVariableDefinition(
+		TargetLocationVariable->GetVariableID(),
+		ExistingDefinition))
+	{
+		// Modifier Rig 的变量不会预先存在于共享 Evaluation Data；先注册，TrySetValue 才会实际写入。
+		FCameraVariableDefinition VariableDefinition = TargetLocationVariable->GetVariableDefinition();
+		VariableDefinition.bIsPrivate = false;
+		CameraResult->VariableTable.AddVariable(VariableDefinition);
+	}
+
+	// ActorLocation 是角色中心锚点；不使用骨骼或包围盒，避免资产尺度改变构图规则。
+	CameraResult->VariableTable.TrySetValue<FVector3d>(
+		TargetLocationVariable->GetVariableID(),
+		FVector3d(CurrentTarget != nullptr ? CurrentTarget->GetActorLocation() : FVector::ZeroVector));
+}
+
+UCameraRigAsset* UADLockOnControlComponent::ResolveLockOnFramingRig()
+{
+	if (LockOnFramingCameraRig != nullptr && Cast<UADLockOnFramingCameraNode>(LockOnFramingCameraRig->GetRootNode()) != nullptr)
+	{
+		return LockOnFramingCameraRig;
+	}
+
+	if (RuntimeLockOnFramingRig == nullptr)
+	{
+		RuntimeLockOnFramingRig = NewObject<UCameraRigAsset>(this, TEXT("RuntimeLockOnFramingRig"));
+		RuntimeLockOnTargetLocationVariable = NewObject<UVector3dCameraVariable>(
+			RuntimeLockOnFramingRig,
+			TEXT("RuntimeLockOnTargetLocationVariable"));
+		UADLockOnFramingCameraNode* FramingNode = NewObject<UADLockOnFramingCameraNode>(
+			RuntimeLockOnFramingRig,
+			TEXT("RuntimeLockOnFramingNode"));
+		FramingNode->TargetLocation.Variable = RuntimeLockOnTargetLocationVariable;
+		FramingNode->TargetLocation.VariableID = RuntimeLockOnTargetLocationVariable->GetVariableID();
+		RuntimeLockOnFramingRig->RootNode = FramingNode;
+		RuntimeLockOnFramingRig->BuildCameraRig();
+	}
+
+	return RuntimeLockOnFramingRig;
+}
+
+UVector3dCameraVariable* UADLockOnControlComponent::ResolveLockOnTargetLocationVariable() const
+{
+	// Camera Variable 是 Collection 资产的内部对象，无法由普通蓝图对象选择器稳定引用。
+	// 因此以当前 Rig 根节点的 TargetLocation 为唯一配置源，避免组件与 Rig 选到不同变量。
+	if (const UADLockOnFramingCameraNode* FramingNode = LockOnFramingCameraRig != nullptr
+		? Cast<UADLockOnFramingCameraNode>(LockOnFramingCameraRig->GetRootNode())
+		: nullptr)
+	{
+		return FramingNode->TargetLocation.Variable;
+	}
+
+	return RuntimeLockOnTargetLocationVariable;
 }

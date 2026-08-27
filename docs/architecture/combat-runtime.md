@@ -102,13 +102,15 @@ Burst 形态首期机制同样由 Feixue AttributeSet 与即时 GE 驱动：
 
 ## 锁敌与锁定控制
 
-`UADGA_Target_Lock` 按 `Input.LockTarget` 切换；`TargetingComponent.CurrentTarget` 是唯一目标事实（半径/视角/距离/遮挡评分）。`LockOnControlComponent` 消费目标：Yaw 插值朝向、经 GCS 的 `AimAtActor` 动作转向镜头、并切换 Controller 的 Free/LockOn 移动模式（LockOn 下 W/S 沿目标方向、A/D 切线横移）。攻击 Commit 时按 ActionData 配置把锁定目标写入 Motion Warping 的 `AttackTarget`。
+`UADGA_Target_Lock` 按 `Input.LockTarget` 切换；`TargetingComponent.CurrentTarget` 是唯一目标事实（半径/视角/距离/遮挡评分）。`LockOnControlComponent` 消费目标：Yaw 插值朝向、启动低 OrderKey 的 `UADLockOnFramingCameraNode` Global Modifier Rig，并在锁定 Tick 将目标 Actor 中心写入 Rig 根节点 `Target Location` 引用的 Camera Variable。节点在 Build 阶段把该变量注册为共享数据，组件首次写入时也会补注册，确保 Global Modifier 可读取它；节点只在目标中心越出屏幕安全区 X=30%–70% / Y=32%–68% 时将其硬钳回最近边界，区内不修正、无需回中。镜头围绕玩家 Pawn 的 `ActorLocation` 进行轨道旋转，保持玩家相对画面位置，锁敌只叠加 Yaw/Pitch 而不产生 Roll。该节点相对本次锁定起点把自动 Pitch 累积偏移限制为 ±20°，到达上限后仅保留 Yaw 修正。切换目标会重启 Rig 以重置该累计值；解锁、目标失效、角色死亡和 EndPlay 均立即停 Rig 并清变量。锁敌 Rig 位于 Global 层且默认 `OrderKey=-100`，动作 `AD Camera Frame` 使用更高 OrderKey 时可临时覆盖构图，Visual 层仍最后求值。组件优先使用蓝图配置的 Rig；配置为空或 Rig 根节点不是该自定义节点时，会创建等价的运行时 Rig，确保不会退回 `AimAtActor`。Controller 仍切换 Free/LockOn 移动模式（LockOn 下 W/S 沿目标方向、A/D 切线横移），攻击 Commit 仍按 ActionData 配置把锁定目标写入 Motion Warping 的 `AttackTarget`。
+
+锁敌在整个期间独立持有 Look 输入锁；`AD Camera Frame` 的特写冻结是另一理由，两者任一存在时都忽略手动 Look。因此大招镜头结束不会解除锁敌输入锁。动作 Rig 的 OrderKey 更高，可临时覆盖安全区构图以服务表现，不保证该窗口内目标仍在安全区。
 
 ## 动作相机表现
 
 连段/大招/震屏等动作期相机表现仍由 `AD Camera Frame` 通知状态提供时机，但运行态统一归 `UADCombatCameraComponent`：`NotifyBegin` 用引擎生成的 Notify Instance ID 登记窗口、启动 Global Modifier Rig，并为可选的 `UADCameraParameterProvider` 创建独立运行实例；`NotifyTick` 每帧把角色、来源动画、Rig、DeltaTime、窗口时间/归一化进度与 `FBlueprintCameraEvaluationDataRef` 交给 Provider 动态计算；`NotifyEnd` 只停止同一实例和来源动画。被打断旧 Montage 的迟到回调不会停止新镜头，组件也会按所有重叠窗口汇总 `bFreezeLookInput`。
 
-Provider 在 Blueprint 中对 Context 的 `CameraData` 调用对应 Rig 的 `Set Camera Rig Parameters` 节点；C++ Provider 可按 Rig 的 `FCameraObjectInterfaceParameterDefinition` 写入 `CameraData.GetResult()->VariableTable` 或 `ContextDataTable`。因此 Blendable 与 Data 参数都能消费逐帧计算值，包括目标 Actor。窗口结束且没有其他同 Rig 窗口时恢复 Rig 默认参数，避免上下文残留。UE 5.8 的公开写入目标属于 Camera Evaluation Context 而非单个 `FCameraRigInstanceID`，所以同一 Context 内同一 Rig 的并发实例会共享参数；确需并发不同值时使用独立 Evaluation Context 或自定义 Camera Node。锁敌相机仍由 `LockOnControlComponent` 的 `AimAtActor` 动作负责。
+Provider 在 Blueprint 中对 Context 的 `CameraData` 调用对应 Rig 的 `Set Camera Rig Parameters` 节点；C++ Provider 可按 Rig 的 `FCameraObjectInterfaceParameterDefinition` 写入 `CameraData.GetResult()->VariableTable` 或 `ContextDataTable`。因此 Blendable 与 Data 参数都能消费逐帧计算值，包括目标 Actor。窗口结束且没有其他同 Rig 窗口时恢复 Rig 默认参数，避免上下文残留。UE 5.8 的公开写入目标属于 Camera Evaluation Context 而非单个 `FCameraRigInstanceID`，所以同一 Context 内同一 Rig 的并发实例会共享参数；确需并发不同值时使用独立 Evaluation Context 或自定义 Camera Node。锁敌的独立自定义节点正是后者，不能退回为单目标居中的 `AimAtActor`。
 
 ## 敌人 AI
 

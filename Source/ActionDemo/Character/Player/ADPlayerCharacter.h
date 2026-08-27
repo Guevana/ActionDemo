@@ -37,9 +37,12 @@ public:
 	UADCombatCameraComponent* GetCombatCameraComponent() const;
 
 	/** 大招特写期间冻结视角输入；由 CombatCameraComponent 汇总活动窗口后写入。 */
-	void SetLookInputLocked(bool bInLocked);
+	void SetCombatCameraLookInputLocked(bool bInLocked);
 
-	/** 当前是否处于视角输入冻结（大招特写）。 */
+	/** 锁敌期间冻结手动视角；由 LockOnControlComponent 持有，独立于动作镜头。 */
+	void SetLockOnLookInputLocked(bool bInLocked);
+
+	/** 任意镜头机制冻结视角输入时均返回 true。 */
 	bool IsLookInputLocked() const;
 
 protected:
@@ -64,8 +67,11 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Camera")
 	TObjectPtr<UADCombatCameraComponent> CombatCameraComponent;
 
-	/** 视角输入冻结标记（大招特写期间），由动作相机活动窗口汇总写入。 */
-	bool bLookInputLocked = false;
+	/** 大招特写的独立输入锁理由。 */
+	bool bCombatCameraLookInputLocked = false;
+
+	/** 锁敌的独立输入锁理由。 */
+	bool bLockOnLookInputLocked = false;
 
 	/** 玩家战斗 StateTree 组件。 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|StateTree")

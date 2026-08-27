@@ -21,6 +21,10 @@
 
 Feixue 的普通闪避由 `Characters/Feixue/GAS/GA_Feixue_Dodge` 配置，前向与后向表现分别使用 `AM_Feixue_Move_F`、`AM_Feixue_Move_B`。完美闪避 Montage 与判定仍属于 [roadmap](../plans/roadmap.md) 中的未完成项。
 
+### Feixue 材质
+
+Feixue 的角色材质集中在 `Characters/Feixue/TextureV2/`：公共材质函数负责各向异性高光、切线构造、SDF、Lambert 与前后发视角高度约束；面部、眼睛、刘海、头发及上下装使用各自的主材质或实例，纹理统一放在 `TextureV2/Texture/`。`Characters/Feixue/Meshes/SK_Feixue` 是这些分部材质实例的角色装配入口。修改公共函数后必须同时检查面部、双眼、双层刘海、双层头发及衣装实例，避免局部渲染回归。
+
 ### 战斗 UI
 
 主战斗 Widget 为 `UI/WBP_MainCombatWidget`，由 Feixue Controller 在本地玩家创建；当前是验证机制联动的最小文本 HUD。`Characters/Feixue/UI/DA_Feixue_CombatUI` 配置四组 Feixue 专属资源与八个关键机制 ActionTag 的观察顺序，`Characters/Feixue/Blueprints/BP_FeixueController` 持有两项引用。UI 配置不保存资源阈值、形态要求、GameplayEffect 或 Cost，资格事实仍以 GA 与 ASC 为准。
@@ -54,6 +58,8 @@ Jump Ability 的派生 GA 必须配置正数 `JumpHeight`，同时配置不同�
 
 UE 5.8 的 Shared Camera Data 属于整个 Evaluation Context：同一 Rig 的多个并发实例无法通过公开 API 持有不同参数。此类需求使用不同 Evaluation Context 或把计算放进自定义 Camera Node，不能仅依赖 `FCameraRigInstanceID`。
 
+锁敌构图使用 `Characters/Feixue/Camera/CR_LockOnFraming`。角色蓝图的 `LockOnControlComponent` 只需配置 Rig 与 OrderKey（默认 -100）；`CV_LockOnTargetLocation` 位于 `CC_LockOnCollection`，并由 Rig 根节点 `AD Lock-On Framing` 的 `Target Location` 引用。组件从该节点读取变量并在锁定 Tick 写入，避免蓝图普通对象选择器无法引用 Collection 内部变量的问题。Rig 未接线或根节点不匹配时，组件会构造等价的 `UADLockOnFramingCameraNode` 运行时 Rig，默认安全区为 X=30%–70% / Y=32%–68%、自动 Pitch 上限为 ±20°。目标位置取锁定 Actor 的 `ActorLocation`，不取模型包围盒或骨骼焦点；镜头围绕玩家 Pawn 中心旋转且锁敌层不新增 Roll，动作 `AD Camera Frame` 保持更高表现优先级。
+
 ## 命中 Profile 约定
 
 - Profile 与使用它的角色内容放在同一模块的 `HitProfiles/` 目录；共享和敌人内容不得引用 Feixue 专属 Profile。
@@ -73,6 +79,7 @@ UE 5.8 的 Shared Camera Data 属于整个 Evaluation Context：同一 Rig 的�
 ## 第三方内容与版本控制
 
 - `Content/ARPG_Samurai/`、`Content/Model/`、`Content/Wuwa/` 是 gitignore 的导入或源资产目录。
+- `Content/IceMagicSkill_v01/` 与 `Content/NiagaraMagicalSlashes/` 是纳入版本控制的第三方特效包；ActionDemo 内的精选 Niagara/材质实例可引用它们，但不得直接移动或改名其资产而不处理 Redirector。
 - 项目运行所需的精选副本必须进入 `Content/ActionDemo/`，项目资产不得依赖被忽略的源目录。
 - `.uasset/.umap` 必须由 Git LFS 跟踪。
 - 资产移动与改名只在编辑器或 AssetTools 中执行，完成后 Fix Up Redirectors。

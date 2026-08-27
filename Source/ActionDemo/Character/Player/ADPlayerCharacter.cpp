@@ -79,14 +79,19 @@ UADCombatCameraComponent* AADPlayerCharacter::GetCombatCameraComponent() const
 	return CombatCameraComponent;
 }
 
-void AADPlayerCharacter::SetLookInputLocked(bool bInLocked)
+void AADPlayerCharacter::SetCombatCameraLookInputLocked(bool bInLocked)
 {
-	bLookInputLocked = bInLocked;
+	bCombatCameraLookInputLocked = bInLocked;
+}
+
+void AADPlayerCharacter::SetLockOnLookInputLocked(bool bInLocked)
+{
+	bLockOnLookInputLocked = bInLocked;
 }
 
 bool AADPlayerCharacter::IsLookInputLocked() const
 {
-	return bLookInputLocked;
+	return bCombatCameraLookInputLocked || bLockOnLookInputLocked;
 }
 
 void AADPlayerCharacter::HandleComboWindowOpened()

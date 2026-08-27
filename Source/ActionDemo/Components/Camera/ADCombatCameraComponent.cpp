@@ -1,5 +1,6 @@
 #include "Components/Camera/ADCombatCameraComponent.h"
 
+#include "Animation/AnimSequenceBase.h"
 #include "Character/Player/ADPlayerCharacter.h"
 #include "Components/Camera/ADCameraParameterProvider.h"
 #include "Core/ADLog.h"
@@ -264,6 +265,6 @@ void UADCombatCameraComponent::RefreshLookInputLock() const
 
 	if (AADPlayerCharacter* PlayerCharacter = GetPlayerCharacter())
 	{
-		PlayerCharacter->SetLookInputLocked(bShouldLockLookInput);
+		PlayerCharacter->SetCombatCameraLookInputLocked(bShouldLockLookInput);
 	}
 }

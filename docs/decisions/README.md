@@ -32,8 +32,9 @@
 | [0014](0014-specialized-aerial-abilities-and-gravity-landing.md) | 专用空战 Ability 与重力下落攻击 | 已接受 |
 | [0015](0015-gameplay-camera-system-migration.md) | 镜头系统迁移到 Gameplay Camera System | 已接受 |
 | [0016](0016-gameplay-camera-final-mechanism.md) | 镜头系统最终机制：通知驱动 rig 与 AimAtActor | 已被 ADR-0017 取代 |
-| [0017](0017-parameterized-combat-camera-runtime.md) | 动态参数动作相机运行层 | 已接受 |
+| [0017](0017-parameterized-combat-camera-runtime.md) | 动态参数动作相机运行层 | 已接受（锁敌部分由 ADR-0022 取代） |
 | [0018](0018-remove-equipment-weapon-system.md) | 移除装备武器运行时系统 | 已接受 |
 | [0019](0019-profile-driven-continuous-hit-detection.md) | Profile 驱动的连续命中检测 | 已接受 |
 | [0020](0020-gas-owned-character-mechanics.md) | GAS 持有角色机制事实，Ability 统一资格与成功结算 | 已接受 |
 | [0021](0021-ui-observes-gas-mechanic-availability.md) | UI 只读观察 GAS 机制资格 | 已接受 |
+| [0022](0022-lock-on-safe-zone-framing.md) | 锁敌安全区构图与 Pitch 限幅 | 已接受（部分取代 ADR-0017） |

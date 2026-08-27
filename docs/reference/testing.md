@@ -21,6 +21,7 @@
 | `ActionDemo.Combat.CancelWindowAnimIsolation` | 迟到 NotifyEnd、同动画重叠计数及不同来源窗口隔离 |
 | `ActionDemo.Combat.CancelRuleMatrix` | 窗口、高优先级、时间范围、输入匹配、空规则、硬中断及无状态解析器一致性 |
 | `ActionDemo.Combat.HitDetectionSampling` | 静止、平移、旋转的路径采样步数与极端位移硬上限 |
+| `ActionDemo.Camera.LockOnFraming` | 安全区内无修正、四侧/四角越界钳至最近边界，以及 Pitch ±20° 饱和后仍保留 Yaw 修正 |
 | `ActionDemo.Combat.Aerial.StateTransition` | 三种 EntryPolicy、StartOrContinue 双入口、同族 Handoff、跨族/下降拒绝、落地与显式重置、过期双 Serial |
 | `ActionDemo.Input.AbilityQueueBuffer` | 缓冲、覆盖、按意图原子消费、DirectAbility 与高优先级标记 |
 | `ActionDemo.Validation.DeliberateMisconfiguration` | ActionData、InputConfig、Ability 与 Definition 校验器的 Error/Warning 故意注错样例 |
