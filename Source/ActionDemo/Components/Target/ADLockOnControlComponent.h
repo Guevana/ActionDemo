@@ -42,11 +42,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|LockOn|Movement")
 	bool bUpdateControllerMovementModeWhileLocked = true;
 
-	/** Distance used by the controller to suppress forward/back lock-on movement at close range. */
+	/** Distance used by the controller to remove the camera-relative movement component toward the target. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|LockOn|Movement", meta = (ClampMin = "0.0"))
 	float LockOnMoveMinTargetDistance = 80.0f;
 
-	/** Whether the controller should still allow forward/back lock-on movement inside the minimum distance. */
+	/** Compatibility name: whether close-range camera-relative input may still contain a component toward the target. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|LockOn|Movement")
 	bool bAllowLockOnForwardMoveAtCloseRange = false;
 
@@ -68,8 +68,9 @@ protected:
 	void StartLockControl();
 	void StopLockControl(bool bRestoreMovementSettings = true);
 	void CacheMovementRotationSettings();
-	void ApplyLockMovementRotationSettings() const;
+	void ApplyLockMovementRotationSettings(bool bOrientToMovement) const;
 	void RestoreMovementRotationSettings();
+	bool IsOwnerSprinting() const;
 	void UpdateFacingRotation(float DeltaTime, const AActor* CurrentTarget) const;
 	void StartLockOnFramingRig();
 	void StopLockOnFramingRig();

@@ -46,7 +46,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Attack")
 	TObjectPtr<UADCombatActionData> ActionData;
 
-	/** 当前动作实例每次确认命中敌人时执行；完美闪避和过期动作命中不会触发。 */
+	/** 当前动作实例首次确认命中敌人时执行；同一 Action Serial 只结算一次。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Ability|Mechanics")
 	TArray<FADAbilitySuccessfulEndRule> SuccessfulHitRules;
 
@@ -108,6 +108,7 @@ protected:
 	bool IsMatchingSuccessfulHit(
 		const FADCombatHitEventData& HitData,
 		const AADCharacterBase* AvatarCharacter) const;
+	bool TryClaimSuccessfulHitRulesForCurrentAction();
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Attack", meta = (DisplayName = "On Attack Started"))
 	void K2_OnAttackStarted();
@@ -120,6 +121,8 @@ protected:
 	bool bAttackFinishTaskStarted = false;
 	bool bAttackFinishedReceived = false;
 	bool bIgnoreAttackMontageAbort = false;
+	/** 同一 Action Serial 的多个命中窗口只允许结算一次 SuccessfulHitRules。 */
+	int32 SuccessfulHitRulesAppliedActionSerial = INDEX_NONE;
 
 	/** 不是玩法状态，只用于串起 StateTree -> ASC -> Attack 的诊断因果链。 */
 	FString RuntimeDiagnostic;

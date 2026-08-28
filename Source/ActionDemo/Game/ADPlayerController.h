@@ -32,6 +32,7 @@ struct FADLockOnMovementModeParams
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Movement")
 	float MinTargetDistance = 80.0f;
 
+	/** 兼容旧字段名：为 false 时，贴身只移除相机相对移动中朝目标的分量。 */
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Movement")
 	bool bAllowForwardMoveAtCloseRange = false;
 };
@@ -121,6 +122,9 @@ protected:
 	void ResetConfiguredInputMappings();
 
 	void HandleFreeMoveInput(class AADPlayerCharacter* PlayerCharacter, const FVector2D& MovementInput);
+	void HandleOutputCameraRelativeMoveInput(class AADPlayerCharacter* PlayerCharacter, const FVector2D& MovementInput);
+	FVector BuildOutputCameraRelativeWorldInput(const FVector2D& MovementInput) const;
+	static void ApplyWorldMovementInput(class AADPlayerCharacter* PlayerCharacter, const FVector& WorldInput);
 	bool TryHandleLockOnMoveInput(class AADPlayerCharacter* PlayerCharacter, const FVector2D& MovementInput);
 	bool IsValidLockOnMovementTarget(const AActor* TargetActor) const;
 

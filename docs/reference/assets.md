@@ -19,7 +19,7 @@
 
 通用玩家基类位于 `Characters/Shared/Blueprints/BP_PlayerCharacterBase`；共享闪避与锁敌 Ability 位于 `Characters/Shared/GAS/`。敌人逻辑和表现位于 `Enemies/CommonMelee/`；共享与敌人 Gameplay 资产不得反向引用具体玩家角色目录。
 
-Feixue 的普通闪避由 `Characters/Feixue/GAS/GA_Feixue_Dodge` 配置，前向与后向表现分别使用 `AM_Feixue_Move_F`、`AM_Feixue_Move_B`。完美闪避 Montage 与判定仍属于 [roadmap](../plans/roadmap.md) 中的未完成项。
+Feixue 的闪避由 `Characters/Feixue/GAS/GA_Feixue_Dodge` 配置：普通前/后表现使用 `AM_Feixue_Move_F`、`AM_Feixue_Move_B`，命中 Perfect 窗口后切换到 `AM_Feixue_Move_Limit_F`、`AM_Feixue_Move_Limit_B`。四类 Montage 都使用 `FullBodySlot`、引用已启用 Root Motion 的对应序列，并配置 `AD Dodge Finished`。
 
 ### Feixue 材质
 
@@ -58,7 +58,7 @@ Jump Ability 的派生 GA 必须配置正数 `JumpHeight`，同时配置不同�
 
 UE 5.8 的 Shared Camera Data 属于整个 Evaluation Context：同一 Rig 的多个并发实例无法通过公开 API 持有不同参数。此类需求使用不同 Evaluation Context 或把计算放进自定义 Camera Node，不能仅依赖 `FCameraRigInstanceID`。
 
-锁敌构图使用 `Characters/Feixue/Camera/CR_LockOnFraming`。角色蓝图的 `LockOnControlComponent` 只需配置 Rig 与 OrderKey（默认 -100）；`CV_LockOnTargetLocation` 位于 `CC_LockOnCollection`，并由 Rig 根节点 `AD Lock-On Framing` 的 `Target Location` 引用。组件从该节点读取变量并在锁定 Tick 写入，避免蓝图普通对象选择器无法引用 Collection 内部变量的问题。Rig 未接线或根节点不匹配时，组件会构造等价的 `UADLockOnFramingCameraNode` 运行时 Rig，默认安全区为 X=30%–70% / Y=32%–68%、自动 Pitch 上限为 ±20°。目标位置取锁定 Actor 的 `ActorLocation`，不取模型包围盒或骨骼焦点；镜头围绕玩家 Pawn 中心旋转且锁敌层不新增 Roll，动作 `AD Camera Frame` 保持更高表现优先级。
+锁敌构图使用 `Characters/Feixue/Camera/CR_LockOnFraming`。角色蓝图的 `LockOnControlComponent` 只需配置 Rig 与 OrderKey（默认 -100）；`CV_LockOnTargetLocation` 位于 `CC_LockOnCollection`，并由 Rig 根节点 `AD Lock-On Framing` 的 `Target Location` 引用。组件从该节点读取变量并在锁定 Tick 写入，避免蓝图普通对象选择器无法引用 Collection 内部变量的问题。Rig 未接线或根节点不匹配时，组件会构造等价的 `UADLockOnFramingCameraNode` 运行时 Rig。节点默认安全区为 X=30%–70% / Y=32%–68%、自动 Pitch 上限为 ±20°；后方约束在偏差 45° 时开始以 240°/s 跟随，最大偏差 75°，小于 50 cm 时复用最后稳定的玩家—目标方向。目标位置取锁定 Actor 的 `ActorLocation`，不取模型包围盒或骨骼焦点；镜头围绕玩家 Pawn 中心旋转且锁敌层不新增 Roll，动作 `AD Camera Frame` 保持更高表现优先级。
 
 ## 命中 Profile 约定
 

@@ -10,18 +10,20 @@
 | 测试路径 | 覆盖 |
 |---|---|
 | `ActionDemo.AbilitySystem.AbilitySetGrantAndRevoke` | AbilitySet 授予、句柄回收与重复回收幂等性 |
-| `ActionDemo.AbilitySystem.CharacterMechanicConditions` | Tag 精确条件、Attribute 五种比较与资源边界、Required GE All/Any、Blocked GE、失败标签、无效配置；Feixue 心念/寒意/双重击资源钳制与 Cost GE、Sp 第一段 `Chill > 100` 边界、Pre→Heavy 转换、窗口规则、命中来源 Tag/Serial 隔离 |
+| `ActionDemo.AbilitySystem.CharacterMechanicConditions` | Tag 精确条件、Attribute 五种比较与资源边界、Required GE All/Any、Blocked GE、失败标签、无效配置；Feixue 心念/寒意/双重击资源钳制与 Cost GE、Sp 第一段 `Chill > 100` 边界、Pre→Heavy 转换、窗口规则、命中来源 Tag/Serial 隔离及同一 Action Serial 仅结算一次命中规则 |
 | `ActionDemo.AbilitySystem.AbilityAvailabilityQuery` | 精确 ActionTag 的已授予、激活条件、Cost 与无副作用资格查询；明确不包含取消规则、空战入口和输入缓冲 |
 | `ActionDemo.UI.CombatUIViewModel` | Feixue 资源快照、归一化边界、Ability 观察清单、Attribute 即时刷新与解绑清理 |
-| `ActionDemo.AbilitySystem.DodgeMontageSelection` | Pending/Last 移动输入回退，以及有/无输入 × 普通/完美判定的四类闪避 Montage 选择矩阵 |
+| `ActionDemo.AbilitySystem.DodgeMontageSelection` | Pending/Last 移动输入回退、有/无输入 × 普通/完美的四类 Montage 选择矩阵，以及完美事件的目标、来源和窗口校验 |
 | `ActionDemo.AbilitySystem.JumpMontageSelection` | 默认 `State.Sprint`、未持有所需标签、可配置标签与空标签时的原地/前跳 Montage 选择 |
 | `ActionDemo.Character.CharacterDefinitionAssembly` | Definition 通过复用 AbilitySet 装配、反装配和重装不得累计 Ability |
 | `ActionDemo.Combat.ActionSerial` | 过期 Serial 或错误 ActionTag 的结束通知不得污染当前动作 |
 | `ActionDemo.Combat.DamageFormulaBoundary` | 攻防公式、倍率、最低伤害、零值/负值输入，以及 Request→Result 结果边界 |
+| `ActionDemo.Combat.PerfectDodgeRouting` | Perfect 窗口内命中改发完美闪避事件并免伤；窗口外命中进入 ReceiveHit 并正常扣血 |
 | `ActionDemo.Combat.CancelWindowAnimIsolation` | 迟到 NotifyEnd、同动画重叠计数及不同来源窗口隔离 |
 | `ActionDemo.Combat.CancelRuleMatrix` | 窗口、高优先级、时间范围、输入匹配、空规则、硬中断及无状态解析器一致性 |
 | `ActionDemo.Combat.HitDetectionSampling` | 静止、平移、旋转的路径采样步数与极端位移硬上限 |
-| `ActionDemo.Camera.LockOnFraming` | 安全区内无修正、四侧/四角越界钳至最近边界，以及 Pitch ±20° 饱和后仍保留 Yaw 修正 |
+| `ActionDemo.Camera.LockOnFraming` | 安全区边界、Pitch ±20° 与无 Roll，以及后方软跟随、左右硬边界和 ±180° 稳定换侧 |
+| `ActionDemo.Movement.LockOnCameraRelative` | LockOn+Walk 使用锁定移动/朝向、Sprint 使用最终输出镜头移动/输入朝向，以及镜头 Yaw 移动轴和贴身分量约束 |
 | `ActionDemo.Combat.Aerial.StateTransition` | 三种 EntryPolicy、StartOrContinue 双入口、同族 Handoff、跨族/下降拒绝、落地与显式重置、过期双 Serial |
 | `ActionDemo.Input.AbilityQueueBuffer` | 缓冲、覆盖、按意图原子消费、DirectAbility 与高优先级标记 |
 | `ActionDemo.Validation.DeliberateMisconfiguration` | ActionData、InputConfig、Ability 与 Definition 校验器的 Error/Warning 故意注错样例 |
@@ -40,7 +42,7 @@
 | `UADHitDetectionProfile` | 事件标签/采样预算无效；体积模式为空、形状尺寸或锚点无效；投射物模式缺正确派生类 | — |
 | `UADCombatActionData` | 自动播放 Montage 缺 `AD Attack Finished`；`AD Hit Detection` 缺 Profile；取消规则无匹配字段 | 没有取消规则；MotionWarping Target 名不一致 |
 | `UADInputConfigData` | 绑定缺 InputAction/InputTag；MappingContext 为空 | InputTag 重复 |
-| GameplayAbility Blueprint | `ActivationConditions` 含空 Attribute/GE 类；`SuccessfulCommitRules` / `SuccessfulEndRules` / 攻击 `SuccessfulHitRules` 条件无效、没有应用/移除结果或含空 GE 类；JumpHeight 非正数、Jump 缺两类 Montage；空攻缺连段族/自动 Montage/`AD Aerial Descent`/Root Motion；下落攻击 Section 名为空或重名、缺已配置 Section、循环拓扑错误、Start 内下降通知不是恰好一个，或完成通知不在所配 End；疾跑缺 SprintEffectClass 或 SprintSpeedBonus 非正 | — |
+| GameplayAbility Blueprint | `ActivationConditions` 含空 Attribute/GE 类；`SuccessfulCommitRules` / `SuccessfulEndRules` / 攻击 `SuccessfulHitRules` 条件无效、没有应用/移除结果或含空 GE 类；Dodge 缺四类 Montage、`AD Dodge Finished`、可播放序列或 Root Motion；JumpHeight 非正数、Jump 缺两类 Montage；空攻缺连段族/自动 Montage/`AD Aerial Descent`/Root Motion；下落攻击 Section 名为空或重名、缺已配置 Section、循环拓扑错误、Start 内下降通知不是恰好一个，或完成通知不在所配 End；疾跑缺 SprintEffectClass 或 SprintSpeedBonus 非正 | — |
 | `UADCharacterDefinition` | 缺 AttributeSet、空/重复授予、敌人 Definition 引用玩家角色目录 Ability、DirectAbility 无授予闭环、AbilitySet 动作映射缺失/不一致、已授予 Ability 配置无效、空启动 GE | — |
 | `UADCombatUIConfigData` | 同类条目 `ViewId` 为空或重复、显示名为空、资源 Attribute 无效或 Current/Max 相同、Ability ActionTag 无效或重复 | — |
 

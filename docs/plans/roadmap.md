@@ -6,7 +6,7 @@
 
 | 事项 | 状态 | 完成条件 |
 |---|---|---|
-| Feixue 完美闪避判定与表现 | 计划中 | 接入可靠的受击前判定信号，配置前/后完美闪避 Montage，并通过完美闪避事件、免伤与动画表现 PIE 回归 |
+| Feixue 完美闪避判定与表现 | C++ 首版 | 已接入受击前判定信号和前/后完美闪避 Montage；待完美闪避事件、免伤与动画表现 PIE 回归 |
 | 动作 Camera Frame 动态参数、连段/大招镜头资产与回归 | C++ 首版 | `ADAnimNotifyState_CameraFrame.NotifyTick` 驱动 `UADCameraParameterProvider`，通过 Camera Evaluation Data 动态写 Rig 参数；`ADCombatCameraComponent` 管理实例与重叠视角锁；待具体 Provider 资产、编辑器回归与自动化覆盖 |
 | 已泄露 Android FileServer SecurityToken 处置 | 计划中 | 两个仓库历史中的令牌完成作废和重新生成 |
 

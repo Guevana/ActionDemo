@@ -15,7 +15,7 @@
 | `Character/Player/ADPlayerCharacter.*` | 相机、玩家 StateTree 组件挂载、把窗口时机转发给 Controller | 输入分发（归 Controller） |
 | `Character/Enemy/ADEnemyCharacter.*` | 敌人 AI 配置引用、受击入口、死亡广播 | 感知/目标/决策（归 AIController） |
 | `Character/Enemy/ADEnemyConfigData.h` | 敌人 AI 感知与战斗距离参数 | Ability/GE 授予（归 CharacterDefinition） |
-| `Game/ADPlayerController.*` | Enhanced Input 绑定与 MappingContext、消费 CharacterDefinition InputConfig、战斗输入 DispatchMode 分发、缓冲输入重发/重试、Free/LockOn 移动模式解释 | Ability 授予（归角色） |
+| `Game/ADPlayerController.*`、`ADPlayerMovementMath.h` | Enhanced Input 绑定与 MappingContext、消费 CharacterDefinition InputConfig、战斗输入 DispatchMode 分发、缓冲输入重发/重试、Free/LockOn 移动模式解释；LockOn 仅在 Walk 使用锁定控制，Sprint 以最终输出镜头移动并朝输入方向 | Ability 授予（归角色） |
 | `UI/Data/ADCombatUIConfigData.h` | PlayerController 使用的 Attribute/ActionTag UI 观察清单与显示元数据 | 机制阈值、GE 资格和数值事实 |
 | `UI/ADCombatUIViewModel.*` | 绑定本地玩家 ASC，生成资源与基础机制资格快照，管理委托、定时刷新和换 Pawn 解绑 | 修改 GAS 事实、输入分发和 Widget 布局 |
 | `UI/Widgets/ADCombatHUDWidget.*` | 消费 ViewModel 快照并生成最小 HUD 文本行 | 直接访问 ASC、AttributeSet 或激活 Ability |
@@ -34,7 +34,7 @@
 | `AbilitySystem/Abilities/ADGameplayAbility_StyleSwitch.*` | 形态切换攻击基类：`AD Attack Finished` 正常完成后清空全部形态 GE 并应用 `TargetStyleEffectClass`，其余沿用通用攻击生命周期 | 形态 GE 资产与取消规则配置 |
 | `AbilitySystem/Abilities/ADGameplayAbility_ReceiveHit.*` | 伤害接收：构造 `FADDamageRequest`、应用明确结算结果、回传 `FADDamageResult`、按映射发送反应事件 | 伤害公式、硬直/Montage 表现 |
 | `AbilitySystem/Abilities/ADGameplayAbility_HitReact.*` | 默认受击反应：消费 `Event.Hit.React`，管理硬直、移动停止、攻击打断与 Montage（重触发安全） | 伤害计算、扣血和结果回传 |
-| `AbilitySystem/Abilities/ADGameplayAbility_Dodge.*` | 闪避：四类 Montage 选择、方向转向、无敌/极限窗口、DodgeFinished 后的移动/站定衔接与任务清理 | Montage 资产配置、攻击威胁预测与取消关系数据 |
+| `AbilitySystem/Abilities/ADGameplayAbility_Dodge.*` | 闪避：普通前/后 Montage、伤害前完美事件校验与完美前/后 Montage 提升、方向转向、无敌/极限窗口、DodgeFinished 后的移动/站定衔接与任务清理 | Montage 资产配置、攻击威胁预测与取消关系数据 |
 | `AbilitySystem/Abilities/ADGA_Target_Lock.*` | 锁敌开关；目标事实委托 TargetingComponent | 目标选择逻辑 |
 | `AbilitySystem/Attributes/ADBaseAttributeSet.*`（+Player/Enemy 派生） | Health/MaxHealth/AttackPower/Defense/Toughness/MoveSpeed；Player 加 Stamina/Energy（当前无消费者，占位） | 具体角色专属资源 |
 | `AbilitySystem/Attributes/ADFeixueAttributeSet.*` | Feixue 专属心念、寒意、预备重击能量与重击能量；默认分别为 `0/300`、`0/300`、`0/3`、`0/3`，统一限制在各自范围内 | 资源获得/消耗时机与技能资格 |
@@ -51,14 +51,14 @@
 | `Components/Combat/ADCombatCancelTypes.*` | 取消规则/请求/决策、战斗快照与无状态 `FADCombatCancelResolver` | 运行时组件写入 |
 | `Components/Input/ADAbilityQueueComponent.*` | 输入缓冲（有效期、DirectAbility/高优先级标记、按意图原子消费） | 分发决策 |
 | `Components/Camera/ADCombatCameraComponent.*`、`ADCameraParameterProvider.*` | 动作相机运行态：按 Notify Instance ID 持有 Global Modifier Rig、逐帧参数 Provider 与重叠视角锁；向 Provider 提供 Evaluation Data 并隔离迟到 NotifyEnd | Montage 时机、Rig 图内容、具体参数算法 |
-| `Components/Camera/ADLockOnFramingCameraNode.*`、`ADLockOnFramingMath.h` | 锁敌安全区构图：按目标位置 Variable 投影，越界硬钳至最近边界；保持本次锁定的自动 Pitch ±20° 限幅，同时保留 Yaw 修正 | 目标选择、角色朝向、Rig 生命周期 |
+| `Components/Camera/ADLockOnFramingCameraNode.*`、`ADLockOnFramingMath.h` | 锁敌安全区与玩家后方构图：按玩家—目标连线渐进换侧并硬限后方 75°，再将目标投影钳入安全区；保持本次锁定的自动 Pitch ±20° 限幅且不新增 Roll | 目标选择、角色朝向、Rig 生命周期 |
 | `Input/Data/ADInputConfigData.h` | MappingContext 与战斗输入绑定数据结构 | 输入执行与重试 |
 | `Components/Target/ADTargetingComponent.*` | 候选搜索/评分/切换、`CurrentTarget` 唯一事实、目标死亡自动解锁（EndPlay 解绑） | 镜头/移动控制 |
-| `Components/Target/ADLockOnControlComponent.*` | 锁定朝向、锁敌安全区 Global Modifier Rig 启停、目标中心 Camera Variable 写入、独立 Look 输入锁与移动模式切换协调 | 目标事实、Rig 内构图算法 |
+| `Components/Target/ADLockOnControlComponent.*` | Walk 锁定朝向、Sprint 输入朝向、锁敌安全区 Global Modifier Rig 启停、目标中心 Camera Variable 写入、独立 Look 输入锁与移动模式切换协调 | 目标事实、Rig 内构图算法 |
 | `Components/State/ADCharacterStateTagComponent.*` | 稳定事实标签（`State.Dead/InAir/OnGround`）随 MovementMode 同步；有效空战 Flying 也映射为 InAir | Ability 临时标签、空连机会 |
 | `Tree/StateTree/*` | 玩家/敌人条件、快照 Evaluator、`PlayCombatAbility`（提出 ActionTag 意图，并把结构化失败/运行诊断作为任务属性写入 StateTree Trace）、空战快照条件、`MoveToEnemyTarget`、`PlayMontage` | 战斗事实写入、输入缓冲所有权、伤害/表现编排 |
 | `Animation/Notifies/*` | 动画时机通知：Combo / Cancel / Hit / Attack Finished / Dodge Finished / Aerial Descent / Camera Frame；Camera Frame 的 Tick 驱动动态参数 Provider，运行态交给 CameraComponent | 业务规则与运行时实例所有权 |
-| `Tests/ADCombatRulesTests.cpp` | 纯逻辑自动化测试（Serial/窗口隔离/取消矩阵/输入缓冲/命中轨迹采样/锁敌安全区与 Pitch 限幅） | — |
+| `Tests/ADCombatRulesTests.cpp` | 纯逻辑自动化测试（Serial/窗口隔离/取消矩阵/输入缓冲/命中轨迹采样/相机相对锁敌移动/锁敌安全区、后方约束与 Pitch 限幅） | — |
 | `Tests/ADAbilitySetTests.cpp` | AbilitySet/Definition 装配与角色机制条件测试，包括比较运算、资源边界、Active GE 条件、失败标签、Commit/正常结束规则，以及命中来源 Tag/Serial 隔离 | 资产接线与 PIE 表现验收 |
 
 ## Editor 模块 `Source/ActionDemoEditor`

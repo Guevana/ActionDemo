@@ -38,3 +38,4 @@
 | [0020](0020-gas-owned-character-mechanics.md) | GAS 持有角色机制事实，Ability 统一资格与成功结算 | 已接受 |
 | [0021](0021-ui-observes-gas-mechanic-availability.md) | UI 只读观察 GAS 机制资格 | 已接受 |
 | [0022](0022-lock-on-safe-zone-framing.md) | 锁敌安全区构图与 Pitch 限幅 | 已接受（部分取代 ADR-0017） |
+| [0023](0023-camera-relative-lock-on-movement-and-rear-constraint.md) | 相机相对锁敌移动与玩家后方约束 | 已接受（补充 ADR-0022） |

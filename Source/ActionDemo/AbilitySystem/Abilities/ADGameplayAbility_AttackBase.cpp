@@ -43,6 +43,7 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 	bAttackFinishTaskStarted = false;
 	bAttackFinishedReceived = false;
 	bIgnoreAttackMontageAbort = false;
+	SuccessfulHitRulesAppliedActionSerial = INDEX_NONE;
 	AttackMontageTask = nullptr;
 	AttackFinishedEventTask = nullptr;
 
@@ -483,7 +484,9 @@ void UADGameplayAbility_AttackBase::HandleAttackMontageAborted()
 void UADGameplayAbility_AttackBase::HandleCombatHitConfirmed(const FADCombatHitEventData& HitData)
 {
 	const AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActorFromActorInfo());
-	if (bIsAbilityEnding || !IsMatchingSuccessfulHit(HitData, Character))
+	if (bIsAbilityEnding
+		|| !IsMatchingSuccessfulHit(HitData, Character)
+		|| !TryClaimSuccessfulHitRulesForCurrentAction())
 	{
 		return;
 	}
@@ -502,4 +505,17 @@ bool UADGameplayAbility_AttackBase::IsMatchingSuccessfulHit(
 		&& HitData.SourceActionTag.MatchesTagExact(AbilityTag)
 		&& HitData.SourceActionSerial == RegisteredActionSerial
 		&& bCombatStateRegistered;
+}
+
+bool UADGameplayAbility_AttackBase::TryClaimSuccessfulHitRulesForCurrentAction()
+{
+	if (RegisteredActionSerial == INDEX_NONE
+		|| SuccessfulHitRulesAppliedActionSerial == RegisteredActionSerial)
+	{
+		return false;
+	}
+
+	// 先记录再执行规则，避免 GE 应用期间的重入命中重复结算。
+	SuccessfulHitRulesAppliedActionSerial = RegisteredActionSerial;
+	return true;
 }

@@ -1,11 +1,13 @@
 #include "Validation/ADCombatAssetValidators.h"
 
+#include "Algo/AnyOf.h"
 #include "AbilitySystem/Data/ADCombatActionData.h"
 #include "AbilitySystem/Effects/ADGameplayEffect_CombatStyle.h"
 #include "AbilitySystem/Effects/ADGameplayEffect_Sprint.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_AerialAttackBase.h"
+#include "AbilitySystem/Abilities/ADGameplayAbility_Dodge.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_Jump.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_LandingAttack.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility_Sprint.h"
@@ -14,6 +16,7 @@
 #include "Animation/AnimSequence.h"
 #include "Animation/Notifies/ADAnimNotify_AerialDescent.h"
 #include "Animation/Notifies/ADAnimNotify_AttackFinished.h"
+#include "Animation/Notifies/ADAnimNotify_DodgeFinished.h"
 #include "Animation/Notifies/ADAnimNotifyState_HitDetection.h"
 #include "Components/Combat/ADCombatProjectile.h"
 #include "Components/Combat/ADHitDetectionProfile.h"
@@ -70,6 +73,31 @@ void AddRootMotionErrors(
 		OutErrors.Add(FText::Format(
 			LOCTEXT("AbilityMontageEmpty", "Ability {0} 的 {1} Montage {2} 没有可播放的 Animation Sequence。"),
 			FText::FromString(AbilityName), FText::FromString(ContextName), FText::FromString(GetNameSafe(Montage))));
+	}
+}
+
+void AddDodgeMontageErrors(
+	const UAnimMontage* Montage,
+	const FString& AbilityName,
+	const FString& ContextName,
+	TArray<FText>& OutErrors)
+{
+	if (Montage == nullptr)
+	{
+		return;
+	}
+
+	AddRootMotionErrors(Montage, AbilityName, ContextName, OutErrors);
+	const bool bHasDodgeFinished = Montage->Notifies.ContainsByPredicate([](const FAnimNotifyEvent& NotifyEvent)
+	{
+		return Cast<UADAnimNotify_DodgeFinished>(NotifyEvent.Notify) != nullptr;
+	});
+	if (!bHasDodgeFinished)
+	{
+		OutErrors.Add(FText::Format(
+			LOCTEXT("DodgeFinishedNotifyMissing", "Dodge Ability {0} 的 {1} Montage {2} 缺少 AD Dodge Finished。"),
+			FText::FromString(AbilityName), FText::FromString(ContextName),
+			FText::FromString(GetNameSafe(Montage))));
 	}
 }
 
@@ -136,6 +164,41 @@ void AddAbilityConfigurationErrors(const UADGameplayAbility* AbilityCDO, TArray<
 	if (const UADGameplayAbility_AttackBase* AttackCDO = Cast<UADGameplayAbility_AttackBase>(AbilityCDO))
 	{
 		AddMechanicRuleErrors(AttackCDO->SuccessfulHitRules, FText::FromString(TEXT("SuccessfulHitRules")));
+	}
+
+	if (const UADGameplayAbility_Dodge* DodgeCDO = Cast<UADGameplayAbility_Dodge>(AbilityCDO);
+		DodgeCDO != nullptr && DodgeCDO->GetClass()->ClassGeneratedBy != nullptr)
+	{
+		const UAnimMontage* DodgeMontages[] = {
+			DodgeCDO->GetNormalForwardDodgeMontage(),
+			DodgeCDO->GetNormalBackwardDodgeMontage(),
+			DodgeCDO->GetPerfectForwardDodgeMontage(),
+			DodgeCDO->GetPerfectBackwardDodgeMontage()
+		};
+		const FString ContextNames[] = {
+			TEXT("Normal Forward Dodge"),
+			TEXT("Normal Backward Dodge"),
+			TEXT("Perfect Forward Dodge"),
+			TEXT("Perfect Backward Dodge")
+		};
+		const bool bHasAnyConfiguredMontage = Algo::AnyOf(DodgeMontages, [](const UAnimMontage* Montage)
+		{
+			return Montage != nullptr;
+		});
+		if (bHasAnyConfiguredMontage)
+		{
+			for (int32 MontageIndex = 0; MontageIndex < UE_ARRAY_COUNT(DodgeMontages); ++MontageIndex)
+			{
+				if (DodgeMontages[MontageIndex] == nullptr)
+				{
+					OutErrors.Add(FText::Format(
+						LOCTEXT("DodgeMontageMissing", "Dodge Ability {0} 未配置 {1} Montage。"),
+						FText::FromString(AbilityName), FText::FromString(ContextNames[MontageIndex])));
+					continue;
+				}
+				AddDodgeMontageErrors(DodgeMontages[MontageIndex], AbilityName, ContextNames[MontageIndex], OutErrors);
+			}
+		}
 	}
 
 	if (const UADGameplayAbility_Jump* JumpCDO = Cast<UADGameplayAbility_Jump>(AbilityCDO))

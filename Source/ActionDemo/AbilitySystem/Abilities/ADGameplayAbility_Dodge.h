@@ -56,6 +56,17 @@ public:
 	 */
 	static FVector ResolveDodgeInputDirection(const FVector& PendingMovementInput, const FVector& LastMovementInput);
 
+	/** 校验伤害前完美闪避事件是否属于当前 Avatar 与仍有效的判定窗口。 */
+	static bool IsValidPerfectDodgeEvent(
+		const FGameplayEventData& EventData,
+		const AActor* ExpectedAvatar,
+		bool bPerfectWindowActive);
+
+	const UAnimMontage* GetNormalForwardDodgeMontage() const { return NormalForwardDodgeMontage; }
+	const UAnimMontage* GetNormalBackwardDodgeMontage() const { return NormalBackwardDodgeMontage; }
+	const UAnimMontage* GetPerfectForwardDodgeMontage() const { return PerfectForwardDodgeMontage; }
+	const UAnimMontage* GetPerfectBackwardDodgeMontage() const { return PerfectBackwardDodgeMontage; }
+
 protected:
 	/** 前向普通闪避。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Animation")
@@ -131,7 +142,8 @@ private:
 	void CaptureDodgeInputDirection(const FGameplayAbilityActorInfo* ActorInfo);
 	bool HasCurrentMovementInput() const;
 	UAnimMontage* ResolveConfiguredMontage(EADDodgeMontageType MontageType) const;
-	bool CreateDodgeMontageTask(UAnimMontage* Montage);
+	UAbilityTask_PlayMontageAndWait* CreateDodgeMontageTask(UAnimMontage* Montage);
+	bool TryPromoteToPerfectDodgeMontage();
 	void StartDodgeFinishedEventTask();
 	void StartPerfectDodgeEventTask();
 	void BeginDodgeWindows(const FGameplayAbilityActorInfo* ActorInfo);

@@ -7,8 +7,12 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
+#include "AbilitySystem/Abilities/ADGameplayAbility_ReceiveHit.h"
+#include "AbilitySystem/ADAbilitySystemComponent.h"
+#include "AbilitySystem/Attributes/ADBaseAttributeSet.h"
 #include "AbilitySystem/Data/ADCombatActionData.h"
 #include "AbilitySystem/Effects/ADDamageExecutionCalculation.h"
+#include "AbilitySystem/Effects/ADGameplayEffect_Damage.h"
 #include "Animation/AnimMontage.h"
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Combat/ADAerialCombatTypes.h"
@@ -16,7 +20,10 @@
 #include "Components/Combat/ADHitDetectionComponent.h"
 #include "Components/Camera/ADLockOnFramingMath.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
+#include "Character/Base/ADCharacterBase.h"
 #include "Core/Tags/ADGameplayTags.h"
+#include "Engine/World.h"
+#include "Game/ADPlayerMovementMath.h"
 #include "Misc/ScopeExit.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -55,6 +62,78 @@ bool FADLockOnFramingMathTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("负向 Pitch 也必须饱和"),
 		FADLockOnFramingMath::AccumulateWithPitchLimit(FRotator3d(-18.0, 0.0, 0.0), FRotator3d(-8.0, 0.0, 0.0), 20.0).Pitch,
 		-20.0);
+
+	TestEqual(TEXT("后方软区内不应修正"),
+		FADLockOnFramingMath::CalculateRearYawCorrection(150.0, 180.0, 1.0 / 60.0, 45.0, 75.0, 240.0),
+		0.0);
+	TestEqual(TEXT("超过软区时按最大角速度渐进追随"),
+		FADLockOnFramingMath::CalculateRearYawCorrection(120.0, 180.0, 1.0 / 60.0, 45.0, 75.0, 240.0),
+		4.0);
+	TestEqual(TEXT("超过右侧硬边界时当帧钳回 75 度"),
+		FADLockOnFramingMath::CalculateRearYawCorrection(60.0, 180.0, 0.0, 45.0, 75.0, 240.0),
+		45.0);
+	TestEqual(TEXT("超过左侧硬边界时保持负向修正"),
+		FADLockOnFramingMath::CalculateRearYawCorrection(-60.0, -180.0, 0.0, 45.0, 75.0, 240.0),
+		-45.0);
+	TestEqual(TEXT("180 度等距时沿用上一帧负向"),
+		FADLockOnFramingMath::CalculateRearYawCorrection(0.0, 180.0, 0.0, 45.0, 75.0, 240.0, -1.0),
+		-105.0);
+	bool bAcceptedCurrentDirection = false;
+	TestTrue(TEXT("贴身时应复用最后稳定方向"),
+		FADLockOnFramingMath::ResolveStableRearReferenceDirection(
+			FVector2d(-10.0, 0.0), 50.0, FVector2d(0.0, 1.0), true, FVector2d(1.0, 0.0), bAcceptedCurrentDirection)
+			.Equals(FVector2d(0.0, 1.0), UE_DOUBLE_SMALL_NUMBER));
+	TestFalse(TEXT("贴身复用不得把不稳定方向登记为新方向"), bAcceptedCurrentDirection);
+	TestTrue(TEXT("首次锁定即重合时应使用玩家朝向回退"),
+		FADLockOnFramingMath::ResolveStableRearReferenceDirection(
+			FVector2d::Zero(), 50.0, FVector2d::Zero(), false, FVector2d(-1.0, 0.0), bAcceptedCurrentDirection)
+			.Equals(FVector2d(-1.0, 0.0), UE_DOUBLE_SMALL_NUMBER));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADLockOnCameraRelativeMovementTest,
+	"ActionDemo.Movement.LockOnCameraRelative",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADLockOnCameraRelativeMovementTest::RunTest(const FString& Parameters)
+{
+	TestTrue(TEXT("锁定且 Walk 时应使用锁定映射"),
+		FADPlayerMovementMath::ShouldUseLockOnWalkControl(true, false));
+	TestFalse(TEXT("锁定但 Sprint 时应绕过锁定映射并停止面向目标"),
+		FADPlayerMovementMath::ShouldUseLockOnWalkControl(true, true));
+	TestFalse(TEXT("非锁定 Walk 不应使用锁定映射"),
+		FADPlayerMovementMath::ShouldUseLockOnWalkControl(false, false));
+	TestFalse(TEXT("非锁定 Sprint 不应使用锁定映射"),
+		FADPlayerMovementMath::ShouldUseLockOnWalkControl(false, true));
+
+	TestTrue(TEXT("镜头 Yaw 0 时前输入沿世界 X"),
+		FADPlayerMovementMath::BuildCameraRelativeWorldInput(FVector2D(0.0, 1.0), 0.0)
+			.Equals(FVector(1.0, 0.0, 0.0), UE_DOUBLE_SMALL_NUMBER));
+	TestTrue(TEXT("镜头 Yaw 90 时前输入沿世界 Y"),
+		FADPlayerMovementMath::BuildCameraRelativeWorldInput(FVector2D(0.0, 1.0), 90.0)
+			.Equals(FVector(0.0, 1.0, 0.0), UE_KINDA_SMALL_NUMBER));
+	TestTrue(TEXT("镜头 Yaw 90 时右输入沿世界负 X"),
+		FADPlayerMovementMath::BuildCameraRelativeWorldInput(FVector2D(1.0, 0.0), 90.0)
+			.Equals(FVector(-1.0, 0.0, 0.0), UE_KINDA_SMALL_NUMBER));
+
+	const FVector DiagonalInput = FADPlayerMovementMath::BuildCameraRelativeWorldInput(FVector2D(1.0, 1.0), 0.0);
+	const FVector ConstrainedInput = FADPlayerMovementMath::ConstrainCloseRangeMove(
+		DiagonalInput,
+		FVector::ZeroVector,
+		FVector(50.0, 0.0, 0.0),
+		80.0,
+		false);
+	TestTrue(TEXT("贴身时只移除朝目标分量并保留横移"),
+		ConstrainedInput.Equals(FVector(0.0, UE_INV_SQRT_2, 0.0), UE_KINDA_SMALL_NUMBER));
+	TestTrue(TEXT("贴身时远离目标的输入保持不变"),
+		FADPlayerMovementMath::ConstrainCloseRangeMove(
+			FVector(-1.0, 0.0, 0.0), FVector::ZeroVector, FVector(50.0, 0.0, 0.0), 80.0, false)
+			.Equals(FVector(-1.0, 0.0, 0.0), UE_DOUBLE_SMALL_NUMBER));
+	TestTrue(TEXT("距离足够时朝目标输入保持不变"),
+		FADPlayerMovementMath::ConstrainCloseRangeMove(
+			FVector(1.0, 0.0, 0.0), FVector::ZeroVector, FVector(100.0, 0.0, 0.0), 80.0, false)
+			.Equals(FVector(1.0, 0.0, 0.0), UE_DOUBLE_SMALL_NUMBER));
 	return true;
 }
 
@@ -110,6 +189,74 @@ bool FADDamageFormulaBoundaryTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("纯公式结算不得伪造已应用状态"), DamageResult.bApplied);
 	TestEqual(TEXT("结果应保留原始请求"), DamageResult.Request.AttackPower, 100.0f);
 
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADPerfectDodgeRoutingTest,
+	"ActionDemo.Combat.PerfectDodgeRouting",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADPerfectDodgeRoutingTest::RunTest(const FString& Parameters)
+{
+	UWorld* TestWorld = UWorld::CreateWorld(EWorldType::Game, false);
+	AADCharacterBase* Instigator = TestWorld->SpawnActor<AADCharacterBase>();
+	AADCharacterBase* Target = TestWorld->SpawnActor<AADCharacterBase>();
+	if (!TestNotNull(TEXT("完美闪避路由需要攻击方"), Instigator)
+		|| !TestNotNull(TEXT("完美闪避路由需要目标"), Target))
+	{
+		TestWorld->DestroyWorld(false);
+		return false;
+	}
+
+	UADAbilitySystemComponent* InstigatorASC = Instigator->GetADAbilitySystemComponent();
+	UADAbilitySystemComponent* TargetASC = Target->GetADAbilitySystemComponent();
+	InstigatorASC->InitAbilityActorInfo(Instigator, Instigator);
+	TargetASC->InitAbilityActorInfo(Target, Target);
+	InstigatorASC->InitStats(UADBaseAttributeSet::StaticClass(), nullptr);
+	TargetASC->InitStats(UADBaseAttributeSet::StaticClass(), nullptr);
+	InstigatorASC->SetNumericAttributeBase(UADBaseAttributeSet::GetAttackPowerAttribute(), 100.0f);
+	TargetASC->SetNumericAttributeBase(UADBaseAttributeSet::GetMaxHealthAttribute(), 100.0f);
+	TargetASC->SetNumericAttributeBase(UADBaseAttributeSet::GetHealthAttribute(), 100.0f);
+	TargetASC->SetNumericAttributeBase(UADBaseAttributeSet::GetDefenseAttribute(), 0.0f);
+	TargetASC->GiveAbility(FGameplayAbilitySpec(UADGameplayAbility_ReceiveHit::StaticClass(), 1));
+
+	int32 PerfectEventCount = 0;
+	TargetASC->GenericGameplayEventCallbacks.FindOrAdd(ADGameplayTags::Event_Defense_PerfectDodge)
+		.AddLambda([&PerfectEventCount](const FGameplayEventData* EventData)
+		{
+			if (EventData != nullptr)
+			{
+				++PerfectEventCount;
+			}
+		});
+
+	FADCombatHitEventData HitData;
+	HitData.InstigatorCharacter = Instigator;
+	HitData.TargetCharacter = Target;
+	HitData.SourceActionTag = ADGameplayTags::Ability_CommonAttack_1;
+	HitData.SourceActionSerial = 1;
+	HitData.HitEventTag = ADGameplayTags::Event_Hit_Confirm;
+	HitData.DamageEffectClass = UADGameplayEffect_Damage::StaticClass();
+	HitData.DamageScale = 1.0f;
+
+	const float InitialHealth = TargetASC->GetNumericAttribute(UADBaseAttributeSet::GetHealthAttribute());
+	TargetASC->AddLooseGameplayTag(ADGameplayTags::State_Dodge_Perfect);
+	Instigator->GetCombatComponent()->HandleHitConfirmed(HitData);
+	TestEqual(TEXT("Perfect 窗口内命中应发送一次完美闪避事件"), PerfectEventCount, 1);
+	TestEqual(
+		TEXT("Perfect 窗口内命中不得扣除 Health"),
+		TargetASC->GetNumericAttribute(UADBaseAttributeSet::GetHealthAttribute()),
+		InitialHealth);
+
+	TargetASC->RemoveLooseGameplayTag(ADGameplayTags::State_Dodge_Perfect);
+	Instigator->GetCombatComponent()->HandleHitConfirmed(HitData);
+	TestEqual(TEXT("窗口外普通命中不得追加完美闪避事件"), PerfectEventCount, 1);
+	TestTrue(
+		TEXT("窗口外普通命中应进入 ReceiveHit 并扣除 Health"),
+		TargetASC->GetNumericAttribute(UADBaseAttributeSet::GetHealthAttribute()) < InitialHealth);
+
+	TestWorld->DestroyWorld(false);
 	return true;
 }
 

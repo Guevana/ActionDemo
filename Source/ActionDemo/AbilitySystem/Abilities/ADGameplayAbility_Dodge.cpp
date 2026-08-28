@@ -74,7 +74,8 @@ void UADGameplayAbility_Dodge::ActivateAbility(
 		AvatarPawn->SetActorRotation(FRotationMatrix::MakeFromX(DodgeInputWorldDirection).Rotator());
 	}
 
-	if (!CreateDodgeMontageTask(ActiveDodgeMontage))
+	DodgeMontageTask = CreateDodgeMontageTask(ActiveDodgeMontage);
+	if (DodgeMontageTask == nullptr)
 	{
 		UE_LOG(
 			LogActionDemo,
@@ -148,6 +149,19 @@ FVector UADGameplayAbility_Dodge::ResolveDodgeInputDirection(
 	InputDirection = LastMovementInput;
 	InputDirection.Z = 0.0f;
 	return InputDirection.GetSafeNormal();
+}
+
+bool UADGameplayAbility_Dodge::IsValidPerfectDodgeEvent(
+	const FGameplayEventData& EventData,
+	const AActor* ExpectedAvatar,
+	const bool bPerfectWindowActive)
+{
+	return bPerfectWindowActive
+		&& ExpectedAvatar != nullptr
+		&& EventData.EventTag.MatchesTagExact(ADGameplayTags::Event_Defense_PerfectDodge)
+		&& EventData.Target.Get() == ExpectedAvatar
+		&& EventData.Instigator != nullptr
+		&& !EventData.InstigatorTags.IsEmpty();
 }
 
 bool UADGameplayAbility_Dodge::ShouldUsePerfectDodgeMontage_Implementation() const
@@ -273,28 +287,68 @@ UAnimMontage* UADGameplayAbility_Dodge::ResolveConfiguredMontage(EADDodgeMontage
 	}
 }
 
-bool UADGameplayAbility_Dodge::CreateDodgeMontageTask(UAnimMontage* Montage)
+UAbilityTask_PlayMontageAndWait* UADGameplayAbility_Dodge::CreateDodgeMontageTask(UAnimMontage* Montage)
 {
 	if (Montage == nullptr)
 	{
-		return false;
+		return nullptr;
 	}
 
-	DodgeMontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
+	UAbilityTask_PlayMontageAndWait* NewTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
 		this,
 		TEXT("DodgeMontage"),
 		Montage,
 		DodgeMontageRate,
 		NAME_None,
 		false);
-	if (DodgeMontageTask == nullptr)
+	if (NewTask == nullptr)
 	{
+		return nullptr;
+	}
+
+	NewTask->OnCompleted.AddDynamic(this, &UADGameplayAbility_Dodge::HandleDodgeMontageCompleted);
+	NewTask->OnInterrupted.AddDynamic(this, &UADGameplayAbility_Dodge::HandleDodgeMontageAborted);
+	NewTask->OnCancelled.AddDynamic(this, &UADGameplayAbility_Dodge::HandleDodgeMontageAborted);
+	return NewTask;
+}
+
+bool UADGameplayAbility_Dodge::TryPromoteToPerfectDodgeMontage()
+{
+	const EADDodgeMontageType PerfectMontageType = ResolveDodgeMontageType(bHasDodgeInputDirection, true);
+	UAnimMontage* PerfectMontage = ResolveConfiguredMontage(PerfectMontageType);
+	if (PerfectMontage == nullptr)
+	{
+		UE_LOG(
+			LogActionDemo,
+			Error,
+			TEXT("[ActionDemo] Perfect dodge triggered but ability %s has no Montage configured for type %d."),
+			*GetNameSafe(GetClass()),
+			static_cast<int32>(PerfectMontageType));
 		return false;
 	}
 
-	DodgeMontageTask->OnCompleted.AddDynamic(this, &UADGameplayAbility_Dodge::HandleDodgeMontageCompleted);
-	DodgeMontageTask->OnInterrupted.AddDynamic(this, &UADGameplayAbility_Dodge::HandleDodgeMontageAborted);
-	DodgeMontageTask->OnCancelled.AddDynamic(this, &UADGameplayAbility_Dodge::HandleDodgeMontageAborted);
+	UAbilityTask_PlayMontageAndWait* NewMontageTask = CreateDodgeMontageTask(PerfectMontage);
+	if (NewMontageTask == nullptr)
+	{
+		UE_LOG(
+			LogActionDemo,
+			Error,
+			TEXT("[ActionDemo] Perfect dodge triggered but ability %s failed to create Montage task for %s."),
+			*GetNameSafe(GetClass()),
+			*GetNameSafe(PerfectMontage));
+		return false;
+	}
+
+	// 先终止旧任务再激活新 Montage，避免旧任务的中断回调结束本次完美闪避；动画通知另由 Montage 来源校验隔离。
+	if (DodgeMontageTask != nullptr)
+	{
+		DodgeMontageTask->EndTask();
+	}
+	ActiveDodgeMontageType = PerfectMontageType;
+	ActiveDodgeMontage = PerfectMontage;
+	bDodgeFinishedReceived = false;
+	DodgeMontageTask = NewMontageTask;
+	DodgeMontageTask->ReadyForActivation();
 	return true;
 }
 
@@ -446,12 +500,20 @@ void UADGameplayAbility_Dodge::HandleDodgeFinishedEvent(FGameplayEventData Paylo
 
 void UADGameplayAbility_Dodge::HandlePerfectDodgeEvent(FGameplayEventData Payload)
 {
-	if (bIsAbilityEnding || bPerfectDodgeTriggered)
+	const AActor* AvatarActor = GetAvatarActorFromActorInfo();
+	const UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+	const bool bPerfectWindowActive = bPerfectDodgeTagAdded
+		&& ASC != nullptr
+		&& ASC->HasMatchingGameplayTag(ADGameplayTags::State_Dodge_Perfect);
+	if (bIsAbilityEnding
+		|| bPerfectDodgeTriggered
+		|| !IsValidPerfectDodgeEvent(Payload, AvatarActor, bPerfectWindowActive))
 	{
 		return;
 	}
 
 	bPerfectDodgeTriggered = true;
+	TryPromoteToPerfectDodgeMontage();
 	K2_OnPerfectDodgeTriggered(Payload);
 }
 

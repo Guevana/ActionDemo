@@ -41,7 +41,7 @@ StateTree 与 AnimBP 只读这些标签判断当前形态：用 `OwnedGameplayTa
 
 通过资格检查不代表可以绕过动作取消规则。ASC 仍在取消旧动作前完成目标 Ability 的资格与 Commit 级只读预检；任一预检失败时不取消当前动作，也不消费匹配的缓冲输入。
 
-`SuccessfulCommitRules` 描述 Ability 释放成功（`CommitAbility` 返回成功）后立即发生的条件化 GE 变更；后续取消或中断不会回滚。未 Commit、Commit 失败不执行，同一次激活重复 Commit 也只执行一次。`SuccessfulEndRules` 描述 Ability 正常结束后才发生的变更；取消、Commit 失败和异常结束不执行。攻击 Ability 额外提供 `SuccessfulHitRules`，只接受当前 Avatar、精确 ActionTag 和 Action Serial 均匹配的有效命中确认；迟到命中、其他动作命中与完美闪避不会结算。三类规则都会先基于修改前的 ASC 状态冻结本次全部命中规则，再按配置顺序移除和应用 GE，避免前一条规则改变后一条资格。应用 GE 使用当前 Ability Level，并把 Avatar 设为 SourceObject。
+`SuccessfulCommitRules` 描述 Ability 释放成功（`CommitAbility` 返回成功）后立即发生的条件化 GE 变更；后续取消或中断不会回滚。未 Commit、Commit 失败不执行，同一次激活重复 Commit 也只执行一次。`SuccessfulEndRules` 描述 Ability 正常结束后才发生的变更；取消、Commit 失败和异常结束不执行。攻击 Ability 额外提供 `SuccessfulHitRules`，只接受当前 Avatar、精确 ActionTag 和 Action Serial 均匹配的有效命中确认；迟到命中、其他动作命中与完美闪避不会结算。同一 Action Serial 即使包含多个命中窗口或命中多个目标，也只在首次有效命中时结算一次整组命中规则；各目标的伤害确认不受影响。三类规则都会先基于修改前的 ASC 状态冻结本次全部命中规则，再按配置顺序移除和应用 GE，避免前一条规则改变后一条资格。应用 GE 使用当前 Ability Level，并把 Avatar 设为 SourceObject。
 
 Feixue 首期接线契约如下，资产配置与 PIE 结果仍以 [当前能力](../reference/capabilities.md) 和 [测试与资产校验](../reference/testing.md) 为准：
 
@@ -96,13 +96,15 @@ Burst 形态首期机制同样由 Feixue AttributeSet 与即时 GE 驱动：
 
 ## 闪避
 
-`Input.Dodge` 直接激活 `UADGameplayAbility_Dodge`；能否打断当前攻击由当前攻击的 `CancelRules` 决定。激活时优先从 `PendingMovementInputVector` 捕获方向；若该输入已在本帧被 CharacterMovement 消费，则回退到 `LastMovementInputVector`。有输入则转向输入方向并选前向 Montage，两者都为空才保持朝向并选后向 Montage。普通/完美由激活瞬间的可扩展判定组成四类 Montage；当前可靠运行链只选择并配置普通前/后类型，完美类型保留接口，后续接入受击前判定信号。Ability 维护 `Status.Invincible` 与 `State.Dodge.Perfect` 两个独立计时窗口，完美命中事件只触发表现回调，不在运行中切换 Montage。
+`Input.Dodge` 直接激活 `UADGameplayAbility_Dodge`；能否打断当前攻击由当前攻击的 `CancelRules` 决定。激活时优先从 `PendingMovementInputVector` 捕获方向；若该输入已在本帧被 CharacterMovement 消费，则回退到 `LastMovementInputVector`。有输入则转向输入方向并选普通前向 Montage，两者都为空才保持朝向并选普通后向 Montage。Ability 维护 `Status.Invincible` 与 `State.Dodge.Perfect` 两个独立计时窗口；实际命中候选在伤害请求前命中 Perfect 窗口时，`CombatComponent` 改发 `Event.Defense.PerfectDodge` 并停止普通命中链，Dodge 校验事件标签、当前 Avatar、来源动作与仍有效的窗口后，按激活时冻结的方向把当前 Montage 提升为完美前向或后向类型。提升不重新 Commit、不改变朝向，也不重启两个窗口；同一次 Dodge 只切换和回调一次，后续命中仍按窗口规则免伤。
 
-闪避 Montage 以 `AD Dodge Finished` 标记闪避段与站定段的分界。Ability 校验 `Event.Dodge.Finished` 携带的来源 Montage：通知时有移动输入则淡出并衔接移动，无输入则继续播放站定段；站定期间首次出现移动输入也会立即退出，完整播放则在 Montage 自然结束时结束 Ability。Montage 未经过该通知便播完时记 Error 并保持 Ability 活跃，避免错误时机被静默接受。
+四类闪避 Montage 都以 `AD Dodge Finished` 标记闪避段与站定段的分界。运行中提升时先终止旧 Montage Task 的委托，再由完美 Montage 重新持有完成生命周期；旧 Montage 的迟到通知会因来源不匹配被忽略。通知时有移动输入则淡出并衔接移动，无输入则继续播放站定段；站定期间首次出现移动输入也会立即退出，完整播放则在 Montage 自然结束时结束 Ability。Montage 未经过该通知便播完时记 Error 并保持 Ability 活跃，避免错误时机被静默接受。
 
 ## 锁敌与锁定控制
 
-`UADGA_Target_Lock` 按 `Input.LockTarget` 切换；`TargetingComponent.CurrentTarget` 是唯一目标事实（半径/视角/距离/遮挡评分）。`LockOnControlComponent` 消费目标：Yaw 插值朝向、启动低 OrderKey 的 `UADLockOnFramingCameraNode` Global Modifier Rig，并在锁定 Tick 将目标 Actor 中心写入 Rig 根节点 `Target Location` 引用的 Camera Variable。节点在 Build 阶段把该变量注册为共享数据，组件首次写入时也会补注册，确保 Global Modifier 可读取它；节点只在目标中心越出屏幕安全区 X=30%–70% / Y=32%–68% 时将其硬钳回最近边界，区内不修正、无需回中。镜头围绕玩家 Pawn 的 `ActorLocation` 进行轨道旋转，保持玩家相对画面位置，锁敌只叠加 Yaw/Pitch 而不产生 Roll。该节点相对本次锁定起点把自动 Pitch 累积偏移限制为 ±20°，到达上限后仅保留 Yaw 修正。切换目标会重启 Rig 以重置该累计值；解锁、目标失效、角色死亡和 EndPlay 均立即停 Rig 并清变量。锁敌 Rig 位于 Global 层且默认 `OrderKey=-100`，动作 `AD Camera Frame` 使用更高 OrderKey 时可临时覆盖构图，Visual 层仍最后求值。组件优先使用蓝图配置的 Rig；配置为空或 Rig 根节点不是该自定义节点时，会创建等价的运行时 Rig，确保不会退回 `AimAtActor`。Controller 仍切换 Free/LockOn 移动模式（LockOn 下 W/S 沿目标方向、A/D 切线横移），攻击 Commit 仍按 ActionData 配置把锁定目标写入 Motion Warping 的 `AttackTarget`。
+`UADGA_Target_Lock` 按 `Input.LockTarget` 切换；`TargetingComponent.CurrentTarget` 是唯一目标事实（半径/视角/距离/遮挡评分）。`LockOnControlComponent` 消费目标：Yaw 插值朝向、启动低 OrderKey 的 `UADLockOnFramingCameraNode` Global Modifier Rig，并在锁定 Tick 将目标 Actor 中心写入 Rig 根节点 `Target Location` 引用的 Camera Variable。节点在 Build 阶段把该变量注册为共享数据，组件首次写入时也会补注册，确保 Global Modifier 可读取它。Controller 仅在 LockOn 且角色 ASC 不持有 `State.Sprint`（普通 Walk）时使用锁定输入映射：以 `PlayerCameraManager` 最终输出镜头的水平 Forward/Right 为坐标系，近距离只从世界移动向量中剔除朝目标分量，保留横移和后退。Sprint 活跃期无论是否锁定，都以最终输出镜头而非 `ControlRotation` 计算水平 Forward/Right，且不应用锁敌贴身约束；锁定时同时停止面向目标并启用 `bOrientRotationToMovement`，让角色朝实际输入/加速度方向旋转。目标事实和 Camera Rig 保持运行，松开 Sprint 后自动恢复锁定映射与面向目标。
+
+锁敌节点先约束镜头位于玩家背离目标的一侧，再处理屏幕安全区：镜头相对“玩家→目标”的反方向偏差超过 45° 后以最大 240°/s 渐进绕玩家追随，超过 75° 时当帧钳回硬边界；水平距离小于 50 cm 时复用最后稳定连线，避免重合点方向翻转。随后只有目标中心越出 X=30%–70% / Y=32%–68% 时才将其硬钳回最近边界，区内不回中；安全区 Yaw 也不得突破后方硬边界。镜头围绕玩家 Pawn 的 `ActorLocation` 轨道旋转，锁敌只叠加 Yaw/Pitch 而不产生 Roll；自动 Pitch 相对本次锁定起点限制为 ±20°，饱和后仍保留 Yaw。切换目标会重启 Rig 并清累计状态；解锁、目标失效、角色死亡和 EndPlay 均立即停 Rig 并清变量。锁敌 Rig 位于 Global 层且默认 `OrderKey=-100`，动作 `AD Camera Frame` 使用更高 OrderKey 时可临时覆盖构图。组件配置无效时创建等价运行时 Rig，不退回 `AimAtActor`；攻击 Commit 仍按 ActionData 把锁定目标写入 Motion Warping 的 `AttackTarget`。
 
 锁敌在整个期间独立持有 Look 输入锁；`AD Camera Frame` 的特写冻结是另一理由，两者任一存在时都忽略手动 Look。因此大招镜头结束不会解除锁敌输入锁。动作 Rig 的 OrderKey 更高，可临时覆盖安全区构图以服务表现，不保证该窗口内目标仍在安全区。
 

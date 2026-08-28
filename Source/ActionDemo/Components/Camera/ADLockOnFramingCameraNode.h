@@ -35,6 +35,22 @@ public:
 	UPROPERTY(EditAnywhere, Category="Lock-On", meta=(ClampMin="0.0", UIMin="0.0"))
 	double MaxPitchOffset = 20.0;
 
+	/** 镜头偏离玩家背向目标方向超过该角度后开始渐进换侧。 */
+	UPROPERTY(EditAnywhere, Category="Lock-On|Rear Constraint", meta=(ClampMin="0.0", ClampMax="179.0"))
+	double RearFollowStartAngle = 45.0;
+
+	/** 镜头相对玩家背向目标方向允许的最大偏差；必须小于 90 度才能保持镜头在玩家后方。 */
+	UPROPERTY(EditAnywhere, Category="Lock-On|Rear Constraint", meta=(ClampMin="0.0", ClampMax="89.0"))
+	double MaxRearDeviationAngle = 75.0;
+
+	/** 后方软约束的最大水平跟随速度（度/秒）。 */
+	UPROPERTY(EditAnywhere, Category="Lock-On|Rear Constraint", meta=(ClampMin="0.0", UIMin="0.0"))
+	double RearFollowYawSpeed = 240.0;
+
+	/** 小于该水平距离时复用最后一个稳定的玩家到目标方向，避免重合点翻转。 */
+	UPROPERTY(EditAnywhere, Category="Lock-On|Rear Constraint", meta=(ClampMin="0.0", UIMin="0.0"))
+	double StableRearReferenceMinDistance = 50.0;
+
 protected:
 	virtual void OnBuild(FCameraObjectBuildContext& BuildContext) override;
 	virtual FCameraNodeEvaluatorPtr OnBuildEvaluator(FCameraNodeEvaluatorBuilder& Builder) const override;

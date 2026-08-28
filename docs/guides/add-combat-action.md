@@ -32,9 +32,9 @@
 - 持续窗口或解锁资格加入 `RequiredActiveEffects` / `BlockedActiveEffects`；Required 可选 All/Any，GE 类匹配包含派生类。
 - Ability 在 Commit 成功时就应产生、且后续中断不回滚的资源或窗口变更，配置在有序 `SuccessfulCommitRules`。
 - 正常完成后才发生的资源、窗口或解锁变更配置在有序 `SuccessfulEndRules`。每条规则可带同样的条件，并列出先移除、后应用到自身的 GE。不要在 Montage 蓝图事件或 StateTree 转移中复制这些结算。
-- 攻击每次确认命中后发生的变化配置在 `SuccessfulHitRules`。公共攻击基类会校验来源 Avatar、精确 ActionTag 与 Action Serial；不要从动画蓝图或伤害回调重复发放。规则按每个有效命中执行，因此多目标命中会分别结算。
+- 攻击首次确认命中后发生的变化配置在 `SuccessfulHitRules`。公共攻击基类会校验来源 Avatar、精确 ActionTag 与 Action Serial，并按 Action Serial 去重；同一动作的多个命中窗口或多个目标只结算一次整组规则，但不会阻止各目标正常受击。不要从动画蓝图或伤害回调重复发放。
 
-配置时保证 Attribute 有效、GE 类非空，且每条机制规则至少有一个应用或移除结果；否则资产校验会报 Error。Commit/结束规则每次激活各自只执行一次；命中规则按每次有效命中执行。每个触发点都会先冻结整组命中结果，因此不能依赖同组前一条规则刚写入的事实触发后一条。Commit 规则在 Commit 成功后立即生效，结束规则只在非取消结束时生效。
+配置时保证 Attribute 有效、GE 类非空，且每条机制规则至少有一个应用或移除结果；否则资产校验会报 Error。Commit/结束规则每次激活各自只执行一次；命中规则在同一 Action Serial 的首次有效命中时执行。每个触发点都会先冻结整组命中结果，因此不能依赖同组前一条规则刚写入的事实触发后一条。Commit 规则在 Commit 成功后立即生效，结束规则只在非取消结束时生效。
 
 新增角色专属资源时，从合适的通用 AttributeSet 派生角色 AttributeSet，并由该角色的 `CharacterDefinition.AttributeSetClass` 装配；资源增减使用 GE。临时资格使用无限或限时 GE 持有，必要时通过 GrantedTag 暴露给 StateTree、AnimBP、UI 和调试工具。不要把专属资源塞回共享玩家属性集。
 

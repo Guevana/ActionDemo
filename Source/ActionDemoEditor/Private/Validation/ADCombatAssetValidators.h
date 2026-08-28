@@ -42,7 +42,7 @@ protected:
 	virtual EDataValidationResult ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context) override;
 };
 
-/** Ability 蓝图校验：按实际派生类检查 Jump、普通空攻和下落攻击协议。 */
+/** Ability 蓝图校验：按实际派生类检查 Dodge、Jump、普通空攻和下落攻击协议。 */
 UCLASS()
 class UADAssetValidator_GameplayAbilityBlueprint : public UEditorValidatorBase
 {

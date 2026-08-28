@@ -1,5 +1,7 @@
 #include "Game/ADPlayerController.h"
 
+#include "Game/ADPlayerMovementMath.h"
+
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "Character/Base/ADCharacterBase.h"
@@ -8,12 +10,13 @@
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Components/StateTreeComponent.h"
+#include "Core/Tags/ADGameplayTags.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Input/Data/ADInputConfigData.h"
 #include "InputAction.h"
-#include "Math/RotationMatrix.h"
 #include "GameplayEffect.h"
+#include "Camera/PlayerCameraManager.h"
 #include "UI/ADCombatUIViewModel.h"
 #include "UI/Widgets/ADCombatHUDWidget.h"
 
@@ -391,20 +394,27 @@ void AADPlayerController::Ability_HandleMoveInput(
 		CombatComponent->StopResidualActionMontage();
 	}
 
-	switch (PlayerMovementMode)
+	const UADAbilitySystemComponent* AbilitySystemComponent = PlayerCharacter->GetADAbilitySystemComponent();
+	const bool bIsSprinting = AbilitySystemComponent != nullptr
+		&& AbilitySystemComponent->HasMatchingGameplayTag(ADGameplayTags::State_Sprint);
+	if (bIsSprinting)
 	{
-	case EADPlayerMovementMode::LockOn:
+		// Sprint 始终以 GCS 最终输出镜头建立前/右轴，不使用可能已与画面分离的 ControlRotation。
+		HandleOutputCameraRelativeMoveInput(PlayerCharacter, MovementInput);
+		return;
+	}
+
+	if (FADPlayerMovementMath::ShouldUseLockOnWalkControl(
+		PlayerMovementMode == EADPlayerMovementMode::LockOn,
+		bIsSprinting))
+	{
 		if (TryHandleLockOnMoveInput(PlayerCharacter, MovementInput))
 		{
 			return;
 		}
-		break;
-
-	case EADPlayerMovementMode::Free:
-	default:
-		break;
 	}
 
+	// Sprint 只绕过锁定输入映射；锁定目标、角色朝向与 Camera Rig 生命周期保持不变。
 	HandleFreeMoveInput(PlayerCharacter, MovementInput);
 }
 
@@ -424,6 +434,35 @@ void AADPlayerController::HandleFreeMoveInput(AADPlayerCharacter* PlayerCharacte
 	PlayerCharacter->AddMovementInput(RightDirection, MovementInput.X);
 }
 
+void AADPlayerController::HandleOutputCameraRelativeMoveInput(
+	AADPlayerCharacter* PlayerCharacter,
+	const FVector2D& MovementInput)
+{
+	ApplyWorldMovementInput(PlayerCharacter, BuildOutputCameraRelativeWorldInput(MovementInput));
+}
+
+FVector AADPlayerController::BuildOutputCameraRelativeWorldInput(const FVector2D& MovementInput) const
+{
+	const FRotator CameraRotation = IsValid(PlayerCameraManager)
+		? PlayerCameraManager->GetCameraRotation()
+		: GetControlRotation();
+	return FADPlayerMovementMath::BuildCameraRelativeWorldInput(MovementInput, CameraRotation.Yaw);
+}
+
+void AADPlayerController::ApplyWorldMovementInput(AADPlayerCharacter* PlayerCharacter, const FVector& WorldInput)
+{
+	if (PlayerCharacter == nullptr)
+	{
+		return;
+	}
+
+	const double InputMagnitude = WorldInput.Size();
+	if (InputMagnitude > UE_DOUBLE_SMALL_NUMBER)
+	{
+		PlayerCharacter->AddMovementInput(WorldInput / InputMagnitude, InputMagnitude);
+	}
+}
+
 bool AADPlayerController::TryHandleLockOnMoveInput(AADPlayerCharacter* PlayerCharacter, const FVector2D& MovementInput)
 {
 	if (PlayerCharacter == nullptr)
@@ -438,28 +477,16 @@ bool AADPlayerController::TryHandleLockOnMoveInput(AADPlayerCharacter* PlayerCha
 		return false;
 	}
 
-	FVector ToTarget = TargetActor->GetActorLocation() - PlayerCharacter->GetActorLocation();
-	ToTarget.Z = 0.0f;
+	// 锁敌移动以玩家当前实际看到的镜头为准；动作 Rig 改变视角时输入坐标也同步变化。
+	FVector WorldInput = BuildOutputCameraRelativeWorldInput(MovementInput);
+	WorldInput = FADPlayerMovementMath::ConstrainCloseRangeMove(
+		WorldInput,
+		PlayerCharacter->GetActorLocation(),
+		TargetActor->GetActorLocation(),
+		LockOnMovementModeParams.MinTargetDistance,
+		LockOnMovementModeParams.bAllowForwardMoveAtCloseRange);
 
-	if (ToTarget.IsNearlyZero())
-	{
-		return true;
-	}
-
-	const float TargetDistance = ToTarget.Size();
-	const FVector ForwardToTarget = ToTarget / TargetDistance;
-	const FVector RightAroundTarget = FVector::CrossProduct(FVector::UpVector, ForwardToTarget).GetSafeNormal();
-	const bool bIsForwardInput = MovementInput.Y > 0.0f;
-	const bool bCanMoveForward = !bIsForwardInput ||
-		LockOnMovementModeParams.bAllowForwardMoveAtCloseRange ||
-		TargetDistance > LockOnMovementModeParams.MinTargetDistance;
-
-	if (bCanMoveForward)
-	{
-		PlayerCharacter->AddMovementInput(ForwardToTarget, MovementInput.Y);
-	}
-
-	PlayerCharacter->AddMovementInput(RightAroundTarget, MovementInput.X);
+	ApplyWorldMovementInput(PlayerCharacter, WorldInput);
 	return true;
 }
 

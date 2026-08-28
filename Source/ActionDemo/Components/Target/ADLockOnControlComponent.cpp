@@ -1,5 +1,6 @@
 #include "Components/Target/ADLockOnControlComponent.h"
 
+#include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Character/Player/ADPlayerCharacter.h"
 #include "Components/Camera/ADLockOnFramingCameraNode.h"
@@ -9,7 +10,9 @@
 #include "Core/CameraRigAsset.h"
 #include "Core/CameraVariableAssets.h"
 #include "Core/CameraVariableTable.h"
+#include "Core/Tags/ADGameplayTags.h"
 #include "Game/ADPlayerController.h"
+#include "Game/ADPlayerMovementMath.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameplayCameraComponent.h"
@@ -66,9 +69,14 @@ void UADLockOnControlComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		return;
 	}
 
+	const bool bIsSprinting = IsOwnerSprinting();
 	if (bFaceTargetWhileLocked)
 	{
-		UpdateFacingRotation(DeltaTime, CurrentTarget);
+		ApplyLockMovementRotationSettings(bIsSprinting);
+		if (FADPlayerMovementMath::ShouldUseLockOnWalkControl(true, bIsSprinting))
+		{
+			UpdateFacingRotation(DeltaTime, CurrentTarget);
+		}
 	}
 
 	UpdateLockOnTargetLocation(CurrentTarget);
@@ -96,7 +104,7 @@ void UADLockOnControlComponent::StartLockControl()
 	if (bFaceTargetWhileLocked)
 	{
 		CacheMovementRotationSettings();
-		ApplyLockMovementRotationSettings();
+		ApplyLockMovementRotationSettings(IsOwnerSprinting());
 	}
 
 	ApplyControllerMovementMode(TargetingComponent != nullptr ? TargetingComponent->CurrentTarget : nullptr);
@@ -153,7 +161,7 @@ void UADLockOnControlComponent::CacheMovementRotationSettings()
 	}
 }
 
-void UADLockOnControlComponent::ApplyLockMovementRotationSettings() const
+void UADLockOnControlComponent::ApplyLockMovementRotationSettings(bool bOrientToMovement) const
 {
 	if (!bFaceTargetWhileLocked || !bOverrideMovementRotation || OwnerCharacter == nullptr)
 	{
@@ -162,9 +170,19 @@ void UADLockOnControlComponent::ApplyLockMovementRotationSettings() const
 
 	if (UCharacterMovementComponent* MovementComponent = OwnerCharacter->GetCharacterMovement())
 	{
-		MovementComponent->bOrientRotationToMovement = false;
+		// Walk 由组件手动朝向锁定目标；Sprint 则交还 CharacterMovement 朝实际输入/加速度旋转。
+		MovementComponent->bOrientRotationToMovement = bOrientToMovement;
 		MovementComponent->bUseControllerDesiredRotation = false;
 	}
+}
+
+bool UADLockOnControlComponent::IsOwnerSprinting() const
+{
+	const UADAbilitySystemComponent* AbilitySystemComponent = OwnerCharacter != nullptr
+		? OwnerCharacter->GetADAbilitySystemComponent()
+		: nullptr;
+	return AbilitySystemComponent != nullptr
+		&& AbilitySystemComponent->HasMatchingGameplayTag(ADGameplayTags::State_Sprint);
 }
 
 void UADLockOnControlComponent::RestoreMovementRotationSettings()

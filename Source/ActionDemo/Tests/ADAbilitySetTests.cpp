@@ -397,6 +397,7 @@ bool FADAbilityMechanicConditionsTest::RunTest(const FString& Parameters)
 	UADGameplayAbility_AttackBase* AttackAbility = GetMutableDefault<UADGameplayAbility_AttackBase>();
 	const FGameplayTag SavedAttackTag = AttackAbility->AbilityTag;
 	const int32 SavedActionSerial = AttackAbility->RegisteredActionSerial;
+	const int32 SavedSuccessfulHitRulesAppliedActionSerial = AttackAbility->SuccessfulHitRulesAppliedActionSerial;
 	const bool bSavedCombatStateRegistered = AttackAbility->bCombatStateRegistered;
 	AttackAbility->AbilityTag = ADGameplayTags::Ability_BurstAttack_1;
 	AttackAbility->RegisteredActionSerial = 42;
@@ -413,8 +414,14 @@ bool FADAbilityMechanicConditionsTest::RunTest(const FString& Parameters)
 	HitData.SourceActionSerial = 42;
 	HitData.SourceActionTag = ADGameplayTags::Ability_BurstAttack_2;
 	TestFalse(TEXT("其他动作 Tag 的命中不得匹配"), AttackAbility->IsMatchingSuccessfulHit(HitData, Character));
+	AttackAbility->SuccessfulHitRulesAppliedActionSerial = INDEX_NONE;
+	TestTrue(TEXT("同一动作首次有效命中应领取命中规则结算权"), AttackAbility->TryClaimSuccessfulHitRulesForCurrentAction());
+	TestFalse(TEXT("同一 Action Serial 的后续命中不得重复结算命中规则"), AttackAbility->TryClaimSuccessfulHitRulesForCurrentAction());
+	AttackAbility->RegisteredActionSerial = 43;
+	TestTrue(TEXT("新 Action Serial 应允许再次结算命中规则"), AttackAbility->TryClaimSuccessfulHitRulesForCurrentAction());
 	AttackAbility->AbilityTag = SavedAttackTag;
 	AttackAbility->RegisteredActionSerial = SavedActionSerial;
+	AttackAbility->SuccessfulHitRulesAppliedActionSerial = SavedSuccessfulHitRulesAppliedActionSerial;
 	AttackAbility->bCombatStateRegistered = bSavedCombatStateRegistered;
 
 	FADAbilityConditionSet InvalidConditions;
@@ -467,6 +474,31 @@ bool FADDodgeMontageSelectionTest::RunTest(const FString& Parameters)
 		TEXT("无移动输入的完美闪避应选择后向 Montage"),
 		UADGameplayAbility_Dodge::ResolveDodgeMontageType(false, true),
 		EADDodgeMontageType::PerfectBackward);
+
+	UWorld* TestWorld = UWorld::CreateWorld(EWorldType::Game, false);
+	AADCharacterBase* Avatar = TestWorld->SpawnActor<AADCharacterBase>();
+	AADCharacterBase* Instigator = TestWorld->SpawnActor<AADCharacterBase>();
+	FGameplayEventData PerfectEvent;
+	PerfectEvent.EventTag = ADGameplayTags::Event_Defense_PerfectDodge;
+	PerfectEvent.Instigator = Instigator;
+	PerfectEvent.Target = Avatar;
+	PerfectEvent.InstigatorTags.AddTag(ADGameplayTags::Ability_CommonAttack_1);
+	TestTrue(
+		TEXT("来源、目标和窗口均匹配时应接受完美闪避事件"),
+		UADGameplayAbility_Dodge::IsValidPerfectDodgeEvent(PerfectEvent, Avatar, true));
+	TestFalse(
+		TEXT("Perfect 窗口结束后必须拒绝迟到事件"),
+		UADGameplayAbility_Dodge::IsValidPerfectDodgeEvent(PerfectEvent, Avatar, false));
+	PerfectEvent.Target = Instigator;
+	TestFalse(
+		TEXT("目标不匹配的完美闪避事件必须被拒绝"),
+		UADGameplayAbility_Dodge::IsValidPerfectDodgeEvent(PerfectEvent, Avatar, true));
+	PerfectEvent.Target = Avatar;
+	PerfectEvent.InstigatorTags.Reset();
+	TestFalse(
+		TEXT("缺少来源动作标签的完美闪避事件必须被拒绝"),
+		UADGameplayAbility_Dodge::IsValidPerfectDodgeEvent(PerfectEvent, Avatar, true));
+	TestWorld->DestroyWorld(false);
 	return true;
 }
 

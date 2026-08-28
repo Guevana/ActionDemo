@@ -28,16 +28,34 @@ namespace UE::Cameras
 				return;
 			}
 
-			// 先应用已累计的偏移；本帧所有投影都以实际输出镜头为基准。
-			// 旋转围绕玩家位置进行，从而保持玩家在镜头中的相对构图位置。
-			FCameraPose LastShotPose = OutResult.CameraPose;
-			ApplyPanningAroundPlayer(LastShotPose, ResolvePlayerPivot(Params, OutResult.CameraPose));
+			const APawn* PlayerPawn = ResolvePlayerPawn(Params);
+			const FVector3d PlayerPivot = PlayerPawn != nullptr
+				? FVector3d(PlayerPawn->GetActorLocation())
+				: OutResult.CameraPose.GetTarget();
 
-			const FMatrix ViewProjectionMatrix = FCameraPoseMath::BuildViewProjectionMatrix(LastShotPose, Params.EvaluationContext);
-			const TOptional<FVector2d> ProjectedScreenPosition =
-				FCameraPoseMath::ProjectToScreen(ViewProjectionMatrix, TargetLocation, true);
+			// 先读取当前构图，为 180 度等距换侧提供稳定方向；投影失败仍会先执行世界空间后方约束。
+			FCameraPose LastShotPose = OutResult.CameraPose;
+			ApplyPanningAroundPlayer(LastShotPose, PlayerPivot);
+			const TOptional<FVector2d> InitialScreenPosition = ProjectTarget(LastShotPose, Params, TargetLocation);
+			const double PreferredTurnSign = ResolvePreferredTurnSign(InitialScreenPosition);
+
+			ApplyRearConstraint(
+				Params.DeltaTime,
+				*Node,
+				PlayerPawn,
+				PlayerPivot,
+				TargetLocation,
+				OutResult.CameraPose,
+				PreferredTurnSign);
+
+			LastShotPose = OutResult.CameraPose;
+			ApplyPanningAroundPlayer(LastShotPose, PlayerPivot);
+
+			const TOptional<FVector2d> ProjectedScreenPosition = ProjectTarget(LastShotPose, Params, TargetLocation);
 			if (!ProjectedScreenPosition.IsSet())
 			{
+				// 即使基础 Rig 暂时把目标放到投影面后方，世界空间后方约束仍必须输出。
+				ApplyPanningAroundPlayer(OutResult.CameraPose, PlayerPivot);
 				return;
 			}
 			const FVector2d ScreenPosition = ProjectedScreenPosition.GetValue();
@@ -65,11 +83,20 @@ namespace UE::Cameras
 					Node->MaxPitchOffset);
 			}
 
-			ApplyPanningAroundPlayer(OutResult.CameraPose, ResolvePlayerPivot(Params, OutResult.CameraPose));
+			// 屏幕安全区的水平修正也不能把镜头推出玩家后方硬边界。
+			ApplyRearConstraint(
+				0.0,
+				*Node,
+				PlayerPawn,
+				PlayerPivot,
+				TargetLocation,
+				OutResult.CameraPose,
+				PreferredTurnSign);
+			ApplyPanningAroundPlayer(OutResult.CameraPose, PlayerPivot);
 		}
 
 	private:
-		FVector3d ResolvePlayerPivot(const FCameraNodeEvaluationParams& Params, const FCameraPose& CameraPose) const
+		const APawn* ResolvePlayerPawn(const FCameraNodeEvaluationParams& Params) const
 		{
 			if (Params.EvaluationContext.IsValid())
 			{
@@ -77,13 +104,105 @@ namespace UE::Cameras
 				{
 					if (const APawn* PlayerPawn = PlayerController->GetPawn())
 					{
-						return PlayerPawn->GetActorLocation();
+						return PlayerPawn;
 					}
 				}
 			}
 
-			// 编辑器预览没有 PlayerController 时，退回基础镜头的目标点，避免再绕世界原点旋转。
-			return CameraPose.GetTarget();
+			return nullptr;
+		}
+
+		TOptional<FVector2d> ProjectTarget(
+			const FCameraPose& CameraPose,
+			const FCameraNodeEvaluationParams& Params,
+			const FVector3d& TargetLocation) const
+		{
+			const FMatrix ViewProjectionMatrix = FCameraPoseMath::BuildViewProjectionMatrix(CameraPose, Params.EvaluationContext);
+			return FCameraPoseMath::ProjectToScreen(ViewProjectionMatrix, TargetLocation, true);
+		}
+
+		double ResolvePreferredTurnSign(const TOptional<FVector2d>& ScreenPosition) const
+		{
+			if (!FMath::IsNearlyZero(LastRearTurnSign))
+			{
+				return LastRearTurnSign;
+			}
+			if (ScreenPosition.IsSet() && !FMath::IsNearlyEqual(ScreenPosition->X, 0.5, UE_DOUBLE_SMALL_NUMBER))
+			{
+				return ScreenPosition->X < 0.5 ? -1.0 : 1.0;
+			}
+			return 1.0;
+		}
+
+		FVector2d ResolvePlayerToTargetDirection(
+			const UADLockOnFramingCameraNode& Node,
+			const APawn* PlayerPawn,
+			const FVector3d& PlayerPivot,
+			const FVector3d& TargetLocation)
+		{
+			const FVector2d ToTarget(TargetLocation.X - PlayerPivot.X, TargetLocation.Y - PlayerPivot.Y);
+			FVector2d FallbackDirection(1.0, 0.0);
+			if (PlayerPawn != nullptr)
+			{
+				const FVector Forward = PlayerPawn->GetActorForwardVector();
+				FallbackDirection = FVector2d(Forward.X, Forward.Y);
+			}
+
+			bool bAcceptedCurrentDirection = false;
+			const FVector2d ResolvedDirection = FADLockOnFramingMath::ResolveStableRearReferenceDirection(
+				ToTarget,
+				Node.StableRearReferenceMinDistance,
+				LastStablePlayerToTargetDirection,
+				bHasStablePlayerToTargetDirection,
+				FallbackDirection,
+				bAcceptedCurrentDirection);
+			if (bAcceptedCurrentDirection)
+			{
+				LastStablePlayerToTargetDirection = ResolvedDirection;
+				bHasStablePlayerToTargetDirection = true;
+			}
+			return ResolvedDirection;
+		}
+
+		void ApplyRearConstraint(
+			double DeltaTime,
+			const UADLockOnFramingCameraNode& Node,
+			const APawn* PlayerPawn,
+			const FVector3d& PlayerPivot,
+			const FVector3d& TargetLocation,
+			const FCameraPose& BaseCameraPose,
+			double PreferredTurnSign)
+		{
+			FCameraPose CurrentPose = BaseCameraPose;
+			ApplyPanningAroundPlayer(CurrentPose, PlayerPivot);
+			const FVector3d CameraOffset3d = CurrentPose.GetLocation() - PlayerPivot;
+			const FVector2d CameraOffset(CameraOffset3d.X, CameraOffset3d.Y);
+			if (CameraOffset.IsNearlyZero())
+			{
+				return;
+			}
+
+			const FVector2d PlayerToTarget = ResolvePlayerToTargetDirection(Node, PlayerPawn, PlayerPivot, TargetLocation);
+			const double CurrentCameraYaw = FADLockOnFramingMath::DirectionToYawDegrees(CameraOffset);
+			const double DesiredRearYaw = FADLockOnFramingMath::DirectionToYawDegrees(-PlayerToTarget);
+			const double RearYawCorrection = FADLockOnFramingMath::CalculateRearYawCorrection(
+				CurrentCameraYaw,
+				DesiredRearYaw,
+				DeltaTime,
+				Node.RearFollowStartAngle,
+				Node.MaxRearDeviationAngle,
+				Node.RearFollowYawSpeed,
+				PreferredTurnSign);
+			if (FMath::IsNearlyZero(RearYawCorrection))
+			{
+				return;
+			}
+
+			LastRearTurnSign = RearYawCorrection < 0.0 ? -1.0 : 1.0;
+			PanningRotation = FADLockOnFramingMath::AccumulateWithPitchLimit(
+				PanningRotation,
+				FRotator3d(0.0, RearYawCorrection, 0.0),
+				Node.MaxPitchOffset);
 		}
 
 		void ApplyPanningAroundPlayer(FCameraPose& CameraPose, const FVector3d& PivotLocation) const
@@ -106,6 +225,9 @@ namespace UE::Cameras
 
 		/** Evaluator 随 Rig 生命周期创建；重启 Rig 即重置本次锁敌的 Pitch 基准。 */
 		FRotator3d PanningRotation = FRotator3d::ZeroRotator;
+		FVector2d LastStablePlayerToTargetDirection = FVector2d::Zero();
+		double LastRearTurnSign = 0.0;
+		bool bHasStablePlayerToTargetDirection = false;
 	};
 
 	UE_DEFINE_CAMERA_NODE_EVALUATOR(FADLockOnFramingCameraNodeEvaluator)

@@ -11,8 +11,10 @@
 #include "AbilitySystem/Data/ADAbilitySet.h"
 #include "AbilitySystem/Data/ADCombatActionData.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimSequence.h"
 #include "Animation/Notifies/ADAnimNotify_AerialDescent.h"
 #include "Animation/Notifies/ADAnimNotify_AttackFinished.h"
+#include "Animation/Notifies/ADAnimNotify_DodgeFinished.h"
 #include "Animation/Notifies/ADAnimNotifyState_HitDetection.h"
 #include "Character/Data/ADCharacterDefinition.h"
 #include "Components/Combat/ADHitDetectionProfile.h"
@@ -22,6 +24,7 @@
 #include "Misc/DataValidation.h"
 #include "Misc/ScopeExit.h"
 #include "UObject/Package.h"
+#include "UObject/UnrealType.h"
 #include "Validation/ADCombatAssetValidators.h"
 
 namespace
@@ -58,6 +61,27 @@ void AddAttackFinishedNotify(UAnimMontage* Montage, float TriggerTime)
 	FAnimNotifyEvent& NotifyEvent = Montage->Notifies.AddDefaulted_GetRef();
 	NotifyEvent.Notify = NewObject<UADAnimNotify_AttackFinished>(Montage);
 	NotifyEvent.SetTime(TriggerTime);
+}
+
+void AddDodgeFinishedNotify(UAnimMontage* Montage, float TriggerTime)
+{
+	FAnimNotifyEvent& NotifyEvent = Montage->Notifies.AddDefaulted_GetRef();
+	NotifyEvent.Notify = NewObject<UADAnimNotify_DodgeFinished>(Montage);
+	NotifyEvent.SetTime(TriggerTime);
+}
+
+UAnimMontage* CreateTestDodgeMontage(UAnimSequence* Sequence, const bool bAddDodgeFinished)
+{
+	UAnimMontage* Montage = NewObject<UAnimMontage>();
+	FSlotAnimationTrack& SlotTrack = Montage->SlotAnimTracks.AddDefaulted_GetRef();
+	SlotTrack.SlotName = TEXT("FullBodySlot");
+	FAnimSegment& Segment = SlotTrack.AnimTrack.AnimSegments.AddDefaulted_GetRef();
+	Segment.SetAnimReference(Sequence);
+	if (bAddDodgeFinished)
+	{
+		AddDodgeFinishedNotify(Montage, 0.5f);
+	}
+	return Montage;
 }
 
 UADCombatActionData* CreateLandingAttackActionData()
@@ -282,6 +306,51 @@ bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 		const FADValidationResult Result = ValidateAbilityClass(UADGameplayAbility_Dodge::StaticClass());
 		TestEqual(TEXT("无效角色机制配置应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
 		TestTrue(TEXT("空 Attribute 与两类空成功规则应分别产生 Error"), Result.Errors >= 3);
+	}
+
+	{
+		UClass* FeixueDodgeClass = LoadObject<UClass>(
+			nullptr,
+			TEXT("/Game/ActionDemo/Characters/Feixue/GAS/GA_Feixue_Dodge.GA_Feixue_Dodge_C"));
+		UADGameplayAbility_Dodge* DodgeCDO = FeixueDodgeClass != nullptr
+			? Cast<UADGameplayAbility_Dodge>(FeixueDodgeClass->GetDefaultObject())
+			: nullptr;
+		FObjectProperty* PerfectForwardProperty = DodgeCDO != nullptr
+			? FindFProperty<FObjectProperty>(FeixueDodgeClass, TEXT("PerfectForwardDodgeMontage"))
+			: nullptr;
+		UAnimSequence* DodgeSequence = LoadObject<UAnimSequence>(
+			nullptr,
+			TEXT("/Game/ActionDemo/Characters/Feixue/Animations/Sequences/Locomotion/AS_Feixue_Move_Limit_F.AS_Feixue_Move_Limit_F"));
+		if (TestNotNull(TEXT("应能加载 Feixue Dodge CDO"), DodgeCDO)
+			&& TestNotNull(TEXT("应能反射完美前闪 Montage 属性"), PerfectForwardProperty)
+			&& TestNotNull(TEXT("应能加载完美前闪序列"), DodgeSequence))
+		{
+			UObject* SavedPerfectForward = PerfectForwardProperty->GetObjectPropertyValue_InContainer(DodgeCDO);
+			const bool bSavedRootMotion = DodgeSequence->bEnableRootMotion;
+			ON_SCOPE_EXIT
+			{
+				PerfectForwardProperty->SetObjectPropertyValue_InContainer(DodgeCDO, SavedPerfectForward);
+				DodgeSequence->bEnableRootMotion = bSavedRootMotion;
+			};
+
+			PerfectForwardProperty->SetObjectPropertyValue_InContainer(DodgeCDO, nullptr);
+			FADValidationResult Result = ValidateAbilityClass(FeixueDodgeClass);
+			TestEqual(TEXT("Dodge 蓝图缺完美 Montage 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+			TestTrue(TEXT("缺完美 Montage 应产生 Error"), Result.Errors >= 1);
+
+			PerfectForwardProperty->SetObjectPropertyValue_InContainer(
+				DodgeCDO,
+				CreateTestDodgeMontage(DodgeSequence, /*bAddDodgeFinished=*/false));
+			Result = ValidateAbilityClass(FeixueDodgeClass);
+			TestTrue(TEXT("Dodge Montage 缺 AD Dodge Finished 应产生 Error"), Result.Errors >= 1);
+
+			DodgeSequence->bEnableRootMotion = false;
+			PerfectForwardProperty->SetObjectPropertyValue_InContainer(
+				DodgeCDO,
+				CreateTestDodgeMontage(DodgeSequence, /*bAddDodgeFinished=*/true));
+			Result = ValidateAbilityClass(FeixueDodgeClass);
+			TestTrue(TEXT("Dodge Montage 序列未启用 Root Motion 应产生 Error"), Result.Errors >= 1);
+		}
 	}
 
 	{
