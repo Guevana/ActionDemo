@@ -17,12 +17,14 @@
 #include "Animation/Notifies/ADAnimNotify_AerialDescent.h"
 #include "Animation/Notifies/ADAnimNotify_AttackFinished.h"
 #include "Animation/Notifies/ADAnimNotify_DodgeFinished.h"
+#include "Animation/Notifies/ADAnimNotify_EnemyHitReaction.h"
 #include "Animation/Notifies/ADAnimNotifyState_HitDetection.h"
 #include "Animation/Notifies/ADAnimNotifyState_MotionWarping.h"
 #include "Components/Combat/ADCombatProjectile.h"
 #include "Components/Combat/ADHitDetectionProfile.h"
 #include "AnimNotifyState_MotionWarping.h"
 #include "Character/Data/ADCharacterDefinition.h"
+#include "Character/Enemy/ADEnemyHitReactionConfigData.h"
 #include "Engine/Blueprint.h"
 #include "Input/Data/ADInputConfigData.h"
 #include "RootMotionModifier.h"
@@ -486,6 +488,15 @@ EDataValidationResult UADAssetValidator_HitDetectionProfile::ValidateLoadedAsset
 	if (Profile->MaxPathError <= 0.0f || Profile->MaxSubstepsPerFrame < 1 || Profile->MaxSubstepsPerFrame > 16)
 	{
 		AddError(LOCTEXT("HitProfileSamplingInvalid", "Hit Detection Profile 的 MaxPathError 必须大于 0，MaxSubstepsPerFrame 必须在 1..16。"));
+	}
+	if (Profile->TargetReaction.bLaunchTarget
+		&& (Profile->TargetReaction.LaunchVelocity.ContainsNaN()
+			|| !FMath::IsFinite(Profile->TargetReaction.LaunchVelocity.X)
+			|| !FMath::IsFinite(Profile->TargetReaction.LaunchVelocity.Y)
+			|| !FMath::IsFinite(Profile->TargetReaction.LaunchVelocity.Z)
+			|| Profile->TargetReaction.LaunchVelocity.Z <= 0.0f))
+	{
+		AddError(LOCTEXT("HitProfileLaunchVelocityInvalid", "启用挑飞时 LaunchVelocity 必须是有限数值，且 Up(Z) 必须大于 0。"));
 	}
 
 	if (Profile->Mode == EADHitDetectionMode::WindowBoundProjectile)
@@ -1007,6 +1018,158 @@ EDataValidationResult UADAssetValidator_CombatUIConfig::ValidateLoadedAsset_Impl
 				LOCTEXT("InvalidUIAbilityBinding", "Abilities #{0} 必须具有唯一 ViewId、非空名称以及唯一且有效的 ActionTag。"),
 				FText::AsNumber(Index)));
 		}
+	}
+
+	if (!bAnyError)
+	{
+		AssetPasses(InAsset);
+	}
+	return bAnyError ? EDataValidationResult::Invalid : EDataValidationResult::Valid;
+}
+
+bool UADAssetValidator_EnemyHitReactionConfig::CanValidateAsset_Implementation(
+	const FAssetData& InAssetData,
+	UObject* InAsset,
+	FDataValidationContext& InContext) const
+{
+	return InAsset != nullptr && InAsset->IsA<UADEnemyHitReactionConfigData>();
+}
+
+EDataValidationResult UADAssetValidator_EnemyHitReactionConfig::ValidateLoadedAsset_Implementation(
+	const FAssetData& InAssetData,
+	UObject* InAsset,
+	FDataValidationContext& Context)
+{
+	const UADEnemyHitReactionConfigData* Config = CastChecked<UADEnemyHitReactionConfigData>(InAsset);
+	bool bAnyError = false;
+	const UAnimMontage* Montage = Config->ReactionMontage;
+	if (Montage == nullptr)
+	{
+		AssetFails(InAsset, LOCTEXT("MissingEnemyReactionMontage", "敌人受击配置缺少统一 ReactionMontage。"));
+		return EDataValidationResult::Invalid;
+	}
+
+	struct FSectionContract
+	{
+		FName Section;
+		EADEnemyHitReactionAnimationSignal Signal;
+		bool bHold;
+	};
+	const FSectionContract Contracts[] = {
+		{ Config->GroundHitSection, EADEnemyHitReactionAnimationSignal::GroundHitFinished, false },
+		{ Config->AirHoldSection, EADEnemyHitReactionAnimationSignal::None, true },
+		{ Config->AirHitSection, EADEnemyHitReactionAnimationSignal::AirHitFinished, false },
+		{ Config->LandingDownSection, EADEnemyHitReactionAnimationSignal::LandingDownFinished, false },
+		{ Config->DownedHoldSection, EADEnemyHitReactionAnimationSignal::None, true },
+		{ Config->DownedHitSection, EADEnemyHitReactionAnimationSignal::DownedHitFinished, false },
+		{ Config->GetUpSection, EADEnemyHitReactionAnimationSignal::GetUpFinished, false },
+	};
+	TSet<FName> UniqueSections;
+	const FSlotAnimationTrack* FullBodyTrack = Montage->SlotAnimTracks.FindByPredicate([](const FSlotAnimationTrack& Track)
+	{
+		return Track.SlotName == TEXT("FullBodySlot");
+	});
+	if (FullBodyTrack == nullptr || Montage->bEnableAutoBlendOut)
+	{
+		bAnyError = true;
+		AssetFails(InAsset, LOCTEXT("InvalidEnemyReactionMontageBase", "统一敌人反应 Montage 必须使用 FullBodySlot，并关闭 Auto Blend Out。"));
+	}
+	if (Montage->GetSkeleton() == nullptr)
+	{
+		bAnyError = true;
+		AssetFails(InAsset, LOCTEXT("MissingEnemyReactionMontageSkeleton", "统一敌人反应 Montage 必须绑定有效 Skeleton，否则运行时无法创建 Montage Instance。"));
+	}
+
+	for (const FSectionContract& Contract : Contracts)
+	{
+		if (Contract.Section.IsNone() || UniqueSections.Contains(Contract.Section))
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("DuplicateEnemyReactionSection", "敌人反应 Section 名为空或重复：{0}。"),
+				FText::FromName(Contract.Section)));
+			continue;
+		}
+		UniqueSections.Add(Contract.Section);
+
+		const int32 SectionIndex = Montage->GetSectionIndex(Contract.Section);
+		if (SectionIndex == INDEX_NONE)
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("MissingEnemyReactionSection", "统一敌人反应 Montage 缺少 Section：{0}。"),
+				FText::FromName(Contract.Section)));
+			continue;
+		}
+
+		const FCompositeSection& Section = Montage->CompositeSections[SectionIndex];
+		const bool bTopologyValid = Contract.bHold
+			? Section.NextSectionName == Contract.Section
+			: Section.NextSectionName.IsNone();
+		int32 MatchingNotifyCount = 0;
+		for (const FAnimNotifyEvent& NotifyEvent : Montage->Notifies)
+		{
+			if (const UADAnimNotify_EnemyHitReaction* Notify = Cast<UADAnimNotify_EnemyHitReaction>(NotifyEvent.Notify))
+			{
+				MatchingNotifyCount += Montage->GetSectionIndexFromPosition(NotifyEvent.GetTriggerTime()) == SectionIndex
+					&& Notify->Signal == Contract.Signal ? 1 : 0;
+			}
+		}
+		bool bHoldUsesSingleFramePose = true;
+		if (Contract.bHold)
+		{
+			const FAnimSegment* Segment = FullBodyTrack != nullptr
+				? FullBodyTrack->AnimTrack.GetSegmentAtTime(Section.GetTime() + KINDA_SMALL_NUMBER)
+				: nullptr;
+			const UAnimSequence* Sequence = Segment != nullptr ? Cast<UAnimSequence>(Segment->GetAnimReference()) : nullptr;
+			// SampledKeys 会把区间端点计入采样数；这里校验编辑事实源中的两枚相同 Pose 关键帧上限。
+			bHoldUsesSingleFramePose = Sequence != nullptr && Sequence->GetDataModel() != nullptr
+				&& Sequence->GetDataModel()->GetNumberOfKeys() <= 2;
+		}
+		if (FullBodyTrack != nullptr && Montage->GetSkeleton() != nullptr)
+		{
+			const FAnimSegment* Segment = FullBodyTrack->AnimTrack.GetSegmentAtTime(Section.GetTime() + KINDA_SMALL_NUMBER);
+			const UAnimSequenceBase* SegmentAnimation = Segment != nullptr ? Segment->GetAnimReference() : nullptr;
+			if (SegmentAnimation == nullptr || SegmentAnimation->GetSkeleton() != Montage->GetSkeleton())
+			{
+				bAnyError = true;
+				AssetFails(InAsset, FText::Format(
+					LOCTEXT("EnemyReactionSectionSkeletonMismatch", "敌人反应 Section {0} 的动画与统一 Montage Skeleton 不兼容。"),
+					FText::FromName(Contract.Section)));
+			}
+		}
+		const bool bNotifyValid = Contract.bHold ? MatchingNotifyCount == 0 : MatchingNotifyCount == 1;
+		if (!bTopologyValid)
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("InvalidEnemyReactionSectionTopology", "敌人反应 Section {0} 的 Next Section 契约无效。"),
+				FText::FromName(Contract.Section)));
+		}
+		if (!bNotifyValid)
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("InvalidEnemyReactionSectionNotify", "敌人反应 Section {0} 的严格通知数量或归属无效。"),
+				FText::FromName(Contract.Section)));
+		}
+		if (!bHoldUsesSingleFramePose)
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("InvalidEnemyReactionHoldPose", "敌人反应 Hold Section {0} 必须引用至多两枚关键帧的 UAnimSequence。"),
+				FText::FromName(Contract.Section)));
+		}
+	}
+	int32 ReactionNotifyCount = 0;
+	for (const FAnimNotifyEvent& NotifyEvent : Montage->Notifies)
+	{
+		ReactionNotifyCount += Cast<UADAnimNotify_EnemyHitReaction>(NotifyEvent.Notify) != nullptr ? 1 : 0;
+	}
+	if (ReactionNotifyCount != 5)
+	{
+		bAnyError = true;
+		AssetFails(InAsset, LOCTEXT("InvalidEnemyReactionNotifyCount", "统一敌人反应 Montage 必须恰好包含五个反应结束通知。"));
 	}
 
 	if (!bAnyError)

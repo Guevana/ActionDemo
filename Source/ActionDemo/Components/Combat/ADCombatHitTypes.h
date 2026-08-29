@@ -7,6 +7,21 @@
 class AADCharacterBase;
 class UGameplayEffect;
 
+/** 命中对目标施加的非伤害反应。该数据在命中窗口开启时随动作上下文一起冻结。 */
+USTRUCT(BlueprintType)
+struct FADTargetHitReactionSpec
+{
+	GENERATED_BODY()
+
+	/** 仅在目标处于地面时发起挑飞；目标已在空中时只刷新滞空。 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|HitReaction")
+	bool bLaunchTarget = false;
+
+	/** 以攻击者水平朝向为基准的局部速度（X=Forward, Y=Right, Z=Up，cm/s）。 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|HitReaction", meta = (EditCondition = "bLaunchTarget"))
+	FVector LaunchVelocity = FVector(150.0f, 0.0f, 650.0f);
+};
+
 /**
  * 命中窗口开始时冻结的来源动作事实。
  * 连续 Sweep 与投射物只能消费这份快照，禁止在迟到命中时读取另一个当前动作。
@@ -37,6 +52,9 @@ struct FADHitSourceContext
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
 	TSubclassOf<UGameplayEffect> DamageEffectClass;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
+	FADTargetHitReactionSpec TargetReaction;
 
 	bool IsValid() const
 	{
@@ -85,6 +103,9 @@ struct FADCombatHitEventData
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
 	TSubclassOf<UGameplayEffect> DamageEffectClass;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
+	FADTargetHitReactionSpec TargetReaction;
 };
 
 /**
@@ -152,4 +173,31 @@ struct FADDamageResult
 	/** GE 应用后目标是否进入死亡状态。 */
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Damage")
 	bool bKillingBlow = false;
+};
+
+/** 伤害应用成功后交给目标反应系统的唯一输入。 */
+USTRUCT(BlueprintType)
+struct FADResolvedCombatHit
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
+	FADCombatHitEventData HitData;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
+	FADDamageResult DamageResult;
+};
+
+/**
+ * GameplayEvent 的瞬时完整命中载荷。
+ * OptionalObject 继续承载伤害 GE 类；本对象放在 OptionalObject2，仅在同步事件分发期间使用。
+ */
+UCLASS(BlueprintType)
+class ACTIONDEMO_API UADCombatHitEventPayload : public UObject
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
+	FADCombatHitEventData HitData;
 };

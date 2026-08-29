@@ -17,6 +17,7 @@
 #include "Animation/Notifies/ADAnimNotify_DodgeFinished.h"
 #include "Animation/Notifies/ADAnimNotifyState_HitDetection.h"
 #include "Character/Data/ADCharacterDefinition.h"
+#include "Character/Enemy/ADEnemyHitReactionConfigData.h"
 #include "Components/Combat/ADHitDetectionProfile.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Input/Data/ADInputConfigData.h"
@@ -154,6 +155,30 @@ bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_HitDetectionProfile>(), Profile);
 		TestEqual(TEXT("错误双锚点体积应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
 		TestTrue(TEXT("错误双锚点体积应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
+		UADHitDetectionProfile* Profile = NewObject<UADHitDetectionProfile>();
+		Profile->TargetReaction.bLaunchTarget = true;
+		Profile->TargetReaction.LaunchVelocity.Z = 0.0f;
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_HitDetectionProfile>(), Profile);
+		TestEqual(TEXT("挑飞速度 Z 非正应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("错误挑飞速度应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
+		UADEnemyHitReactionConfigData* Config = NewObject<UADEnemyHitReactionConfigData>();
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_EnemyHitReactionConfig>(), Config);
+		TestEqual(TEXT("缺统一受击 Montage 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("缺统一受击 Montage 应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
+		UADEnemyHitReactionConfigData* Config = NewObject<UADEnemyHitReactionConfigData>();
+		Config->ReactionMontage = NewObject<UAnimMontage>(Config);
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_EnemyHitReactionConfig>(), Config);
+		TestEqual(TEXT("统一受击 Montage 未绑定 Skeleton 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("统一受击 Montage 未绑定 Skeleton 应产生 Error"), Result.Errors >= 1);
 	}
 
 	{

@@ -6,10 +6,10 @@
 #include "AbilitySystem/Effects/ADDamageExecutionCalculation.h"
 #include "AbilitySystem/Effects/ADGameplayEffect_Damage.h"
 #include "Character/Base/ADCharacterBase.h"
+#include "Components/Combat/ADCombatHitReceiverInterface.h"
 #include "Core/ADLog.h"
 #include "Core/Tags/ADGameplayTags.h"
 #include "GameplayEffect.h"
-#include "AbilitySystemBlueprintLibrary.h"
 
 UADGameplayAbility_ReceiveHit::UADGameplayAbility_ReceiveHit()
 {
@@ -22,8 +22,6 @@ UADGameplayAbility_ReceiveHit::UADGameplayAbility_ReceiveHit()
 	HitTrigger.TriggerSource = EGameplayAbilityTriggerSource::GameplayEvent;
 	AbilityTriggers.Add(HitTrigger);
 
-	FADHitReactionMapping& DefaultReaction = ReactionMappings.AddDefaulted_GetRef();
-	DefaultReaction.ReactionEventTag = ADGameplayTags::Event_Hit_React;
 }
 
 void UADGameplayAbility_ReceiveHit::ActivateAbility(
@@ -52,9 +50,19 @@ void UADGameplayAbility_ReceiveHit::ActivateAbility(
 		K2_OnHitReceived(*TriggerEventData, DamageResult.FinalDamage);
 	}
 
-	if (DamageResult.bApplied)
+	if (DamageResult.bApplied && !DamageResult.bKillingBlow && ActorInfo != nullptr && ActorInfo->AvatarActor.IsValid()
+		&& ActorInfo->AvatarActor->GetClass()->ImplementsInterface(UADCombatHitReceiverInterface::StaticClass()))
 	{
-		DispatchReaction(ActorInfo, TriggerEventData, DamageResult);
+		const UADCombatHitEventPayload* Payload = TriggerEventData != nullptr
+			? Cast<UADCombatHitEventPayload>(TriggerEventData->OptionalObject2.Get())
+			: nullptr;
+		if (Payload != nullptr)
+		{
+			FADResolvedCombatHit ResolvedHit;
+			ResolvedHit.HitData = Payload->HitData;
+			ResolvedHit.DamageResult = DamageResult;
+			IADCombatHitReceiverInterface::Execute_ReceiveResolvedCombatHit(ActorInfo->AvatarActor.Get(), ResolvedHit);
+		}
 	}
 
 	EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
@@ -155,47 +163,6 @@ FADDamageResult UADGameplayAbility_ReceiveHit::ApplyDamageEffect(
 		DamageResult.FinalDamage);
 
 	return DamageResult;
-}
-
-FGameplayTag UADGameplayAbility_ReceiveHit::SelectReactionEventTag(const FADDamageResult& DamageResult) const
-{
-	if (!DamageResult.bApplied)
-	{
-		return FGameplayTag();
-	}
-
-	for (const FADHitReactionMapping& ReactionMapping : ReactionMappings)
-	{
-		if (ReactionMapping.ReactionEventTag.IsValid() &&
-			DamageResult.FinalDamage >= ReactionMapping.MinimumDamage &&
-			(!DamageResult.bKillingBlow || ReactionMapping.bAllowKillingBlow))
-		{
-			return ReactionMapping.ReactionEventTag;
-		}
-	}
-
-	return FGameplayTag();
-}
-
-void UADGameplayAbility_ReceiveHit::DispatchReaction(
-	const FGameplayAbilityActorInfo* ActorInfo,
-	const FGameplayEventData* TriggerEventData,
-	const FADDamageResult& DamageResult) const
-{
-	const FGameplayTag ReactionEventTag = SelectReactionEventTag(DamageResult);
-	if (!ReactionEventTag.IsValid() || ActorInfo == nullptr || ActorInfo->AvatarActor == nullptr)
-	{
-		return;
-	}
-
-	FGameplayEventData ReactionEventData = TriggerEventData != nullptr ? *TriggerEventData : FGameplayEventData();
-	ReactionEventData.EventTag = ReactionEventTag;
-	ReactionEventData.Target = ActorInfo->AvatarActor.Get();
-	ReactionEventData.EventMagnitude = DamageResult.FinalDamage;
-	UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(
-		ActorInfo->AvatarActor.Get(),
-		ReactionEventTag,
-		ReactionEventData);
 }
 
 TSubclassOf<UGameplayEffect> UADGameplayAbility_ReceiveHit::ResolveDamageEffectClass(const FGameplayEventData* TriggerEventData) const

@@ -24,6 +24,9 @@
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Character/Enemy/ADEnemyCharacter.h"
+#include "Character/Enemy/ADEnemyHitReactionTypes.h"
+#include "Character/Enemy/ADEnemyHitReactionConfigData.h"
+#include "Components/Combat/ADEnemyHitReactionComponent.h"
 #include "Core/Tags/ADGameplayTags.h"
 #include "Engine/World.h"
 #include "Game/ADPlayerMovementMath.h"
@@ -653,6 +656,56 @@ bool FADAerialCombatStateTransitionTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("失败交接必须处于 Descending"), FailedHandoffCombat.GetSnapshot().Phase, EADAerialCombatPhase::Descending);
 	TestFalse(TEXT("失败交接后旧回调不得改变状态"),
 		FailedHandoffCombat.BeginDescent(FailedHandoffCycle, FirstActionSerial));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADEnemyHitReactionProtocolTest,
+	"ActionDemo.Combat.EnemyHitReaction.Protocol",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADEnemyHitReactionProtocolTest::RunTest(const FString& Parameters)
+{
+	UADEnemyHitReactionComponent* Component = NewObject<UADEnemyHitReactionComponent>();
+	UADEnemyHitReactionConfigData* Config = NewObject<UADEnemyHitReactionConfigData>(Component);
+	Component->Configure(Config);
+	TestEqual(TEXT("Airborne 映射 AirHold"),
+		Component->GetSectionForPhase(EADEnemyHitReactionPhase::Airborne), Config->AirHoldSection);
+	TestEqual(TEXT("Falling 保持同一 AirHold"),
+		Component->GetSectionForPhase(EADEnemyHitReactionPhase::Falling), Config->AirHoldSection);
+	TestEqual(TEXT("Downed 映射 DownedHold"),
+		Component->GetSectionForPhase(EADEnemyHitReactionPhase::Downed), Config->DownedHoldSection);
+	TestEqual(TEXT("GettingUp 映射 GetUp"),
+		Component->GetSectionForPhase(EADEnemyHitReactionPhase::GettingUp), Config->GetUpSection);
+
+	TestTrue(TEXT("KnockDown 优先级必须高于 GroundHit"),
+		ADGetEnemyHitReactionRequestPriority(EADEnemyHitReactionRequestType::KnockDown)
+		> ADGetEnemyHitReactionRequestPriority(EADEnemyHitReactionRequestType::GroundHit));
+	TestTrue(TEXT("AirHit 优先级必须高于 DownedHit"),
+		ADGetEnemyHitReactionRequestPriority(EADEnemyHitReactionRequestType::AirHit)
+		> ADGetEnemyHitReactionRequestPriority(EADEnemyHitReactionRequestType::DownedHit));
+
+	FADEnemyHitReactionSnapshot Snapshot;
+	Snapshot.bActionFrozen = true;
+	TestFalse(TEXT("单独冻结不得被识别为受击流程"), Snapshot.HasReactionWork());
+	Snapshot.PendingRequestType = EADEnemyHitReactionRequestType::GroundHit;
+	Snapshot.PendingRequestSerial = 1;
+	TestTrue(TEXT("待消费请求必须被识别为受击流程"), Snapshot.HasReactionWork());
+	Snapshot.PendingRequestType = EADEnemyHitReactionRequestType::None;
+	Snapshot.ActivePhase = EADEnemyHitReactionPhase::AirSuspended;
+	Snapshot.ActiveReactionSerial = 1;
+	TestTrue(TEXT("活动阶段必须被识别为受击流程"), Snapshot.HasReactionWork());
+	TestTrue(TEXT("AirSuspended 必须属于空中阶段"), Snapshot.IsAirPhase());
+	Snapshot.ActivePhase = EADEnemyHitReactionPhase::Downed;
+	TestFalse(TEXT("Downed 不得属于空中阶段"), Snapshot.IsAirPhase());
+
+	TestEqual(TEXT("冻结重叠应保留较晚期限"),
+		UADEnemyHitReactionComponent::ResolveExtendedFreezeRemaining(0.8f, 0.2f), 0.8f);
+	TestEqual(TEXT("更长的新冻结应延长期限"),
+		UADEnemyHitReactionComponent::ResolveExtendedFreezeRemaining(0.2f, 0.8f), 0.8f);
+	TestEqual(TEXT("非正冻结时长不得产生负剩余"),
+		UADEnemyHitReactionComponent::ResolveExtendedFreezeRemaining(0.0f, -1.0f), 0.0f);
 
 	return true;
 }

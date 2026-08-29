@@ -15,7 +15,7 @@
 | `State.Combat.CommonStyle` | 当前常规形态事实（ASC 持续持有） | 形态切换 GA（GE 授予）/启动 GE（默认） |
 | `State.Combat.BurstStyle` | 当前爆发形态事实（ASC 持续持有） | 形态切换 GA（GE 授予） |
 | `State.Dodge.Perfect` | 极限闪避判定窗口 | Dodge Ability |
-| `State.Hit.React` | 受击硬直 | HitReact Ability |
+| `State.Hit.React` | 敌人存在待消费/活动受击反应，或当前动作冻结 | EnemyHitReactionComponent |
 | `State.Sprint` | 疾跑状态 | Sprint Ability |
 | `Status.Invincible` | 无敌帧 | Dodge Ability |
 | `Status.Mechanic.Feixue.CommonAttack3BonusReady` | CommonSkill 已开启下一次 CommonAttack_3 额外心念窗口 | `UADGameplayEffect_FeixueCommonAttack3BonusWindow` GrantedTag |
@@ -53,7 +53,6 @@
 | `Ability.BurstSkill.2` | 爆发技能第二段预留语义 |
 | `Ability.Dodge` | 闪避 Ability 身份 |
 | `Ability.LockTarget` | 锁敌 Ability 身份 |
-| `Ability.Hit.React` | 受击 Ability 身份 |
 | `Ability.Jump` | 固定高度跳跃 Ability 身份 |
 | `Ability.Sprint` | 疾跑 Ability 身份 |
 | `Ability.StyleSwitch.EnterCommon` | 进入常规形态的切换攻击身份 |
@@ -78,7 +77,6 @@
 | `Event.Dodge.Finished` | 闪避段完成并进入移动/站定衔接的通知事件 |
 | `Event.Aerial.Descent` | 空中攻击段结束并进入锁定下坠尾段 |
 | `Event.Hit.Confirm` | 命中确认事件 |
-| `Event.Hit.React` | 伤害接收器发送给具体反应 Ability 的事件 |
 | `Event.Target.Locked` | 目标锁定事件预留语义 |
 | `Event.Target.Unlocked` | 目标解锁事件预留语义 |
 | `Input.Attack.Light` | 轻攻击输入语义 |

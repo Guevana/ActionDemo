@@ -13,8 +13,9 @@
 | `Character/Base/ADCharacterBase.*` | 战斗实体基类：Definition 组件预配置、属性集/ActorInfo 初始化、可回收 AbilitySet/启动 GE 装配与 EndPlay 反装配；缺 Definition 记录错误并拒绝装配。还负责全部战斗组件、死亡入口与清理，`IsAliveCombatTarget` 全局目标校验 | 战斗细节逻辑、输入绑定 |
 | `Character/Data/ADCharacterDefinition.h` | 角色装配配方：AttributeSet、AbilitySet、启动 GE、StateTree、输入 | 运行时句柄、输入状态和 StateTree 状态 |
 | `Character/Player/ADPlayerCharacter.*` | 相机、玩家 StateTree 组件挂载、把窗口时机转发给 Controller | 输入分发（归 Controller） |
-| `Character/Enemy/ADEnemyCharacter.*` | 敌人 AI 配置引用、受击入口、死亡广播 | 感知/目标/决策（归 AIController） |
+| `Character/Enemy/ADEnemyCharacter.*` | 敌人 AI/受击配置引用、已结算命中与冻结接口转发、死亡广播 | 感知/目标/决策（归 AIController），反应事实（归 EnemyHitReactionComponent） |
 | `Character/Enemy/ADEnemyConfigData.h` | 敌人 AI 感知与战斗距离参数 | Ability/GE 授予（归 CharacterDefinition） |
+| `Character/Enemy/ADEnemyHitReactionConfigData.h`、`ADEnemyHitReactionTypes.*` | 敌人请求/阶段/动画信号协议，以及等待、统一 Montage 与 Section 名配置 | 阶段推进和运行时计数 |
 | `Game/ADPlayerController.*`、`ADPlayerMovementMath.h` | Enhanced Input 绑定与 MappingContext、消费 CharacterDefinition InputConfig、战斗输入 DispatchMode 分发、缓冲输入重发/重试、Free/LockOn 移动模式解释；LockOn 仅在 Walk 使用锁定控制，Sprint 以最终输出镜头移动并朝输入方向 | Ability 授予（归角色） |
 | `UI/Data/ADCombatUIConfigData.h` | PlayerController 使用的 Attribute/ActionTag UI 观察清单与显示元数据 | 机制阈值、GE 资格和数值事实 |
 | `UI/ADCombatUIViewModel.*` | 绑定本地玩家 ASC，生成资源与基础机制资格快照，管理委托、定时刷新和换 Pawn 解绑 | 修改 GAS 事实、输入分发和 Widget 布局 |
@@ -25,15 +26,13 @@
 | `Components/Combat/ADCombatAbilityExecutionTypes.*` | 统一描述动作执行成功/失败、取消规则失败、空战入口失败和攻击启动/异步诊断，供 CombatComponent、ASC 与 StateTree Trace 复用 | 具体取消规则与资产配置 |
 | `AbilitySystem/Data/ADAbilitySet.*` | 可复用 Ability/启动 GE/动作映射配方；授予并返回可回收 AbilitySpec/ActiveEffect 句柄 | 角色装配时序与运行时 Ability 状态 |
 | `AbilitySystem/Abilities/ADGameplayAbility.*`、`ADAbilityMechanicTypes.*` | Ability 基类与通用角色机制：InputTag/AbilityTag、重复输入取消、是否需要取消规则、Commit 前只读预检；统一评估 Tag/Attribute/Active GE 激活条件，并在 Commit 成功或正常结束时按冻结资格、有序执行自身 GE 规则 | StateTree 路由、角色专属资源定义与具体规则配置 |
-| `AbilitySystem/Abilities/ADGameplayAbility_AttackBase.*` | 攻击公共生命周期；可配置每次有效命中的机制规则，并以 Avatar、精确 ActionTag、Action Serial 隔离迟到/串线命中 | 具体角色命中奖励配置 |
-| `AbilitySystem/Abilities/ADGameplayAbility_AttackBase.*` | 通用攻击生命周期：Commit、动作 Serial、Montage、完成事件、中断与锁敌 Warp；保留启动/异步运行故障供 StateTree 任务追踪；以无配置虚钩子支持专用子类 | 空战入口、特殊 Section 协议、连段跳转 |
+| `AbilitySystem/Abilities/ADGameplayAbility_AttackBase.*` | 通用攻击生命周期：Commit、动作 Serial、Montage、完成事件、中断与锁敌 Warp；可配置每次有效命中的机制规则，并以 Avatar、精确 ActionTag、Action Serial 隔离迟到/串线命中；保留启动/异步运行故障供 StateTree 任务追踪 | 空战入口、特殊 Section 协议、连段跳转 |
 | `AbilitySystem/Abilities/ADGameplayAbility_AerialAttackBase.*` | 空战 EntryPolicy/连段族、Cycle/Action 双 Serial、普通空攻下降通知与落地清理 | 下落攻击三阶段协议、段数与跳转 |
 | `AbilitySystem/Abilities/ADGameplayAbility_LandingAttack.*` | 专用三阶段协议；自持可配置的 Start/Loop/End Section 名，Start 先以 Flying 消费升空根运动，下降通知后切 Falling，落地进入 End | 任意段数协议 |
 | `AbilitySystem/Abilities/ADGameplayAbility_Jump.*` | 自持 JumpHeight 的固定高度点按跳跃并打开一次空连机会；按角色 ASC 精确持有的可配置标签选择原地/前跳 Montage（默认 `State.Sprint`） | 空中攻击段与连段规则 |
 | `AbilitySystem/Abilities/ADGameplayAbility_Sprint.*` | 按住式疾跑：应用/移除疾跑 GE 常驻，数值经 SetByCaller 注入 | 移动速度数值与动画表现 |
 | `AbilitySystem/Abilities/ADGameplayAbility_StyleSwitch.*` | 形态切换攻击基类：`AD Attack Finished` 正常完成后清空全部形态 GE 并应用 `TargetStyleEffectClass`，其余沿用通用攻击生命周期 | 形态 GE 资产与取消规则配置 |
-| `AbilitySystem/Abilities/ADGameplayAbility_ReceiveHit.*` | 伤害接收：构造 `FADDamageRequest`、应用明确结算结果、回传 `FADDamageResult`、按映射发送反应事件 | 伤害公式、硬直/Montage 表现 |
-| `AbilitySystem/Abilities/ADGameplayAbility_HitReact.*` | 默认受击反应：消费 `Event.Hit.React`，管理硬直、移动停止、攻击打断与 Montage（重触发安全） | 伤害计算、扣血和结果回传 |
+| `AbilitySystem/Abilities/ADGameplayAbility_ReceiveHit.*` | 伤害接收：构造 `FADDamageRequest`、应用明确结算结果、回传 `FADDamageResult`，并向实现 Hit Receiver 的非致死目标提交 `FADResolvedCombatHit` | 伤害公式、硬直/Montage 表现；未实现接口目标不另发兼容反应事件 |
 | `AbilitySystem/Abilities/ADGameplayAbility_Dodge.*` | 闪避：普通前/后 Montage、伤害前完美事件校验与完美前/后 Montage 提升、方向转向、无敌/极限窗口、DodgeFinished 后的移动/站定衔接与任务清理 | Montage 资产配置、攻击威胁预测与取消关系数据 |
 | `AbilitySystem/Abilities/ADGA_Target_Lock.*` | 锁敌开关；目标事实委托 TargetingComponent | 目标选择逻辑 |
 | `AbilitySystem/Attributes/ADBaseAttributeSet.*`（+Player/Enemy 派生） | Health/MaxHealth/AttackPower/Defense/Toughness/MoveSpeed；Player 加 Stamina/Energy（当前无消费者，占位） | 具体角色专属资源 |
@@ -43,12 +42,14 @@
 | `AbilitySystem/Effects/ADGameplayEffect_CombatStyle.*` | 常规/爆发形态 GE：无限时长授予 `State.Combat.CommonStyle` / `State.Combat.BurstStyle` | 属性数值修正 |
 | `AbilitySystem/Effects/ADGameplayEffect_FeixueMechanics.*` | Feixue 心念、寒意、预备重击/重击能量的即时增减 GE，以及最大一层的普攻三段加成/Liberation 解锁无限时长窗口 GE | 哪个 Ability 在何时应用或消费资源与窗口 |
 | `AbilitySystem/Data/ADCombatActionData.*` | 动作主数据：Montage/时长/伤害/攻击目标选择/CancelRules | 单个 MotionWarping 窗口的 Target 名与落点偏移、空战身份与连段跳转 |
-| `Components/Combat/ADCombatComponent.*` | 动作上下文与 Serial、命名窗口（按标签+来源动画计数）、`FADCombatSnapshot`、取消执行边界、命中确认入口与伤害上下文补全、残留 Montage 清理 | 扣血、StateTree 规则解析 |
+| `Components/Combat/ADCombatComponent.*` | 动作上下文与 Serial、命名窗口（按标签+来源动画计数）、`FADCombatSnapshot`、取消执行边界、命中确认入口与伤害上下文补全、完整命中 Payload、残留 Montage 清理 | 扣血、StateTree 规则解析 |
+| `Components/Combat/ADEnemyHitReactionComponent.*` | 敌人受击请求收件箱、连续计数、Reaction/AirCycle Serial、跨 Task 的 Montage Session、严格 Section 通知与动作冻结恢复 | 阶段计时与推进、阶段选择（归 StateTree） |
+| `Components/Combat/ADActionFreezableInterface.h` | 可复用的当前动作定时冻结入口 | 具体冻结恢复状态 |
 | `Components/Combat/ADMotionWarpingCollisionScopeComponent.*` | 以 Root Motion Modifier 为键的敌人 MoveIgnore 双向引用计数、动态敌人加入与异常路径回收 | Root Motion Warp 算法、场景落点校验、镜头锁定或攻击目标选择 |
 | `Components/Combat/ADAerialCombatComponent.*` | 一次离地空连机会、入口解析、连段族、阶段与周期 Serial；Handoff、普通空攻 Flying 落地，以及下落攻击 Flying 起手到 Falling 的切换 | 具体段数、动作跳转、特殊动画协议 |
-| `Components/Combat/ADHitDetectionProfile.*` | 独立命中资产：体积/投射物模式、形状、锚点、采样与遮挡配置 | 窗口时机、伤害数值 |
+| `Components/Combat/ADHitDetectionProfile.*` | 独立命中资产：体积/投射物模式、形状、锚点、采样、遮挡及目标挑飞配置 | 窗口时机、伤害数值 |
+| `Components/Combat/ADCombatHitTypes.h`、`ADCombatHitReceiverInterface.h` | 冻结的命中上下文、标准命中数据、事件 Payload、`FADResolvedCombatHit` 与同步目标接收协议 | 伤害公式和具体敌人反应规则 |
 | `Components/Combat/ADHitDetectionComponent.*`、`ADCombatProjectile.*` | 按 Notify Instance ID 持有窗口；冻结 Action Serial、连续多体积 Sweep、窗口投射物、同窗口去重与标准命中数据构造 | 伤害计算与命中后广播语义 |
-| `Components/Combat/ADCombatHitTypes.h`、`ADCombatHitReceiverInterface.h` | 冻结命中来源上下文、标准命中数据、显式伤害请求/结果与同步受击接口 | — |
 | `Components/Combat/ADCombatCancelTypes.*` | 取消规则/请求/决策、战斗快照与无状态 `FADCombatCancelResolver` | 运行时组件写入 |
 | `Components/Input/ADAbilityQueueComponent.*` | 输入缓冲（有效期、DirectAbility/高优先级标记、按意图原子消费） | 分发决策 |
 | `Components/Camera/ADCombatCameraComponent.*`、`ADCameraParameterProvider.*` | 动作相机运行态：按 Notify Instance ID 持有 Global Modifier Rig、逐帧参数 Provider 与重叠视角锁；向 Provider 提供 Evaluation Data 并隔离迟到 NotifyEnd | Montage 时机、Rig 图内容、具体参数算法 |
@@ -57,9 +58,9 @@
 | `Components/Target/ADTargetingComponent.*` | 候选搜索/评分/切换、镜头锁定 `CurrentTarget` 唯一事实、目标死亡自动解锁（EndPlay 解绑）；提供不写锁定状态的附近攻击选敌查询 | 镜头/移动控制 |
 | `Components/Target/ADLockOnControlComponent.*` | Walk 锁定朝向、Sprint 输入朝向、锁敌安全区 Global Modifier Rig 启停、目标中心 Camera Variable 写入、独立 Look 输入锁与移动模式切换协调 | 目标事实、Rig 内构图算法 |
 | `Components/State/ADCharacterStateTagComponent.*` | 稳定事实标签（`State.Dead/InAir/OnGround`）随 MovementMode 同步；有效空战 Flying 也映射为 InAir | Ability 临时标签、空连机会 |
-| `Tree/StateTree/*` | 玩家/敌人条件、快照 Evaluator、`PlayCombatAbility`（提出 ActionTag 意图，并把结构化失败/运行诊断作为任务属性写入 StateTree Trace）、空战快照条件、`MoveToEnemyTarget`、`PlayMontage` | 战斗事实写入、输入缓冲所有权、伤害/表现编排 |
+| `Tree/StateTree/*` | 玩家/敌人条件、快照 Evaluator、`PlayCombatAbility`、显式敌人受击阶段编排与统一 Montage Section Task、空战条件、移动/通用 Montage Task | 伤害结算、输入缓冲所有权、受击计数与物理事实 |
 | `Animation/Notifies/*` | 动画时机通知：Combo / Cancel / Hit / Attack Finished / Dodge Finished / Aerial Descent / Camera Frame / AD MotionWarping；Camera Frame 的 Tick 驱动动态参数 Provider，AD MotionWarping 激活时以自身 Target 名与偏移生成 Warp Target，并将 Modifier 生命周期交给碰撞作用域组件 | 业务规则与运行时实例所有权 |
-| `Tests/ADCombatRulesTests.cpp` | 纯逻辑自动化测试（Serial/窗口隔离/取消矩阵/输入缓冲/命中轨迹采样/相机相对锁敌移动/锁敌安全区、后方约束与 Pitch 限幅） | — |
+| `Tests/ADCombatRulesTests.cpp` | 纯逻辑自动化测试（Serial/窗口隔离/取消矩阵/输入缓冲/命中轨迹采样/敌人受击请求协议与冻结截止时间/相机相对锁敌移动/锁敌安全区、后方约束与 Pitch 限幅） | — |
 | `Tests/ADAbilitySetTests.cpp` | AbilitySet/Definition 装配与角色机制条件测试，包括比较运算、资源边界、Active GE 条件、失败标签、Commit/正常结束规则，以及命中来源 Tag/Serial 隔离 | 资产接线与 PIE 表现验收 |
 
 ## Editor 模块 `Source/ActionDemoEditor`

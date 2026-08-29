@@ -1,9 +1,10 @@
 #include "Character/Enemy/ADEnemyCharacter.h"
-#include "Core/ADLog.h"
 
 #include "AbilitySystem/Attributes/ADEnemyAttributeSet.h"
 #include "AI/ADEnemyAIController.h"
 #include "Character/Enemy/ADEnemyConfigData.h"
+#include "Character/Enemy/ADEnemyHitReactionConfigData.h"
+#include "Components/Combat/ADEnemyHitReactionComponent.h"
 
 AADEnemyCharacter::AADEnemyCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -11,6 +12,16 @@ AADEnemyCharacter::AADEnemyCharacter(const FObjectInitializer& ObjectInitializer
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 	AIControllerClass = AADEnemyAIController::StaticClass();
 	AttributeSetClass = UADEnemyAttributeSet::StaticClass();
+	EnemyHitReactionComponent = CreateDefaultSubobject<UADEnemyHitReactionComponent>(TEXT("EnemyHitReactionComponent"));
+}
+
+void AADEnemyCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	if (EnemyHitReactionComponent != nullptr)
+	{
+		EnemyHitReactionComponent->Configure(EnemyHitReactionConfig);
+	}
 }
 
 void AADEnemyCharacter::PossessedBy(AController* NewController)
@@ -25,34 +36,44 @@ UADEnemyConfigData* AADEnemyCharacter::GetEnemyConfig() const
 	return EnemyConfig;
 }
 
-AADCharacterBase* AADEnemyCharacter::GetLastHitInstigator() const
-{
-	return LastHitInstigator;
-}
-
 UADEnemyAttributeSet* AADEnemyCharacter::GetADEnemyAttributeSet() const
 {
 	return Cast<UADEnemyAttributeSet>(GetADBaseAttributeSet());
 }
 
-void AADEnemyCharacter::ReceiveCombatHit_Implementation(const FADCombatHitEventData& HitData)
+UADEnemyHitReactionComponent* AADEnemyCharacter::GetEnemyHitReactionComponent() const
 {
-	LastHitInstigator = HitData.InstigatorCharacter;
+	return EnemyHitReactionComponent;
+}
 
-	UE_LOG(
-		LogActionDemo,
-		Log,
-		TEXT("[ActionDemo] Enemy hit received. Enemy=%s Instigator=%s Action=%s"),
-		*GetName(),
-		LastHitInstigator != nullptr ? *LastHitInstigator->GetName() : TEXT("None"),
-		*HitData.SourceActionTag.ToString());
+UADEnemyHitReactionConfigData* AADEnemyCharacter::GetEnemyHitReactionConfig() const
+{
+	return EnemyHitReactionConfig;
+}
 
-	OnEnemyHitReceived.Broadcast(HitData);
+void AADEnemyCharacter::ReceiveResolvedCombatHit_Implementation(const FADResolvedCombatHit& ResolvedHit)
+{
+	if (EnemyHitReactionComponent != nullptr)
+	{
+		EnemyHitReactionComponent->ApplyResolvedHit(ResolvedHit);
+	}
+}
+
+void AADEnemyCharacter::FreezeCurrentAction_Implementation(const float Duration)
+{
+	if (EnemyHitReactionComponent != nullptr)
+	{
+		EnemyHitReactionComponent->FreezeCurrentAction(Duration);
+	}
 }
 
 void AADEnemyCharacter::HandleDeath_Implementation()
 {
 	const bool bWasDead = IsDead();
+	if (!bWasDead && EnemyHitReactionComponent != nullptr)
+	{
+		EnemyHitReactionComponent->ResetReactionState();
+	}
 	Super::HandleDeath_Implementation();
 
 	if (!bWasDead && IsDead())

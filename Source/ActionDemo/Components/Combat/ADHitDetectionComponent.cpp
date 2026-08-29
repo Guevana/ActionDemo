@@ -66,6 +66,7 @@ void UADHitDetectionComponent::BeginHitWindow(
 			NotifyInstanceID);
 		return;
 	}
+	SourceContext.TargetReaction = Profile->TargetReaction;
 
 	EndHitWindowInternal(NotifyInstanceID);
 	FActiveHitWindow& Window = ActiveWindows.Add(NotifyInstanceID);
@@ -625,6 +626,7 @@ bool UADHitDetectionComponent::ProcessHitResult(
 	HitData.HitEventTag = SourceContext.HitEventTag;
 	HitData.DamageEffectClass = SourceContext.DamageEffectClass;
 	HitData.DamageScale = SourceContext.DamageScale;
+	HitData.TargetReaction = SourceContext.TargetReaction;
 	HitData.HitResult = HitResult;
 	HitData.HitLocation = HitResult.bStartPenetrating
 		? TargetCharacter->GetActorLocation()

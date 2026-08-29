@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Components/Combat/ADCombatHitTypes.h"
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
 #include "ADHitDetectionProfile.generated.h"
@@ -98,6 +99,10 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Hit", meta = (ClampMin = "1", ClampMax = "16"))
 	int32 MaxSubstepsPerFrame = 16;
+
+	/** 命中目标后的非伤害反应；窗口开始时会被冻结，运行中修改资产不会影响已发出的命中。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|HitReaction")
+	FADTargetHitReactionSpec TargetReaction;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Hit", meta = (EditCondition = "Mode == EADHitDetectionMode::VolumeSet", EditConditionHides))
 	TArray<FADHitVolumeDefinition> Volumes;

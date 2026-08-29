@@ -2,7 +2,9 @@
 
 #include "AI/ADEnemyAIController.h"
 #include "Character/Base/ADCharacterBase.h"
+#include "Character/Enemy/ADEnemyCharacter.h"
 #include "Components/Combat/ADCombatComponent.h"
+#include "Components/Combat/ADEnemyHitReactionComponent.h"
 #include "StateTreeExecutionContext.h"
 #include "Tree/StateTree/ADStateTreeContextHelpers.h"
 
@@ -35,7 +37,6 @@ void UADStateTreeEvaluator_EnemyCombatSnapshot::RefreshSnapshot(FStateTreeExecut
 		TargetDistance = EnemyController->GetTargetDistance();
 		bHasCombatTarget = EnemyController->HasCombatTarget();
 		bIsTargetInAttackRange = EnemyController->IsTargetInAttackRange();
-		bIsHitReacting = EnemyController->IsControlledEnemyHitReacting();
 		bIsDead = EnemyController->IsControlledEnemyDead();
 	}
 	else
@@ -52,7 +53,31 @@ void UADStateTreeEvaluator_EnemyCombatSnapshot::RefreshSnapshot(FStateTreeExecut
 		Character->GetCombatComponent()->GetCombatSnapshot().bHasActiveAction;
 	if (Character != nullptr)
 	{
-		bIsHitReacting = bIsHitReacting || Character->IsHitReacting();
 		bIsDead = bIsDead || Character->IsDead();
+	}
+
+	const AADEnemyCharacter* Enemy = Cast<AADEnemyCharacter>(Character);
+	const UADEnemyHitReactionComponent* ReactionComponent = Enemy != nullptr ? Enemy->GetEnemyHitReactionComponent() : nullptr;
+	bIsHitReacting = false;
+	if (ReactionComponent != nullptr)
+	{
+		const FADEnemyHitReactionSnapshot ReactionSnapshot = ReactionComponent->GetReactionSnapshot();
+		HitReactionPhase = ReactionSnapshot.ActivePhase;
+		PendingHitReactionRequest = ReactionSnapshot.PendingRequestType;
+		PendingHitReactionSerial = ReactionSnapshot.PendingRequestSerial;
+		ActiveHitReactionSerial = ReactionSnapshot.ActiveReactionSerial;
+		AirCycleSerial = ReactionSnapshot.AirCycleSerial;
+		bIsActionFrozen = ReactionComponent->IsActionFrozen();
+		// 冻结是覆盖层，不能因为 State.Hit.React 标签而误选 HitReaction 分支。
+		bIsHitReacting = ReactionSnapshot.HasReactionWork();
+	}
+	else
+	{
+		HitReactionPhase = EADEnemyHitReactionPhase::None;
+		PendingHitReactionRequest = EADEnemyHitReactionRequestType::None;
+		PendingHitReactionSerial = 0;
+		ActiveHitReactionSerial = 0;
+		AirCycleSerial = 0;
+		bIsActionFrozen = false;
 	}
 }

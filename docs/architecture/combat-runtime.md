@@ -87,14 +87,18 @@ Burst 形态首期机制同样由 Feixue AttributeSet 与即时 GE 驱动：
 
 ## 命中到伤害
 
-`AD Hit Detection` 仍是命中有效期的唯一来源，但通知只引用 `UADHitDetectionProfile`。窗口 Begin 时，`UADHitDetectionComponent` 按 Notify Instance ID 冻结当前 `(ActionTag, Serial)`、`DamageEffectClass/DamageScale` 和攻击目标；攻击目标来自当前动作上下文，可能来自镜头锁敌，也可能来自自由镜头自动选敌。Profile 可选择多 Sphere/Capsule/Box 体积或窗口绑定投射物。体积可跟随 Mesh 骨骼/插槽或角色根节点，也可冻结在出招位置或攻击目标位置；组件对上一帧到当前帧的完整 Transform 按路径误差分段 Sweep，并在同一窗口内按 Actor 去重。投射物由窗口 Begin 生成，命中首个角色/场景、窗口 End、动作失效或死亡时销毁。
+`AD Hit Detection` 仍是命中有效期的唯一来源，但通知只引用 `UADHitDetectionProfile`。窗口 Begin 时，`UADHitDetectionComponent` 按 Notify Instance ID 冻结当前 `(ActionTag, Serial)`、`DamageEffectClass/DamageScale`、目标反应配置和攻击目标；攻击目标来自当前动作上下文，可能来自镜头锁敌，也可能来自自由镜头自动选敌。Profile 可选择多 Sphere/Capsule/Box 体积或窗口绑定投射物。体积可跟随 Mesh 骨骼/插槽或角色根节点，也可冻结在出招位置或攻击目标位置；组件对上一帧到当前帧的完整 Transform 按路径误差分段 Sweep，并在同一窗口内按 Actor 去重。投射物由窗口 Begin 生成，命中首个角色/场景、窗口 End、动作失效或死亡时销毁。
 
 所有候选统一构造 `FADCombatHitEventData`（包含 `SourceActionSerial`）→ `CombatComponent::HandleHitConfirmed()`；命中发生时不再读取可能已经切换的当前动作：
 
 - 目标处于 `State.Dodge.Perfect` → 改发 `Event.Defense.PerfectDodge`，跳过伤害与硬直（极限闪避）。
-- 否则广播命中、发送 `Event.Hit.Confirm`、调用 Hit Receiver 接口。命中检测本身不扣血。
+- 否则广播命中并发送 `Event.Hit.Confirm`。命中检测本身不扣血，也不直接调用目标反应接口。
 
-目标侧 `UADGameplayAbility_ReceiveHit` 先冻结 `FADDamageRequest`（来源/目标、动作、效果、倍率、攻击力和防御），由无状态 `UADDamageExecutionCalculation::EvaluateDamageRequest()` 得到 `FADDamageResult`；GE 只消费 `Data.DamageAmount` 的明确结果。完整结果仅以 `OnDamageResolved` 回传攻击方，不通过 Health 前后差值反推。伤害接收器按数据映射发送反应事件，`UADGameplayAbility_HitReact` 等具体 Reaction Ability 独立处理 `State.Hit.React`、移动停止、攻击打断与 Montage；增加新反应只需授予 Ability 并增添映射。极限闪避仍在伤害请求之前改发 `Event.Defense.PerfectDodge`，不进入伤害或反应链。
+目标侧 `UADGameplayAbility_ReceiveHit` 先冻结 `FADDamageRequest`（来源/目标、动作、效果、倍率、攻击力和防御），由无状态 `UADDamageExecutionCalculation::EvaluateDamageRequest()` 得到 `FADDamageResult`；GE 只消费 `Data.DamageAmount` 的明确结果。完整结果以 `OnDamageResolved` 回传攻击方，并与窗口开始时冻结的原始命中数据组成 `FADResolvedCombatHit`。完整命中数据由临时事件 Payload 跨过 GameplayEvent 边界，因此迟到命中不会读取已切换的 Profile。只有伤害实际应用、目标未死亡且目标实现 Hit Receiver 时，`ReceiveHit` 才提交已结算命中；未实现接口的目标只结算伤害，不存在第二条受击表现事件链。极限闪避、无效伤害和致死命中均不启动普通反应。
+
+CommonMelee 的 `UADEnemyHitReactionComponent` 是敌人受击事实收件箱：保存待消费请求、活动阶段与 Reaction/AirCycle Serial、地面连续命中计数、带 Serial 的下降/落地/动画信号及冻结恢复数据，但不通过 Tick 或 Timer 推进反应阶段。普通地面命中在 1.5 秒窗口内累计，第 3 次发布 KnockDown；挑飞命中清空计数并冻结攻击者 Yaw 空间速度；空中、倒地和起身阶段分别发布 AirHit、DownedHit 或仅结算伤害。组件只记录 CharacterMovement 的下降和落地事实，阶段只允许 StateTree Task 写入。
+
+敌人 StateTree 保持 `Dead > HitReaction > NoTarget/Combat`，并用显式 GroundHit、Airborne、AirHit、AirSuspended、Falling、LandingDown、Downed/DownedHit 和 GettingUp 状态编排流程。CommonMelee 使用关闭 Auto Blend Out 的统一 `AM_EnemyHit`：新请求新建 Montage Instance，同一流程只在目标 Section 变化时跳转；Airborne/AirSuspended/Falling 共用自循环 AirHold，Downed 使用自循环 DownedHold，因此共享 AnimBP 不再同步受击阶段。UE 5.8 当前 StateTree Schema 不提供 Transition Reactivation；活动阶段 Task 会在 Tick 中先消费同类型、更大 Serial 的请求，创建新 Montage Instance 并从该 Section 起点重播，因而 GroundHit 连续受击无需状态重入配置。一次性动画段只由匹配 `(Montage, MontageInstanceID, ActiveReactionSerial, Section, ExpectedSignal)` 的 `AD Enemy Hit Reaction` 通知完成；Section 缺失、播放失败或动作段到末端却没有通知时记录 Error 并严格停留。0.35 秒滞空和 1.2 秒倒地等待由 StateTree Delay 控制，下降/落地由移动事实控制。Downed 到 GettingUp 等同一 Serial 的状态转换保留 Montage Session，GetUp 只跳 Section；冻结是独立覆盖层，不参与 HitReaction 分支判定，它暂停当前 Montage Section、移动、寻路和 StateTree Tick，解冻后从同一位置恢复并消费最新请求，死亡永久丢弃恢复数据。
 
 ## 闪避
 
@@ -118,7 +122,7 @@ Provider 在 Blueprint 中对 Context 的 `CameraData` 调用对应 Rig 的 `Set
 
 ## 敌人 AI
 
-`AADEnemyAIController` 持有感知与 `CombatTarget`（同步到 Pawn 的 TargetingComponent），敌人 StateTree 用 `EnemyCombatSnapshot`（目标/距离/攻击范围/硬直/死亡）及角色 `FADCombatSnapshot` 驱动 Chase（`MoveToEnemyTarget`）与 Attack（`PlayCombatAbility`）。StateTree 只读快照并提出动作意图，不直接改写战斗事实。硬直期间追击任务停止移动等待；目标死亡清空。
+`AADEnemyAIController` 持有感知与 `CombatTarget`（同步到 Pawn 的 TargetingComponent），敌人 StateTree 用 `EnemyCombatSnapshot`（目标/距离/攻击范围/待消费请求/活动阶段/Serial/冻结/死亡）及角色 `FADCombatSnapshot` 驱动 HitReaction、Chase（`MoveToEnemyTarget`）与 Attack（`PlayCombatAbility`）。只有受击阶段 Task 可 Claim 请求并写活动阶段；其他 StateTree 节点只读事实。受击期间追击任务停止移动等待；目标死亡清空。
 
 ## 死亡
 

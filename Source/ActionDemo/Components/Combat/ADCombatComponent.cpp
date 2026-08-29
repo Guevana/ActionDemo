@@ -7,7 +7,6 @@
 #include "AbilitySystem/Data/ADCombatActionData.h"
 #include "Animation/AnimInstance.h"
 #include "Character/Base/ADCharacterBase.h"
-#include "Components/Combat/ADCombatHitReceiverInterface.h"
 #include "Components/Combat/ADHitDetectionComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -511,6 +510,9 @@ FGameplayEventData UADCombatComponent::BuildHitGameplayEventData(const FADCombat
 	{
 		EventData.OptionalObject = HitData.DamageEffectClass.Get();
 	}
+	UADCombatHitEventPayload* Payload = NewObject<UADCombatHitEventPayload>(const_cast<UADCombatComponent*>(this));
+	Payload->HitData = HitData;
+	EventData.OptionalObject2 = Payload;
 	if (HitData.SourceActionTag.IsValid())
 	{
 		EventData.InstigatorTags.AddTag(HitData.SourceActionTag);
@@ -535,11 +537,6 @@ void UADCombatComponent::SendHitGameplayEvent(const FADCombatHitEventData& HitDa
 
 	const FGameplayEventData EventData = BuildHitGameplayEventData(HitData, HitData.HitEventTag, /*bIncludeDamageEffectClass=*/true);
 	UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(HitData.TargetCharacter, HitData.HitEventTag, EventData);
-
-	if (HitData.TargetCharacter->GetClass()->ImplementsInterface(UADCombatHitReceiverInterface::StaticClass()))
-	{
-		IADCombatHitReceiverInterface::Execute_ReceiveCombatHit(HitData.TargetCharacter, HitData);
-	}
 }
 
 bool UADCombatComponent::TryHandlePerfectDodge(const FADCombatHitEventData& HitData) const

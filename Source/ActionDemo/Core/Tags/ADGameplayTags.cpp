@@ -49,7 +49,6 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstSkill_2, "Ability.BurstSkill.2");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Dodge, "Ability.Dodge");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_LockTarget, "Ability.LockTarget");
-	UE_DEFINE_GAMEPLAY_TAG(Ability_Hit_React, "Ability.Hit.React");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Jump, "Ability.Jump");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Sprint, "Ability.Sprint");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_StyleSwitch_EnterCommon, "Ability.StyleSwitch.EnterCommon");
@@ -61,7 +60,6 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Event_Defense_PerfectDodge, "Event.Defense.PerfectDodge");
 	UE_DEFINE_GAMEPLAY_TAG(Event_Attack_Finished, "Event.Attack.Finished");
 	UE_DEFINE_GAMEPLAY_TAG(Event_Hit_Confirm, "Event.Hit.Confirm");
-	UE_DEFINE_GAMEPLAY_TAG(Event_Hit_React, "Event.Hit.React");
 	UE_DEFINE_GAMEPLAY_TAG(Event_Target_Locked, "Event.Target.Locked");
 	UE_DEFINE_GAMEPLAY_TAG(Event_Target_Unlocked, "Event.Target.Unlocked");
 	UE_DEFINE_GAMEPLAY_TAG(Event_Dodge_Finished, "Event.Dodge.Finished");

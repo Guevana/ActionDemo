@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/StateTreeEvaluatorBlueprintBase.h"
+#include "Character/Enemy/ADEnemyHitReactionTypes.h"
 #include "ADStateTreeEvaluator_EnemyCombatSnapshot.generated.h"
 
 /**
@@ -39,4 +40,23 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Output")
 	bool bIsDead = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Output")
+	EADEnemyHitReactionPhase HitReactionPhase = EADEnemyHitReactionPhase::None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Output")
+	EADEnemyHitReactionRequestType PendingHitReactionRequest = EADEnemyHitReactionRequestType::None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Output")
+	int32 PendingHitReactionSerial = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Output")
+	int32 ActiveHitReactionSerial = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Output")
+	int32 AirCycleSerial = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Output")
+	bool bIsActionFrozen = false;
+
 };

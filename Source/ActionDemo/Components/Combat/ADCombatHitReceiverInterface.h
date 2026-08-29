@@ -12,14 +12,15 @@ class ACTIONDEMO_API UADCombatHitReceiverInterface : public UInterface
 };
 
 /**
- * 可接收标准近战命中数据的对象接口。
- * GAS GameplayEvent 仍是能力侧入口，本接口用于角色或组件同步消费同一份命中上下文。
+ * 可接收已结算命中事实的目标接口。
+ * GAS GameplayEvent 是伤害入口；只有实际应用且非致死的结果会进入本接口。
  */
 class ACTIONDEMO_API IADCombatHitReceiverInterface
 {
 	GENERATED_BODY()
 
 public:
+	/** 仅在伤害确实应用且非致死时调用，供目标侧反应系统消费。 */
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "ActionDemo|Hit")
-	void ReceiveCombatHit(const FADCombatHitEventData& HitData);
+	void ReceiveResolvedCombatHit(const FADResolvedCombatHit& ResolvedHit);
 };

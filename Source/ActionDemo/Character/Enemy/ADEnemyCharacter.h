@@ -2,22 +2,24 @@
 
 #include "CoreMinimal.h"
 #include "Character/Base/ADCharacterBase.h"
+#include "Components/Combat/ADActionFreezableInterface.h"
 #include "Components/Combat/ADCombatHitReceiverInterface.h"
 #include "ADEnemyCharacter.generated.h"
 
 class UADEnemyConfigData;
+class UADEnemyHitReactionConfigData;
+class UADEnemyHitReactionComponent;
 class UADEnemyAttributeSet;
 class AADEnemyCharacter;
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADEnemyHitReceivedSignature, const FADCombatHitEventData&, HitData);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADEnemyDeathSignature, AADEnemyCharacter*, DeadEnemy);
 
 /**
  * 敌人角色基类。
- * 保持轻量：负责敌人 AI 配置、受击事件入口和死亡广播。
+ * 保持轻量：负责敌人配置、已结算受击/冻结接口转发和死亡广播。
  */
 UCLASS()
-class ACTIONDEMO_API AADEnemyCharacter : public AADCharacterBase, public IADCombatHitReceiverInterface
+class ACTIONDEMO_API AADEnemyCharacter : public AADCharacterBase, public IADCombatHitReceiverInterface, public IADActionFreezableInterface
 {
 	GENERATED_BODY()
 
@@ -28,27 +30,32 @@ public:
 	UADEnemyConfigData* GetEnemyConfig() const;
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Enemy")
-	AADCharacterBase* GetLastHitInstigator() const;
-
-	UFUNCTION(BlueprintPure, Category = "ActionDemo|Enemy")
 	UADEnemyAttributeSet* GetADEnemyAttributeSet() const;
 
-	virtual void ReceiveCombatHit_Implementation(const FADCombatHitEventData& HitData) override;
-	virtual void HandleDeath_Implementation() override;
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Enemy")
+	UADEnemyHitReactionComponent* GetEnemyHitReactionComponent() const;
 
-	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Enemy")
-	FADEnemyHitReceivedSignature OnEnemyHitReceived;
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Enemy")
+	UADEnemyHitReactionConfigData* GetEnemyHitReactionConfig() const;
+
+	virtual void ReceiveResolvedCombatHit_Implementation(const FADResolvedCombatHit& ResolvedHit) override;
+	virtual void FreezeCurrentAction_Implementation(float Duration) override;
+	virtual void HandleDeath_Implementation() override;
 
 	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Enemy")
 	FADEnemyDeathSignature OnEnemyDeath;
 
 protected:
+	virtual void BeginPlay() override;
 	virtual void PossessedBy(AController* NewController) override;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Config")
 	TObjectPtr<UADEnemyConfigData> EnemyConfig;
 
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Enemy")
-	TObjectPtr<AADCharacterBase> LastHitInstigator = nullptr;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Config")
+	TObjectPtr<UADEnemyHitReactionConfigData> EnemyHitReactionConfig;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")
+	TObjectPtr<UADEnemyHitReactionComponent> EnemyHitReactionComponent;
 
 };

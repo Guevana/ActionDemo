@@ -66,6 +66,8 @@ UE 5.8 的 Shared Camera Data 属于整个 Evaluation Context：同一 Rig 的�
 - 高速近战优先用多个贴骨 Sphere/Capsule/Box 贴合可见轨迹，不用扩大单盒体补偿低帧率；连续路径由组件按 `MaxPathError` 自动采样。
 - 范围攻击按语义选择角色根节点跟随、出招世界位置快照或攻击目标位置快照。攻击目标来自本动作冻结的攻击目标，可能是镜头锁敌或自由镜头自动选敌；没有攻击目标时目标快照体积禁用，不回退到攻击者位置。
 - `MeshSegmentFollow` 只用于迁移或确实需要双锚点的 Box；不得把它重新当成所有攻击的默认方案。
+- Profile 的目标反应随命中窗口开始冻结。`bLaunchTarget` 开启时，`LaunchVelocity` 使用攻击者局部空间 `(Forward, Right, Up)`，运行时只按攻击者 Yaw 转到世界空间；启用挑飞时 Z 必须为正值。
+- Feixue 地面 BurstSkill 使用 `Characters/Feixue/HitProfiles/HP_Feixue_BurstSkill_Ground`：`OwnerRootFollow` Sphere 半径 250cm、保持视线检查、局部挑飞速度 `(150, 0, 650) cm/s`。其命中窗口配置在 `AM_Feixue_SkillBurst01` 的有效攻击帧。
 - 投射物 Profile 在 Notify Begin 生成 `AADCombatProjectile` 派生类，Notify End 或 Action Serial 失效时销毁；首期只支持首击/场景碰撞销毁。
 - `ad.HitDetection.Debug 1` 绘制当前判定体，`2` 额外绘制采样轨迹和命中点；该状态不写入资产。
 
@@ -75,11 +77,12 @@ UE 5.8 的 Shared Camera Data 属于整个 Evaluation Context：同一 Rig 的�
 - `UADCharacterDefinition`：角色的 AttributeSet、AbilitySet、启动 GE、StateTree 和输入配置，是唯一装配来源；角色 EndPlay 按保存句柄回收其授予。
 - BaseMan、Feixue 和 CommonMelee 分别由各自的 Definition 装配；动作和启动 GE 不得配置在角色或组件蓝图字段。
 - `UADEnemyConfigData`：CommonMelee 的攻击距离、丢失目标距离和感知参数；Ability 与启动 GE 由 `DA_CommonMeleeDefinition` 的 AbilitySet 管理。
+- `UADEnemyHitReactionConfigData`：地面计数窗口、滞空/倒地等待、统一 `ReactionMontage` 和七个 Section 名。CommonMelee 使用 `DA_Enemy_HitReactionConfig`、共享 AnimBP 和 `ST_Enemy` 显式受击子树；当前统一资产为 `Animations/Montages/AM_EnemyHit`。该 Montage 必须绑定与敌人 Mesh/共享 AnimBP 相同的 Skeleton、使用 `FullBodySlot` 并关闭 Auto Blend Out；AirHold/DownedHold 自循环并引用至多两枚关键帧的稳定 Pose，五个动作 Section 的 Next 为空且各只包含一个匹配的 `AD Enemy Hit Reaction` 完成通知。旧分体受击 Montage 与 `GA_Enemy_HitReact` 已移除，不得重新接成第二表现链路。
 
 ## 第三方内容与版本控制
 
 - `Content/ARPG_Samurai/`、`Content/Model/`、`Content/Wuwa/` 是 gitignore 的导入或源资产目录。
-- `Content/IceMagicSkill_v01/` 与 `Content/NiagaraMagicalSlashes/` 是纳入版本控制的第三方特效包；ActionDemo 内的精选 Niagara/材质实例可引用它们，但不得直接移动或改名其资产而不处理 Redirector。
+- `Content/IceMagicSkill_v01/`、`Content/NiagaraMagicalSlashes/` 与 `Content/InsaneAirCombo/` 是纳入版本控制的第三方内容包；ActionDemo 内的精选动画、Niagara 或材质实例可引用它们，但不得直接移动或改名其资产而不处理 Redirector。
 - 项目运行所需的精选副本必须进入 `Content/ActionDemo/`，项目资产不得依赖被忽略的源目录。
 - `.uasset/.umap` 必须由 Git LFS 跟踪。
 - 资产移动与改名只在编辑器或 AssetTools 中执行，完成后 Fix Up Redirectors。

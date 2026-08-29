@@ -56,7 +56,6 @@ namespace ADGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_BurstSkill_2);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Dodge);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_LockTarget);
-	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Hit_React);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Jump);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Sprint);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_StyleSwitch_EnterCommon);
@@ -68,7 +67,6 @@ namespace ADGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Defense_PerfectDodge);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Attack_Finished);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Hit_Confirm);
-	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Hit_React);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Target_Locked);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Target_Unlocked);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Dodge_Finished);

@@ -5,6 +5,7 @@
 #include "Character/Data/ADCharacterDefinition.h"
 #include "Character/Enemy/ADEnemyCharacter.h"
 #include "Character/Enemy/ADEnemyConfigData.h"
+#include "Components/Combat/ADEnemyHitReactionComponent.h"
 #include "Components/StateTreeComponent.h"
 #include "Components/Target/ADTargetingComponent.h"
 #include "GameFramework/Pawn.h"
@@ -134,7 +135,9 @@ bool AADEnemyAIController::IsTargetInAttackRange() const
 bool AADEnemyAIController::IsControlledEnemyHitReacting() const
 {
 	const AADEnemyCharacter* EnemyCharacter = GetControlledEnemy();
-	return EnemyCharacter != nullptr && EnemyCharacter->IsHitReacting();
+	const UADEnemyHitReactionComponent* ReactionComponent =
+		EnemyCharacter != nullptr ? EnemyCharacter->GetEnemyHitReactionComponent() : nullptr;
+	return ReactionComponent != nullptr && ReactionComponent->GetReactionSnapshot().HasReactionWork();
 }
 
 bool AADEnemyAIController::IsControlledEnemyDead() const
