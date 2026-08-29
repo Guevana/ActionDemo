@@ -11,7 +11,6 @@
 #include "Core/ADLog.h"
 #include "Core/Tags/ADGameplayTags.h"
 #include "GameFramework/Character.h"
-#include "MotionWarpingComponent.h"
 
 UADGameplayAbility_AttackBase::UADGameplayAbility_AttackBase()
 {
@@ -93,7 +92,6 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 		}
 	}
 
-	TryUpdateLockOnWarpTarget();
 	StartAttackFinishedEventTask();
 	const bool bMontageTaskStarted = ActionData->bAutoPlayMontage && PlayAttackMontage();
 	if (bIsAbilityEnding)
@@ -195,48 +193,6 @@ void UADGameplayAbility_AttackBase::CleanupAttackSpecialization(bool bWasCancell
 {
 }
 
-bool UADGameplayAbility_AttackBase::TryUpdateLockOnWarpTarget()
-{
-	if (ActionData == nullptr || !ActionData->bUpdateLockOnWarpTargetOnCommit || ActionData->LockOnWarpTargetName.IsNone())
-	{
-		return false;
-	}
-
-	AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActorFromActorInfo());
-	if (Character == nullptr || Character->IsDead() || Character->GetMotionWarpingComponent() == nullptr)
-	{
-		return false;
-	}
-
-	AActor* ResolvedTarget = AttackWarpTarget.Get();
-	if (!IsValidLockOnWarpTarget(ResolvedTarget))
-	{
-		ClearLockOnWarpTarget();
-		return false;
-	}
-
-	FVector ToTarget = ResolvedTarget->GetActorLocation() - Character->GetActorLocation();
-	ToTarget.Z = 0.0f;
-	if (ToTarget.IsNearlyZero())
-	{
-		ClearLockOnWarpTarget();
-		return false;
-	}
-
-	const FVector ForwardToTarget = ToTarget.GetSafeNormal();
-	const FVector RightToTarget = FVector::CrossProduct(FVector::UpVector, ForwardToTarget).GetSafeNormal();
-	const FVector TargetLocation = ResolvedTarget->GetActorLocation()
-		+ ForwardToTarget * ActionData->LockOnWarpTargetForwardOffset
-		+ RightToTarget * ActionData->LockOnWarpTargetRightOffset
-		+ FVector::UpVector * ActionData->LockOnWarpTargetUpOffset;
-	const FRotator TargetRotation(0.0f, ForwardToTarget.Rotation().Yaw, 0.0f);
-
-	Character->GetMotionWarpingComponent()->AddOrUpdateWarpTargetFromTransform(
-		ActionData->LockOnWarpTargetName,
-		FTransform(TargetRotation, TargetLocation));
-	return true;
-}
-
 bool UADGameplayAbility_AttackBase::ResolveAttackWarpTarget()
 {
 	AttackWarpTarget.Reset();
@@ -269,16 +225,6 @@ bool UADGameplayAbility_AttackBase::ResolveAttackWarpTarget()
 
 	AttackWarpTarget = ResolvedTarget;
 	return true;
-}
-
-void UADGameplayAbility_AttackBase::ClearLockOnWarpTarget() const
-{
-	const AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActorFromActorInfo());
-	if (Character != nullptr && Character->GetMotionWarpingComponent() != nullptr
-		&& ActionData != nullptr && !ActionData->LockOnWarpTargetName.IsNone())
-	{
-		Character->GetMotionWarpingComponent()->RemoveWarpTarget(ActionData->LockOnWarpTargetName);
-	}
 }
 
 bool UADGameplayAbility_AttackBase::IsValidLockOnWarpTarget(const AActor* TargetActor) const

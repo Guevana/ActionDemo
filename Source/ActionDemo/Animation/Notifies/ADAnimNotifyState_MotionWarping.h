@@ -20,6 +20,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ActionDemo|MotionWarping")
 	bool bIgnoreEnemyCollision = false;
 
+	/** 沿攻击者指向冻结攻击目标的方向偏移，单位 cm；正值位于目标前方，负值可用于穿过目标。 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ActionDemo|MotionWarping|Target")
+	float WarpTargetForwardOffset = 0.0f;
+
+	/** 沿攻击者面向冻结攻击目标时的右方向偏移，单位 cm。 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ActionDemo|MotionWarping|Target")
+	float WarpTargetRightOffset = 0.0f;
+
+	/** 世界 Up 方向的偏移，单位 cm。 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ActionDemo|MotionWarping|Target")
+	float WarpTargetUpOffset = 0.0f;
+
 protected:
 	virtual URootMotionModifier* AddRootMotionModifier_Implementation(
 		UMotionWarpingComponent* MotionWarpingComp,
@@ -35,4 +47,7 @@ protected:
 
 	UFUNCTION()
 	void HandleModifierDeactivated(UMotionWarpingComponent* MotionWarpingComp, URootMotionModifier* Modifier);
+
+private:
+	void UpdateWarpTargetFromCurrentAttack(UMotionWarpingComponent* MotionWarpingComp, URootMotionModifier* Modifier) const;
 };

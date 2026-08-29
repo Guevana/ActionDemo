@@ -47,7 +47,7 @@ flowchart LR
 
 1. **单向数据流**：意图 → 决策 → 解析 → 执行 → 结算 → 表现。表现层（动画/特效/UI）只消费事件和标签，不得持有业务状态。
 2. **事实只有一个所有者**：当前动作、动作冻结的攻击目标与窗口归 `CombatComponent`；镜头锁定目标归 `TargetingComponent`；输入缓冲归 `AbilityQueueComponent`；数值归 `AttributeSet`。任何系统需要事实时向所有者查询，不自行复制。
-3. **数据驱动**：动作的 Montage、时长、伤害、Motion Warping、取消规则全部配置在 `UADCombatActionData`；连段跳转配置在 StateTree 资产；C++ 不硬编码动作关系（[ADR-0004](../decisions/0004-cancel-rules-in-action-data.md)）。
+3. **数据驱动**：动作的 Montage、时长、伤害、攻击目标选择和取消规则配置在 `UADCombatActionData`；每个 Motion Warping 窗口的 Target 名与落点偏移配置在 `AD MotionWarping` 通知；连段跳转配置在 StateTree 资产；C++ 不硬编码动作关系（[ADR-0004](../decisions/0004-cancel-rules-in-action-data.md)）。
 4. **迟到回调防护**：所有异步回调（通知、Task、Delay）用动作实例 Serial 或来源动画校验后才允许生效（[ADR-0002](../decisions/0002-action-serial-context.md)）。
 
 ## 关键机制速览

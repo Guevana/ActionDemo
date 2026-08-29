@@ -19,9 +19,9 @@
 
 ## 攻击 Ability 生命周期
 
-`UADGameplayAbility_AttackBase` 要求配置 `ActionData`。Commit 后先冻结本次攻击目标：镜头已锁敌时优先使用镜头锁定目标；自由镜头则在 `NearbyTargetWarpingRadius` 内选择最近存活战斗目标。该查询不会写入 `TargetingComponent.CurrentTarget`，所以不会启动锁敌镜头、冻结 Look 或改变锁敌移动。随后写 Motion Warping Target，并把同一攻击目标随动作 Serial 登记到 `CombatComponent`，供命中窗口的目标快照使用；再监听 `Event.Attack.Finished` 并播 Montage。
+`UADGameplayAbility_AttackBase` 要求配置 `ActionData`。Commit 后先冻结本次攻击目标：镜头已锁敌时优先使用镜头锁定目标；自由镜头则在 `NearbyTargetWarpingRadius` 内选择最近存活战斗目标。该查询不会写入 `TargetingComponent.CurrentTarget`，所以不会启动锁敌镜头、冻结 Look 或改变锁敌移动。Ability 将同一攻击目标随动作 Serial 登记到 `CombatComponent`，供命中窗口和 `AD MotionWarping` 通知消费；再监听 `Event.Attack.Finished` 并播 Montage。
 
-所有项目 Warp 窗口使用 `AD MotionWarping` 通知状态。通知继续由引擎 Root Motion Modifier 执行 Warp Point、旋转、动态 Target 和平移算法；项目只在同一 Modifier 的激活/结束回调建立角色级作用域。开启 `bIgnoreEnemyCollision` 时，攻击者胶囊与所有 `AADEnemyCharacter` 双向临时忽略移动 Sweep，重叠窗口按引用计数合并，动态生成敌人也会加入；既有 Ignore 关系绝不被移除。项目不会拦截、Sweep 或改写 Warp Target，场景落点与 Root Motion 位移完全保留引擎原生行为。取消、死亡和 EndPlay 都回收作用域；窗口结束立即恢复碰撞。
+所有项目 Warp 窗口使用 `AD MotionWarping` 通知状态。通知继续由引擎 Root Motion Modifier 执行 Warp Point、旋转、动态 Target 和平移算法；通知激活时以自身 Modifier 的 `WarpTargetName` 和自身 `WarpTargetForwardOffset`、`WarpTargetRightOffset`、`WarpTargetUpOffset`，从 `CombatComponent` 当前动作冻结的目标生成 Target。因此同一 Montage 的不同窗口可以使用不同落点；若窗口重叠且需要不同落点，必须配置不同的 `WarpTargetName`。开启 `bIgnoreEnemyCollision` 时，攻击者胶囊与所有 `AADEnemyCharacter` 双向临时忽略移动 Sweep，重叠窗口按引用计数合并，动态生成敌人也会加入；既有 Ignore 关系绝不被移除。项目不执行场景落点 Sweep 或回退，场景落点与 Root Motion 位移完全保留引擎原生行为。取消、死亡和 EndPlay 都回收作用域；窗口结束立即恢复碰撞。
 
 - 正常完成：Montage 中的 `AD Attack Finished` 单帧通知发事件，Ability 校验事件来源 Montage 匹配后正常结束；收刀段可继续播放。
 - **漏配完成通知：Ability 故意保持活跃占用动作所有权**（记 Error 日志），由资产校验器在保存期拦截（见 [reference/testing.md](../reference/testing.md)）。

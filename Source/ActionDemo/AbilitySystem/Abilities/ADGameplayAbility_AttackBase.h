@@ -71,8 +71,6 @@ protected:
 	virtual void CleanupAttackSpecialization(bool bWasCancelled);
 
 	bool ResolveAttackWarpTarget();
-	bool TryUpdateLockOnWarpTarget();
-	void ClearLockOnWarpTarget() const;
 	bool IsValidLockOnWarpTarget(const AActor* TargetActor) const;
 	void SetRuntimeDiagnostic(FString&& Diagnostic);
 

@@ -46,7 +46,7 @@ Feixue 的攻击资产按动作族分布在 `Characters/Feixue/GAS/`，由 `DA_F
 | `AD Action Cancel Window` | 技能和闪避取消时机 | 只提供窗口，取消权限由 CancelRules 决定 |
 | `AD Hit Detection` | 命中窗口 | 必须引用 `UADHitDetectionProfile`；通知只决定有效期，形状、锚点、采样和投射物由 Profile 配置 |
 | `AD Camera Frame` | 动作镜头窗口 | 配置 Camera Rig、可选 Parameter Provider Class、`OrderKey` 与视角输入冻结；Provider 在 NotifyTick 中动态写 Rig 参数 |
-| `AD MotionWarping` | 攻击位移修正 | 项目动画不得使用原生 `MotionWarping`；保留全部 Root Motion Modifier 配置。Target 名与 ActionData 的 `LockOnWarpTargetName` 一致；自由镜头下由 ActionData 的自动选敌半径临时提供攻击目标，不改变镜头锁定。普通攻击保持 `bIgnoreEnemyCollision=false`；需要穿过全部敌人的攻击显式开启它。该开关仅让攻击者和 `AADEnemyCharacter` 在本通知窗口内相互忽略移动碰撞；不进行落点 Sweep 或 Target 回退，窗口结束即恢复碰撞。 |
+| `AD MotionWarping` | 攻击位移修正 | 项目动画不得使用原生 `MotionWarping`；保留全部 Root Motion Modifier 配置。Root Motion Modifier 的 `WarpTargetName`、通知的 `WarpTargetForwardOffset` / `RightOffset` / `UpOffset` 都属于单个窗口；激活时据当前攻击冻结目标生成 Target。自由镜头下的目标仍由 ActionData 自动选敌半径临时提供，不改变镜头锁定。普通攻击保持 `bIgnoreEnemyCollision=false`；需要穿过全部敌人的攻击显式开启它。该开关仅让攻击者和 `AADEnemyCharacter` 在本通知窗口内相互忽略移动碰撞；不进行落点 Sweep 或 Target 回退，窗口结束即恢复碰撞。 |
 
 空中攻击 Montage 引用的位移动画序列必须启用 Root Motion，AnimBP 使用 Montage Root Motion。空战不再提供统一高度归一化或 `AerialAnchor`；需要特殊位移协议时新增专用 Ability 子类。
 
@@ -64,7 +64,7 @@ UE 5.8 的 Shared Camera Data 属于整个 Evaluation Context：同一 Rig 的�
 
 - Profile 与使用它的角色内容放在同一模块的 `HitProfiles/` 目录；共享和敌人内容不得引用 Feixue 专属 Profile。
 - 高速近战优先用多个贴骨 Sphere/Capsule/Box 贴合可见轨迹，不用扩大单盒体补偿低帧率；连续路径由组件按 `MaxPathError` 自动采样。
-- 范围攻击按语义选择角色根节点跟随、出招世界位置快照或攻击目标位置快照。攻击目标来自本动作冻结的 Motion Warping 目标，可能是镜头锁敌或自由镜头自动选敌；没有攻击目标时目标快照体积禁用，不回退到攻击者位置。
+- 范围攻击按语义选择角色根节点跟随、出招世界位置快照或攻击目标位置快照。攻击目标来自本动作冻结的攻击目标，可能是镜头锁敌或自由镜头自动选敌；没有攻击目标时目标快照体积禁用，不回退到攻击者位置。
 - `MeshSegmentFollow` 只用于迁移或确实需要双锚点的 Box；不得把它重新当成所有攻击的默认方案。
 - 投射物 Profile 在 Notify Begin 生成 `AADCombatProjectile` 派生类，Notify End 或 Action Serial 失效时销毁；首期只支持首击/场景碰撞销毁。
 - `ad.HitDetection.Debug 1` 绘制当前判定体，`2` 额外绘制采样轨迹和命中点；该状态不写入资产。

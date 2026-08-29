@@ -592,25 +592,6 @@ EDataValidationResult UADAssetValidator_CombatAction::ValidateLoadedAsset_Implem
 				FText::FromString(GetNameSafe(Montage))));
 		}
 
-		if (ActionData->bUpdateLockOnWarpTargetOnCommit && !ActionData->LockOnWarpTargetName.IsNone())
-		{
-			for (const FAnimNotifyEvent& NotifyEvent : Montage->Notifies)
-			{
-				const UAnimNotifyState_MotionWarping* WarpNotify = Cast<UAnimNotifyState_MotionWarping>(NotifyEvent.NotifyStateClass);
-				const URootMotionModifier_Warp* WarpModifier = WarpNotify != nullptr ? Cast<URootMotionModifier_Warp>(WarpNotify->RootMotionModifier) : nullptr;
-				if (WarpModifier != nullptr)
-				{
-					const FName NotifyWarpTargetName = WarpModifier->WarpTargetName;
-					if (!NotifyWarpTargetName.IsNone() && NotifyWarpTargetName != ActionData->LockOnWarpTargetName)
-					{
-						AssetWarning(InAsset, FText::Format(
-							LOCTEXT("WarpTargetMismatch", "Motion Warping Notify 的 Warp Target 名 {0} 与 ActionData 配置 {1} 不一致，锁定修正不会生效。"),
-							FText::FromName(NotifyWarpTargetName),
-							FText::FromName(ActionData->LockOnWarpTargetName)));
-					}
-				}
-			}
-		}
 	}
 
 	if (ActionData->CancelRules.IsEmpty())

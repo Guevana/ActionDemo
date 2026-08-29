@@ -60,6 +60,8 @@ nav:
       - ADR-0023: decisions/0023-camera-relative-lock-on-movement-and-rear-constraint.md
       - ADR-0024: decisions/0024-ad-motionwarping-collision-and-landing-safety.md
       - ADR-0025: decisions/0025-ad-motionwarping-ignore-only.md
+      - ADR-0026: decisions/0026-motionwarping-target-offsets-per-notify.md
+      - ADR-0027: decisions/0027-remove-motionwarping-offset-compatibility-fields.md
   - 计划:
       - 路线图: plans/roadmap.md
 

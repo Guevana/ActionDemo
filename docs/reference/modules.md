@@ -42,7 +42,7 @@
 | `AbilitySystem/Effects/ADGameplayEffect_Sprint.*` | 无限时长 MoveSpeed 加法加速 GE，数值经 `Data.SprintSpeedBonus` SetByCaller 注入 | 速度数值配置 |
 | `AbilitySystem/Effects/ADGameplayEffect_CombatStyle.*` | 常规/爆发形态 GE：无限时长授予 `State.Combat.CommonStyle` / `State.Combat.BurstStyle` | 属性数值修正 |
 | `AbilitySystem/Effects/ADGameplayEffect_FeixueMechanics.*` | Feixue 心念、寒意、预备重击/重击能量的即时增减 GE，以及最大一层的普攻三段加成/Liberation 解锁无限时长窗口 GE | 哪个 Ability 在何时应用或消费资源与窗口 |
-| `AbilitySystem/Data/ADCombatActionData.*` | 动作主数据：Montage/时长/伤害/Motion Warping/CancelRules | 空战身份与连段跳转 |
+| `AbilitySystem/Data/ADCombatActionData.*` | 动作主数据：Montage/时长/伤害/攻击目标选择/CancelRules | 单个 MotionWarping 窗口的 Target 名与落点偏移、空战身份与连段跳转 |
 | `Components/Combat/ADCombatComponent.*` | 动作上下文与 Serial、命名窗口（按标签+来源动画计数）、`FADCombatSnapshot`、取消执行边界、命中确认入口与伤害上下文补全、残留 Montage 清理 | 扣血、StateTree 规则解析 |
 | `Components/Combat/ADMotionWarpingCollisionScopeComponent.*` | 以 Root Motion Modifier 为键的敌人 MoveIgnore 双向引用计数、动态敌人加入与异常路径回收 | Root Motion Warp 算法、场景落点校验、镜头锁定或攻击目标选择 |
 | `Components/Combat/ADAerialCombatComponent.*` | 一次离地空连机会、入口解析、连段族、阶段与周期 Serial；Handoff、普通空攻 Flying 落地，以及下落攻击 Flying 起手到 Falling 的切换 | 具体段数、动作跳转、特殊动画协议 |
@@ -58,7 +58,7 @@
 | `Components/Target/ADLockOnControlComponent.*` | Walk 锁定朝向、Sprint 输入朝向、锁敌安全区 Global Modifier Rig 启停、目标中心 Camera Variable 写入、独立 Look 输入锁与移动模式切换协调 | 目标事实、Rig 内构图算法 |
 | `Components/State/ADCharacterStateTagComponent.*` | 稳定事实标签（`State.Dead/InAir/OnGround`）随 MovementMode 同步；有效空战 Flying 也映射为 InAir | Ability 临时标签、空连机会 |
 | `Tree/StateTree/*` | 玩家/敌人条件、快照 Evaluator、`PlayCombatAbility`（提出 ActionTag 意图，并把结构化失败/运行诊断作为任务属性写入 StateTree Trace）、空战快照条件、`MoveToEnemyTarget`、`PlayMontage` | 战斗事实写入、输入缓冲所有权、伤害/表现编排 |
-| `Animation/Notifies/*` | 动画时机通知：Combo / Cancel / Hit / Attack Finished / Dodge Finished / Aerial Descent / Camera Frame / AD MotionWarping；Camera Frame 的 Tick 驱动动态参数 Provider，AD MotionWarping 的 Modifier 回调交给碰撞作用域组件 | 业务规则与运行时实例所有权 |
+| `Animation/Notifies/*` | 动画时机通知：Combo / Cancel / Hit / Attack Finished / Dodge Finished / Aerial Descent / Camera Frame / AD MotionWarping；Camera Frame 的 Tick 驱动动态参数 Provider，AD MotionWarping 激活时以自身 Target 名与偏移生成 Warp Target，并将 Modifier 生命周期交给碰撞作用域组件 | 业务规则与运行时实例所有权 |
 | `Tests/ADCombatRulesTests.cpp` | 纯逻辑自动化测试（Serial/窗口隔离/取消矩阵/输入缓冲/命中轨迹采样/相机相对锁敌移动/锁敌安全区、后方约束与 Pitch 限幅） | — |
 | `Tests/ADAbilitySetTests.cpp` | AbilitySet/Definition 装配与角色机制条件测试，包括比较运算、资源边界、Active GE 条件、失败标签、Commit/正常结束规则，以及命中来源 Tag/Serial 隔离 | 资产接线与 PIE 表现验收 |
 

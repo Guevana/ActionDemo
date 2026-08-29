@@ -41,3 +41,5 @@
 | [0023](0023-camera-relative-lock-on-movement-and-rear-constraint.md) | 相机相对锁敌移动与玩家后方约束 | 已接受（补充 ADR-0022） |
 | [0024](0024-ad-motionwarping-collision-and-landing-safety.md) | AD MotionWarping 统一窗口级碰撞与落点校验 | 已被 ADR-0025 取代 |
 | [0025](0025-ad-motionwarping-ignore-only.md) | AD MotionWarping 仅保留穿敌碰撞作用域 | 已接受 |
+| [0026](0026-motionwarping-target-offsets-per-notify.md) | MotionWarping Target 偏移归通知窗口 | 已被 ADR-0027 取代 |
+| [0027](0027-remove-motionwarping-offset-compatibility-fields.md) | 移除 MotionWarping 偏移兼容字段 | 已接受 |

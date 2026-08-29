@@ -10,7 +10,7 @@ class UGameplayEffect;
 
 /**
  * 动作配置数据资产。
- * 描述攻击动作的动画、伤害和锁定修正参数；连段跳转由 StateTree 配置。
+ * 描述攻击动作的动画、伤害和攻击目标选择规则；具体 Warp 目标位置由 Montage 通知配置。
  */
 UCLASS(BlueprintType)
 class ACTIONDEMO_API UADCombatActionData : public UDataAsset
@@ -52,7 +52,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Damage", meta = (ClampMin = "0.0"))
 	float DamageScale = 1.0f;
 
-	/** Commit 成功后是否刷新攻击目标对应的 Motion Warping Target。 */
+	/** Commit 成功后是否冻结攻击目标，供 Montage 内的 AD MotionWarping 窗口消费。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|MotionWarping")
 	bool bUpdateLockOnWarpTargetOnCommit = true;
 
@@ -68,19 +68,4 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|MotionWarping", meta = (ClampMin = "0.0"))
 	float NearbyTargetWarpingRadius = 600.0f;
 
-	/** 攻击 Motion Warping Target 名称，需要与 Montage Notify 中的 Warp Target Name 对齐。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|MotionWarping")
-	FName LockOnWarpTargetName = TEXT("AttackTarget");
-
-	/** 沿攻击者指向锁定目标方向的目标点偏移。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|MotionWarping")
-	float LockOnWarpTargetForwardOffset = 0.0f;
-
-	/** 沿攻击者面向锁定目标时右方向的目标点偏移。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|MotionWarping")
-	float LockOnWarpTargetRightOffset = 0.0f;
-
-	/** 世界 Up 方向目标点偏移。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|MotionWarping")
-	float LockOnWarpTargetUpOffset = 0.0f;
 };
