@@ -27,11 +27,9 @@ public class ActionDemo : ModuleRules
 			"StateTreeModule",
 			"UMG",
 			"AIModule"
+			,"MotionWarping"
 		});
 
-		// MotionWarping 只在 .cpp 实现中使用，不进入公共头文件。
-		PrivateDependencyModuleNames.AddRange(new string[] {
-			"MotionWarping"
-		});
+		PrivateDependencyModuleNames.AddRange(new string[] { });
 	}
 }

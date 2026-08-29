@@ -46,6 +46,7 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 	SuccessfulHitRulesAppliedActionSerial = INDEX_NONE;
 	AttackMontageTask = nullptr;
 	AttackFinishedEventTask = nullptr;
+	AttackWarpTarget.Reset();
 
 	if (ActionData == nullptr)
 	{
@@ -65,6 +66,7 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 		return;
 	}
 
+	ResolveAttackWarpTarget();
 	NotifyAttackStarted();
 	if (!IsRegisteredActionCurrent() || !BeginAttackSpecialization())
 	{
@@ -206,20 +208,14 @@ bool UADGameplayAbility_AttackBase::TryUpdateLockOnWarpTarget()
 		return false;
 	}
 
-	if (!ActionData->bUseLockedTargetForWarping || Character->GetTargetingComponent() == nullptr)
+	AActor* ResolvedTarget = AttackWarpTarget.Get();
+	if (!IsValidLockOnWarpTarget(ResolvedTarget))
 	{
 		ClearLockOnWarpTarget();
 		return false;
 	}
 
-	AActor* CurrentTarget = Character->GetTargetingComponent()->CurrentTarget;
-	if (!IsValidLockOnWarpTarget(CurrentTarget))
-	{
-		ClearLockOnWarpTarget();
-		return false;
-	}
-
-	FVector ToTarget = CurrentTarget->GetActorLocation() - Character->GetActorLocation();
+	FVector ToTarget = ResolvedTarget->GetActorLocation() - Character->GetActorLocation();
 	ToTarget.Z = 0.0f;
 	if (ToTarget.IsNearlyZero())
 	{
@@ -229,7 +225,7 @@ bool UADGameplayAbility_AttackBase::TryUpdateLockOnWarpTarget()
 
 	const FVector ForwardToTarget = ToTarget.GetSafeNormal();
 	const FVector RightToTarget = FVector::CrossProduct(FVector::UpVector, ForwardToTarget).GetSafeNormal();
-	const FVector TargetLocation = CurrentTarget->GetActorLocation()
+	const FVector TargetLocation = ResolvedTarget->GetActorLocation()
 		+ ForwardToTarget * ActionData->LockOnWarpTargetForwardOffset
 		+ RightToTarget * ActionData->LockOnWarpTargetRightOffset
 		+ FVector::UpVector * ActionData->LockOnWarpTargetUpOffset;
@@ -238,6 +234,40 @@ bool UADGameplayAbility_AttackBase::TryUpdateLockOnWarpTarget()
 	Character->GetMotionWarpingComponent()->AddOrUpdateWarpTargetFromTransform(
 		ActionData->LockOnWarpTargetName,
 		FTransform(TargetRotation, TargetLocation));
+	return true;
+}
+
+bool UADGameplayAbility_AttackBase::ResolveAttackWarpTarget()
+{
+	AttackWarpTarget.Reset();
+	if (ActionData == nullptr || !ActionData->bUpdateLockOnWarpTargetOnCommit)
+	{
+		return false;
+	}
+
+	AADCharacterBase* Character = Cast<AADCharacterBase>(GetAvatarActorFromActorInfo());
+	UADTargetingComponent* TargetingComponent = Character != nullptr ? Character->GetTargetingComponent() : nullptr;
+	if (Character == nullptr || Character->IsDead() || TargetingComponent == nullptr)
+	{
+		return false;
+	}
+
+	// 镜头锁定始终优先；自由镜头仅查询候选，不改变 CurrentTarget，因而不会启动锁敌镜头或锁敌移动。
+	AActor* CameraLockTarget = TargetingComponent->CurrentTarget;
+	AActor* ResolvedTarget = ActionData->bUseLockedTargetForWarping
+		? CameraLockTarget
+		: nullptr;
+	if (!IsValidLockOnWarpTarget(CameraLockTarget) && ActionData->bAcquireNearbyTargetForWarping)
+	{
+		ResolvedTarget = TargetingComponent->FindNearestCombatTarget(ActionData->NearbyTargetWarpingRadius);
+	}
+
+	if (!IsValidLockOnWarpTarget(ResolvedTarget))
+	{
+		return false;
+	}
+
+	AttackWarpTarget = ResolvedTarget;
 	return true;
 }
 
@@ -270,7 +300,10 @@ void UADGameplayAbility_AttackBase::NotifyAttackStarted()
 		return;
 	}
 
-	RegisteredActionSerial = Character->GetCombatComponent()->NotifyActionStartedWithContext(AbilityTag, GetClass());
+	RegisteredActionSerial = Character->GetCombatComponent()->NotifyActionStartedWithContext(
+		AbilityTag,
+		GetClass(),
+		Cast<AADCharacterBase>(AttackWarpTarget.Get()));
 	bCombatStateRegistered = RegisteredActionSerial != INDEX_NONE;
 }
 

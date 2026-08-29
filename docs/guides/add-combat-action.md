@@ -12,7 +12,7 @@
 
 - `AttackMontage`、`DefaultAttackDuration`（兜底时长应长于 Montage）
 - `DamageEffectClass`（默认 `UADGameplayEffect_Damage`）与 `DamageScale`
-- Motion Warping 参数（`LockOnWarpTargetName` 默认 `AttackTarget`）
+- Motion Warping 参数（`LockOnWarpTargetName` 默认 `AttackTarget`）；需要自由镜头吸附时保留 `bAcquireNearbyTargetForWarping`，并配置正数 `NearbyTargetWarpingRadius`。它只冻结本次攻击目标，不会进入锁敌镜头。
 - **`CancelRules`：显式声明谁能取消本动作**——连段要配"下一段输入 + `Window.Combo`"，闪避要配"`Input.Dodge` + `Window.Cancel.Action`"（可开高优先级绕过）。不配规则 = 该动作期间一切取消输入被拒绝。
 
 ## 3. 攻击 Ability（GA）
@@ -44,11 +44,11 @@
 
 - 高速近战使用贴骨 Sphere/Capsule/Box 组合；只有迁移旧判定或确有双锚点语义时使用 `MeshSegmentFollow`。
 - 突进攻击让体积跟随角色/骨骼，由连续 Sweep 覆盖大位移，不通过扩大盒体补漏。
-- 范围技选择角色根跟随、角色世界快照或锁定目标快照；窗口投射物选择 `WindowBoundProjectile` 并配置 `AADCombatProjectile` 派生类和生成锚点。
+- 范围技选择角色根跟随、角色世界快照或攻击目标快照；攻击目标可来自镜头锁敌或自由镜头自动选敌。窗口投射物选择 `WindowBoundProjectile` 并配置 `AADCombatProjectile` 派生类和生成锚点。
 - 保持默认 `ActionHit` 通道；需要穿墙的明确设计才关闭 `bRequireLineOfSight`。
 
 - `AD Attack Finished` 单帧通知放在释放动作所有权的时点（收刀段之前）——**必配**，漏配时资产校验器会在保存时报 Error。
-- 按需添加 `AD Combo Window`、`AD Action Cancel Window`、`AD Hit Detection`（引用上面的 Profile）、`MotionWarping`（Warp Target 名与 ActionData 一致）。
+- 按需添加 `AD Combo Window`、`AD Action Cancel Window`、`AD Hit Detection`（引用上面的 Profile）、`AD MotionWarping`（Warp Target 名与 ActionData 一致）。不得添加原生 `MotionWarping`：一般攻击保持 `bIgnoreEnemyCollision=false`；只有需要越过目标/人群的攻击才开启它。该开关只影响敌人角色的移动碰撞，不会改写 Warp Target 或检查场景落点；窗口结束碰撞立即恢复。
 - 普通空攻必须在攻击段与下坠尾段分界添加 `AD Aerial Descent`，并确保 Montage 引用序列启用 Root Motion。
 - 下落攻击在 GA 上配置 `StartSectionName`、`LoopSectionName`、`EndSectionName`，Montage 按所配名称建立 Start→Loop、Loop→Loop、End 不回环。Start 内在升空最高点或开始下砸处放且只放一个 `AD Aerial Descent`；通知前的 Z 位移来自完整根运动，通知后的 Z 位移由 Falling 重力驱动。`AD Attack Finished` 只能位于所配 End。
 - 需要动作运镜时添加 `AD Camera Frame`，选择 Camera Rig；若参数需要按距离、目标或时间动态计算，配置一个 `UADCameraParameterProvider` 派生类。在其 `UpdateCameraParameters` 中读取 Context，并对 `CameraData` 调用该 Rig 的 `Set Camera Rig Parameters` 节点。Provider 每个 NotifyTick 更新，不能把计算结果预填成通知默认值。

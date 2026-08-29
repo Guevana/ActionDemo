@@ -18,6 +18,7 @@
 #include "Animation/Notifies/ADAnimNotify_AttackFinished.h"
 #include "Animation/Notifies/ADAnimNotify_DodgeFinished.h"
 #include "Animation/Notifies/ADAnimNotifyState_HitDetection.h"
+#include "Animation/Notifies/ADAnimNotifyState_MotionWarping.h"
 #include "Components/Combat/ADCombatProjectile.h"
 #include "Components/Combat/ADHitDetectionProfile.h"
 #include "AnimNotifyState_MotionWarping.h"
@@ -382,6 +383,78 @@ const UADGameplayAbility* ResolveAbilityCDO(const UBlueprint* Blueprint)
 }
 
 // ---------------------------------------------------------------------------
+// UADAssetValidator_MotionWarpingAnimation
+// ---------------------------------------------------------------------------
+
+bool UADAssetValidator_MotionWarpingAnimation::CanValidateAsset_Implementation(
+	const FAssetData& InAssetData,
+	UObject* InAsset,
+	FDataValidationContext& InContext) const
+{
+	return InAssetData.PackagePath.ToString().StartsWith(TEXT("/Game"))
+		&& Cast<UAnimSequenceBase>(InAsset) != nullptr;
+}
+
+EDataValidationResult UADAssetValidator_MotionWarpingAnimation::ValidateLoadedAsset_Implementation(
+	const FAssetData& InAssetData,
+	UObject* InAsset,
+	FDataValidationContext& Context)
+{
+	const UAnimSequenceBase* Animation = CastChecked<UAnimSequenceBase>(InAsset);
+	bool bAnyError = false;
+	const auto AddError = [this, InAsset, &bAnyError](const FText& Error)
+	{
+		bAnyError = true;
+		AssetFails(InAsset, Error);
+	};
+
+	for (const FAnimNotifyEvent& NotifyEvent : Animation->Notifies)
+	{
+		const UAnimNotifyState* NotifyState = NotifyEvent.NotifyStateClass;
+		if (NotifyState == nullptr)
+		{
+			continue;
+		}
+
+		if (NotifyState->GetClass() == UAnimNotifyState_MotionWarping::StaticClass())
+		{
+			AddError(FText::Format(
+				LOCTEXT("NativeMotionWarpingNotify", "动画 {0} 仍使用原生 MotionWarping 通知；请替换为 AD MotionWarping。"),
+				FText::FromString(GetNameSafe(Animation))));
+			continue;
+		}
+
+		const UADAnimNotifyState_MotionWarping* ADNotify = Cast<UADAnimNotifyState_MotionWarping>(NotifyState);
+		if (ADNotify == nullptr)
+		{
+			continue;
+		}
+		if (ADNotify->RootMotionModifier == nullptr)
+		{
+			AddError(FText::Format(
+				LOCTEXT("ADMotionWarpingModifierMissing", "动画 {0} 的 AD MotionWarping 缺少 RootMotionModifier。"),
+				FText::FromString(GetNameSafe(Animation))));
+			continue;
+		}
+
+		const URootMotionModifier_Warp* WarpModifier = Cast<URootMotionModifier_Warp>(ADNotify->RootMotionModifier);
+		if (WarpModifier == nullptr || WarpModifier->WarpTargetName.IsNone())
+		{
+			AddError(FText::Format(
+				LOCTEXT("ADMotionWarpingTargetInvalid", "动画 {0} 的 AD MotionWarping 必须使用具有有效 WarpTargetName 的 Warp Modifier。"),
+				FText::FromString(GetNameSafe(Animation))));
+			continue;
+		}
+	}
+
+	if (!bAnyError)
+	{
+		AssetPasses(InAsset);
+	}
+	return bAnyError ? EDataValidationResult::Invalid : EDataValidationResult::Valid;
+}
+
+// ---------------------------------------------------------------------------
 // UADAssetValidator_HitDetectionProfile
 // ---------------------------------------------------------------------------
 
@@ -479,6 +552,13 @@ EDataValidationResult UADAssetValidator_CombatAction::ValidateLoadedAsset_Implem
 {
 	const UADCombatActionData* ActionData = CastChecked<UADCombatActionData>(InAsset);
 	bool bAnyError = false;
+	if (ActionData->bUpdateLockOnWarpTargetOnCommit
+		&& ActionData->bAcquireNearbyTargetForWarping
+		&& ActionData->NearbyTargetWarpingRadius <= 0.0f)
+	{
+		bAnyError = true;
+		AssetFails(InAsset, LOCTEXT("InvalidNearbyTargetWarpingRadius", "启用自由镜头攻击自动选敌时，NearbyTargetWarpingRadius 必须大于 0。"));
+	}
 
 	if (ActionData->AttackMontage != nullptr && ActionData->bAutoPlayMontage)
 	{

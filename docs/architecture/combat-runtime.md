@@ -19,7 +19,9 @@
 
 ## 攻击 Ability 生命周期
 
-`UADGameplayAbility_AttackBase` 要求配置 `ActionData`。Commit 后：写 Motion Warping Target（有锁定目标时）→ 向 `CombatComponent` 登记动作上下文（拿到递增 Serial）→ 监听 `Event.Attack.Finished` → 播 Montage。
+`UADGameplayAbility_AttackBase` 要求配置 `ActionData`。Commit 后先冻结本次攻击目标：镜头已锁敌时优先使用镜头锁定目标；自由镜头则在 `NearbyTargetWarpingRadius` 内选择最近存活战斗目标。该查询不会写入 `TargetingComponent.CurrentTarget`，所以不会启动锁敌镜头、冻结 Look 或改变锁敌移动。随后写 Motion Warping Target，并把同一攻击目标随动作 Serial 登记到 `CombatComponent`，供命中窗口的目标快照使用；再监听 `Event.Attack.Finished` 并播 Montage。
+
+所有项目 Warp 窗口使用 `AD MotionWarping` 通知状态。通知继续由引擎 Root Motion Modifier 执行 Warp Point、旋转、动态 Target 和平移算法；项目只在同一 Modifier 的激活/结束回调建立角色级作用域。开启 `bIgnoreEnemyCollision` 时，攻击者胶囊与所有 `AADEnemyCharacter` 双向临时忽略移动 Sweep，重叠窗口按引用计数合并，动态生成敌人也会加入；既有 Ignore 关系绝不被移除。项目不会拦截、Sweep 或改写 Warp Target，场景落点与 Root Motion 位移完全保留引擎原生行为。取消、死亡和 EndPlay 都回收作用域；窗口结束立即恢复碰撞。
 
 - 正常完成：Montage 中的 `AD Attack Finished` 单帧通知发事件，Ability 校验事件来源 Montage 匹配后正常结束；收刀段可继续播放。
 - **漏配完成通知：Ability 故意保持活跃占用动作所有权**（记 Error 日志），由资产校验器在保存期拦截（见 [reference/testing.md](../reference/testing.md)）。
@@ -85,7 +87,7 @@ Burst 形态首期机制同样由 Feixue AttributeSet 与即时 GE 驱动：
 
 ## 命中到伤害
 
-`AD Hit Detection` 仍是命中有效期的唯一来源，但通知只引用 `UADHitDetectionProfile`。窗口 Begin 时，`UADHitDetectionComponent` 按 Notify Instance ID 冻结当前 `(ActionTag, Serial)`、`DamageEffectClass/DamageScale` 和锁定目标；Profile 可选择多 Sphere/Capsule/Box 体积或窗口绑定投射物。体积可跟随 Mesh 骨骼/插槽或角色根节点，也可冻结在出招位置或锁定目标位置；组件对上一帧到当前帧的完整 Transform 按路径误差分段 Sweep，并在同一窗口内按 Actor 去重。投射物由窗口 Begin 生成，命中首个角色/场景、窗口 End、动作失效或死亡时销毁。
+`AD Hit Detection` 仍是命中有效期的唯一来源，但通知只引用 `UADHitDetectionProfile`。窗口 Begin 时，`UADHitDetectionComponent` 按 Notify Instance ID 冻结当前 `(ActionTag, Serial)`、`DamageEffectClass/DamageScale` 和攻击目标；攻击目标来自当前动作上下文，可能来自镜头锁敌，也可能来自自由镜头自动选敌。Profile 可选择多 Sphere/Capsule/Box 体积或窗口绑定投射物。体积可跟随 Mesh 骨骼/插槽或角色根节点，也可冻结在出招位置或攻击目标位置；组件对上一帧到当前帧的完整 Transform 按路径误差分段 Sweep，并在同一窗口内按 Actor 去重。投射物由窗口 Begin 生成，命中首个角色/场景、窗口 End、动作失效或死亡时销毁。
 
 所有候选统一构造 `FADCombatHitEventData`（包含 `SourceActionSerial`）→ `CombatComponent::HandleHitConfirmed()`；命中发生时不再读取可能已经切换的当前动作：
 
@@ -104,7 +106,7 @@ Burst 形态首期机制同样由 Feixue AttributeSet 与即时 GE 驱动：
 
 `UADGA_Target_Lock` 按 `Input.LockTarget` 切换；`TargetingComponent.CurrentTarget` 是唯一目标事实（半径/视角/距离/遮挡评分）。`LockOnControlComponent` 消费目标：Yaw 插值朝向、启动低 OrderKey 的 `UADLockOnFramingCameraNode` Global Modifier Rig，并在锁定 Tick 将目标 Actor 中心写入 Rig 根节点 `Target Location` 引用的 Camera Variable。节点在 Build 阶段把该变量注册为共享数据，组件首次写入时也会补注册，确保 Global Modifier 可读取它。Controller 仅在 LockOn 且角色 ASC 不持有 `State.Sprint`（普通 Walk）时使用锁定输入映射：以 `PlayerCameraManager` 最终输出镜头的水平 Forward/Right 为坐标系，近距离只从世界移动向量中剔除朝目标分量，保留横移和后退。Sprint 活跃期无论是否锁定，都以最终输出镜头而非 `ControlRotation` 计算水平 Forward/Right，且不应用锁敌贴身约束；锁定时同时停止面向目标并启用 `bOrientRotationToMovement`，让角色朝实际输入/加速度方向旋转。目标事实和 Camera Rig 保持运行，松开 Sprint 后自动恢复锁定映射与面向目标。
 
-锁敌节点先约束镜头位于玩家背离目标的一侧，再处理屏幕安全区：镜头相对“玩家→目标”的反方向偏差超过 45° 后以最大 240°/s 渐进绕玩家追随，超过 75° 时当帧钳回硬边界；水平距离小于 50 cm 时复用最后稳定连线，避免重合点方向翻转。随后只有目标中心越出 X=30%–70% / Y=32%–68% 时才将其硬钳回最近边界，区内不回中；安全区 Yaw 也不得突破后方硬边界。镜头围绕玩家 Pawn 的 `ActorLocation` 轨道旋转，锁敌只叠加 Yaw/Pitch 而不产生 Roll；自动 Pitch 相对本次锁定起点限制为 ±20°，饱和后仍保留 Yaw。切换目标会重启 Rig 并清累计状态；解锁、目标失效、角色死亡和 EndPlay 均立即停 Rig 并清变量。锁敌 Rig 位于 Global 层且默认 `OrderKey=-100`，动作 `AD Camera Frame` 使用更高 OrderKey 时可临时覆盖构图。组件配置无效时创建等价运行时 Rig，不退回 `AimAtActor`；攻击 Commit 仍按 ActionData 把锁定目标写入 Motion Warping 的 `AttackTarget`。
+锁敌节点先约束镜头位于玩家背离目标的一侧，再处理屏幕安全区：镜头相对“玩家→目标”的反方向偏差超过 45° 后以最大 240°/s 渐进绕玩家追随，超过 75° 时当帧钳回硬边界；水平距离小于 50 cm 时复用最后稳定连线，避免重合点方向翻转。随后只有目标中心越出 X=30%–70% / Y=32%–68% 时才将其硬钳回最近边界，区内不回中；安全区 Yaw 也不得突破后方硬边界。镜头围绕玩家 Pawn 的 `ActorLocation` 轨道旋转，锁敌只叠加 Yaw/Pitch 而不产生 Roll；自动 Pitch 相对本次锁定起点限制为 ±20°，饱和后仍保留 Yaw。切换目标会重启 Rig 并清累计状态；解锁、目标失效、角色死亡和 EndPlay 均立即停 Rig 并清变量。锁敌 Rig 位于 Global 层且默认 `OrderKey=-100`，动作 `AD Camera Frame` 使用更高 OrderKey 时可临时覆盖构图。组件配置无效时创建等价运行时 Rig，不退回 `AimAtActor`。攻击的 Motion Warping 目标是独立的动作事实：锁敌时复用镜头目标，自由镜头时按 ActionData 半径临时选取最近目标。
 
 锁敌在整个期间独立持有 Look 输入锁；`AD Camera Frame` 的特写冻结是另一理由，两者任一存在时都忽略手动 Look。因此大招镜头结束不会解除锁敌输入锁。动作 Rig 的 OrderKey 更高，可临时覆盖安全区构图以服务表现，不保证该窗口内目标仍在安全区。
 

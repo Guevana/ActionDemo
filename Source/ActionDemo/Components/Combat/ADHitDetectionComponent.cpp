@@ -6,7 +6,6 @@
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Combat/ADCombatProjectile.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Components/Target/ADTargetingComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -66,11 +65,6 @@ void UADHitDetectionComponent::BeginHitWindow(
 			*GetNameSafe(Profile),
 			NotifyInstanceID);
 		return;
-	}
-
-	if (const UADTargetingComponent* TargetingComponent = OwnerCharacter->GetTargetingComponent())
-	{
-		SourceContext.LockedTargetCharacter = Cast<AADCharacterBase>(TargetingComponent->CurrentTarget);
 	}
 
 	EndHitWindowInternal(NotifyInstanceID);
@@ -258,7 +252,7 @@ bool UADHitDetectionComponent::InitializeVolumeState(FActiveHitWindow& Window, c
 		State.SnapshotAnchorTransform = OwnerCharacter != nullptr ? OwnerCharacter->GetActorTransform() : FTransform::Identity;
 		break;
 	case EADHitAnchorMode::LockedTargetWorldSnapshot:
-		if (Window.SourceContext.LockedTargetCharacter == nullptr || Window.SourceContext.LockedTargetCharacter->IsDead())
+		if (Window.SourceContext.AttackTargetCharacter == nullptr || Window.SourceContext.AttackTargetCharacter->IsDead())
 		{
 			State.bEnabled = false;
 			UE_LOG(
@@ -269,7 +263,7 @@ bool UADHitDetectionComponent::InitializeVolumeState(FActiveHitWindow& Window, c
 				VolumeIndex);
 			return false;
 		}
-		State.SnapshotAnchorTransform = Window.SourceContext.LockedTargetCharacter->GetActorTransform();
+		State.SnapshotAnchorTransform = Window.SourceContext.AttackTargetCharacter->GetActorTransform();
 		break;
 	default:
 		break;
@@ -637,7 +631,7 @@ bool UADHitDetectionComponent::ProcessHitResult(
 		: FVector(HitResult.ImpactPoint);
 	HitData.HitNormal = HitResult.ImpactNormal.IsNearlyZero() ? FVector::UpVector : HitResult.ImpactNormal;
 	HitData.HitDirection = (TargetCharacter->GetActorLocation() - OwnerCharacter->GetActorLocation()).GetSafeNormal();
-	HitData.bHitLockedTarget = SourceContext.LockedTargetCharacter == TargetCharacter;
+	HitData.bHitLockedTarget = SourceContext.AttackTargetCharacter == TargetCharacter;
 
 	UE_LOG(
 		LogActionDemo,

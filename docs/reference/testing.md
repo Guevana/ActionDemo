@@ -16,7 +16,8 @@
 | `ActionDemo.AbilitySystem.DodgeMontageSelection` | Pending/Last 移动输入回退、有/无输入 × 普通/完美的四类 Montage 选择矩阵，以及完美事件的目标、来源和窗口校验 |
 | `ActionDemo.AbilitySystem.JumpMontageSelection` | 默认 `State.Sprint`、未持有所需标签、可配置标签与空标签时的原地/前跳 Montage 选择 |
 | `ActionDemo.Character.CharacterDefinitionAssembly` | Definition 通过复用 AbilitySet 装配、反装配和重装不得累计 Ability |
-| `ActionDemo.Combat.ActionSerial` | 过期 Serial 或错误 ActionTag 的结束通知不得污染当前动作 |
+| `ActionDemo.Combat.ActionSerial` | 过期 Serial 或错误 ActionTag 的结束通知不得污染当前动作；动作冻结的攻击目标在结束后必须清空 |
+| `ActionDemo.Combat.MotionWarpingCollisionScope` | 穿敌碰撞作用域的重叠引用计数、已有 Ignore 保留、窗口内动态敌人加入及窗口结束回收 |
 | `ActionDemo.Combat.DamageFormulaBoundary` | 攻防公式、倍率、最低伤害、零值/负值输入，以及 Request→Result 结果边界 |
 | `ActionDemo.Combat.PerfectDodgeRouting` | Perfect 窗口内命中改发完美闪避事件并免伤；窗口外命中进入 ReceiveHit 并正常扣血 |
 | `ActionDemo.Combat.CancelWindowAnimIsolation` | 迟到 NotifyEnd、同动画重叠计数及不同来源窗口隔离 |
@@ -40,7 +41,8 @@
 | 资产 | Error | Warning |
 |---|---|---|
 | `UADHitDetectionProfile` | 事件标签/采样预算无效；体积模式为空、形状尺寸或锚点无效；投射物模式缺正确派生类 | — |
-| `UADCombatActionData` | 自动播放 Montage 缺 `AD Attack Finished`；`AD Hit Detection` 缺 Profile；取消规则无匹配字段 | 没有取消规则；MotionWarping Target 名不一致 |
+| `UADCombatActionData` | 自动播放 Montage 缺 `AD Attack Finished`；`AD Hit Detection` 缺 Profile；取消规则无匹配字段；启用自动选敌但半径无效 | 没有取消规则；MotionWarping Target 名不一致 |
+| `/Game` 动画（`UAnimSequenceBase`） | 残留原生 `MotionWarping`；`AD MotionWarping` 缺 Modifier 或 Warp Target 无效 | — |
 | `UADInputConfigData` | 绑定缺 InputAction/InputTag；MappingContext 为空 | InputTag 重复 |
 | GameplayAbility Blueprint | `ActivationConditions` 含空 Attribute/GE 类；`SuccessfulCommitRules` / `SuccessfulEndRules` / 攻击 `SuccessfulHitRules` 条件无效、没有应用/移除结果或含空 GE 类；Dodge 缺四类 Montage、`AD Dodge Finished`、可播放序列或 Root Motion；JumpHeight 非正数、Jump 缺两类 Montage；空攻缺连段族/自动 Montage/`AD Aerial Descent`/Root Motion；下落攻击 Section 名为空或重名、缺已配置 Section、循环拓扑错误、Start 内下降通知不是恰好一个，或完成通知不在所配 End；疾跑缺 SprintEffectClass 或 SprintSpeedBonus 非正 | — |
 | `UADCharacterDefinition` | 缺 AttributeSet、空/重复授予、敌人 Definition 引用玩家角色目录 Ability、DirectAbility 无授予闭环、AbilitySet 动作映射缺失/不一致、已授予 Ability 配置无效、空启动 GE | — |

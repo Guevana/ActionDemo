@@ -58,6 +58,8 @@ nav:
       - ADR-0021: decisions/0021-ui-observes-gas-mechanic-availability.md
       - ADR-0022: decisions/0022-lock-on-safe-zone-framing.md
       - ADR-0023: decisions/0023-camera-relative-lock-on-movement-and-rear-constraint.md
+      - ADR-0024: decisions/0024-ad-motionwarping-collision-and-landing-safety.md
+      - ADR-0025: decisions/0025-ad-motionwarping-ignore-only.md
   - 计划:
       - 路线图: plans/roadmap.md
 

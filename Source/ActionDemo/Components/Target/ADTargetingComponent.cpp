@@ -43,6 +43,52 @@ AActor* UADTargetingComponent::AcquireBestTarget()
 	return CurrentTarget;
 }
 
+AActor* UADTargetingComponent::FindNearestCombatTarget(const float MaxDistance) const
+{
+	UWorld* World = GetWorld();
+	const AActor* OwnerActor = GetOwner();
+	if (World == nullptr || OwnerActor == nullptr || MaxDistance <= 0.0f)
+	{
+		return nullptr;
+	}
+
+	TArray<FOverlapResult> OverlapResults;
+	FCollisionObjectQueryParams ObjectQueryParams;
+	ObjectQueryParams.AddObjectTypesToQuery(ECC_Pawn);
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ADAttackTargetingOverlap), false, OwnerActor);
+	const bool bHasOverlap = World->OverlapMultiByObjectType(
+		OverlapResults,
+		OwnerActor->GetActorLocation(),
+		FQuat::Identity,
+		ObjectQueryParams,
+		FCollisionShape::MakeSphere(MaxDistance),
+		QueryParams);
+	if (!bHasOverlap)
+	{
+		return nullptr;
+	}
+
+	AActor* NearestTarget = nullptr;
+	float NearestDistanceSquared = TNumericLimits<float>::Max();
+	for (const FOverlapResult& Result : OverlapResults)
+	{
+		AActor* Candidate = Result.GetActor();
+		if (!AADCharacterBase::IsAliveCombatTarget(Candidate, OwnerActor))
+		{
+			continue;
+		}
+
+		const float DistanceSquared = FVector::DistSquared(OwnerActor->GetActorLocation(), Candidate->GetActorLocation());
+		if (DistanceSquared < NearestDistanceSquared)
+		{
+			NearestDistanceSquared = DistanceSquared;
+			NearestTarget = Candidate;
+		}
+	}
+
+	return NearestTarget;
+}
+
 AActor* UADTargetingComponent::ToggleLockTarget()
 {
 	if (IsValid(CurrentTarget))

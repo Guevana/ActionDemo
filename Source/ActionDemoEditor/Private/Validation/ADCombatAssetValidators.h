@@ -18,11 +18,22 @@ protected:
 /**
  * 动作数据资产校验：
  * Error   - 自动播放的攻击 Montage 缺少 AD Attack Finished 通知（会导致动作永久占用）；
- *           取消规则没有任何匹配字段；空中动作缺连段族、下坠通知或根运动。
+ *           取消规则没有任何匹配字段；自由镜头自动选敌半径无效；空中动作缺连段族、下坠通知或根运动。
  * Warning - 没有配置任何取消规则；Motion Warping Target 名与 Montage Notify 不一致。
  */
 UCLASS()
 class UADAssetValidator_CombatAction : public UEditorValidatorBase
+{
+	GENERATED_BODY()
+
+protected:
+	virtual bool CanValidateAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& InContext) const override;
+	virtual EDataValidationResult ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context) override;
+};
+
+/** 所有 /Game 动画统一使用 AD MotionWarping，并在保存期拦截无效的 Warp 配置。 */
+UCLASS()
+class UADAssetValidator_MotionWarpingAnimation : public UEditorValidatorBase
 {
 	GENERATED_BODY()
 

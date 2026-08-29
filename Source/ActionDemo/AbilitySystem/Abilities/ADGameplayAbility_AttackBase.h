@@ -70,6 +70,7 @@ protected:
 	/** Ability 结束时释放派生上下文。 */
 	virtual void CleanupAttackSpecialization(bool bWasCancelled);
 
+	bool ResolveAttackWarpTarget();
 	bool TryUpdateLockOnWarpTarget();
 	void ClearLockOnWarpTarget() const;
 	bool IsValidLockOnWarpTarget(const AActor* TargetActor) const;
@@ -123,6 +124,8 @@ protected:
 	bool bIgnoreAttackMontageAbort = false;
 	/** 同一 Action Serial 的多个命中窗口只允许结算一次 SuccessfulHitRules。 */
 	int32 SuccessfulHitRulesAppliedActionSerial = INDEX_NONE;
+	/** 当前攻击独占的 Warp/命中目标；不会写入镜头锁定 CurrentTarget。 */
+	TWeakObjectPtr<AActor> AttackWarpTarget;
 
 	/** 不是玩法状态，只用于串起 StateTree -> ASC -> Attack 的诊断因果链。 */
 	FString RuntimeDiagnostic;

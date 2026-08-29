@@ -20,7 +20,7 @@ class ACTIONDEMO_API UADTargetingComponent : public UActorComponent
 public:
 	UADTargetingComponent();
 
-	/** 当前锁定目标，是锁定系统的唯一事实来源。 */
+	/** 当前镜头锁定目标，是锁敌镜头/移动控制的唯一事实来源，不用于未锁定攻击自动选敌。 */
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Target")
 	TObjectPtr<AActor> CurrentTarget = nullptr;
 
@@ -55,6 +55,10 @@ public:
 	/** 搜索并锁定当前评分最高的目标。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Target")
 	AActor* AcquireBestTarget();
+
+	/** 在给定半径内选择最近的有效战斗目标，但不写入 CurrentTarget，因此不会开启锁敌镜头或改变移动控制。 */
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Target")
+	AActor* FindNearestCombatTarget(float MaxDistance) const;
 
 	/** 若已有目标则解锁，否则锁定最佳目标。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Target")

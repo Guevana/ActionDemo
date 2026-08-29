@@ -12,6 +12,7 @@
 #include "Components/Combat/ADAerialCombatComponent.h"
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Combat/ADHitDetectionComponent.h"
+#include "Components/Combat/ADMotionWarpingCollisionScopeComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Components/State/ADCharacterStateTagComponent.h"
 #include "Components/StateTreeComponent.h"
@@ -31,6 +32,7 @@ AADCharacterBase::AADCharacterBase(const FObjectInitializer& ObjectInitializer)
 	HitDetectionComponent = CreateDefaultSubobject<UADHitDetectionComponent>(TEXT("HitDetectionComponent"));
 	CharacterStateTagComponent = CreateDefaultSubobject<UADCharacterStateTagComponent>(TEXT("CharacterStateTagComponent"));
 	MotionWarpingComponent = CreateDefaultSubobject<UMotionWarpingComponent>(TEXT("MotionWarpingComponent"));
+	MotionWarpingCollisionScopeComponent = CreateDefaultSubobject<UADMotionWarpingCollisionScopeComponent>(TEXT("MotionWarpingCollisionScopeComponent"));
 
 	AttributeSetClass = UADBaseAttributeSet::StaticClass();
 
@@ -66,6 +68,10 @@ void AADCharacterBase::BeginPlay()
 
 void AADCharacterBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (MotionWarpingCollisionScopeComponent != nullptr)
+	{
+		MotionWarpingCollisionScopeComponent->ResetWarpScopes();
+	}
 	if (AerialCombatComponent != nullptr)
 	{
 		AerialCombatComponent->ResetAerialCombatState();
@@ -134,6 +140,11 @@ UADCharacterStateTagComponent* AADCharacterBase::GetCharacterStateTagComponent()
 UMotionWarpingComponent* AADCharacterBase::GetMotionWarpingComponent() const
 {
 	return MotionWarpingComponent;
+}
+
+UADMotionWarpingCollisionScopeComponent* AADCharacterBase::GetMotionWarpingCollisionScopeComponent() const
+{
+	return MotionWarpingCollisionScopeComponent;
 }
 
 UADBaseAttributeSet* AADCharacterBase::GetADBaseAttributeSet() const
@@ -432,6 +443,11 @@ void AADCharacterBase::HandleDeath_Implementation()
 	}
 
 	bIsDead = true;
+
+	if (MotionWarpingCollisionScopeComponent != nullptr)
+	{
+		MotionWarpingCollisionScopeComponent->ResetWarpScopes();
+	}
 
 	if (AbilitySystemComponent != nullptr)
 	{

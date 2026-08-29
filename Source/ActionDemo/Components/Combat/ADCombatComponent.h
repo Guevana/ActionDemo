@@ -11,6 +11,7 @@
 
 class UAnimSequenceBase;
 class UGameplayAbility;
+class AADCharacterBase;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADCombatHitConfirmedSignature, const FADCombatHitEventData&, HitData);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FADComboWindowOpenedSignature);
@@ -42,7 +43,10 @@ public:
 
 	/** 标记一个动作开始执行，并返回本次动作实例编号。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
-	int32 NotifyActionStartedWithContext(const FGameplayTag& ActionTag, TSubclassOf<UGameplayAbility> AbilityClass);
+	int32 NotifyActionStartedWithContext(
+		const FGameplayTag& ActionTag,
+		TSubclassOf<UGameplayAbility> AbilityClass,
+		AADCharacterBase* AttackTargetCharacter = nullptr);
 
 	/** 标记指定动作实例结束；若实例编号已过期，则忽略旧动作的结束通知。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
@@ -51,6 +55,9 @@ public:
 	/** 当前动作实例是否仍然匹配。 */
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Combat")
 	bool IsCurrentActionContext(const FGameplayTag& ActionTag, int32 ActionSerial) const;
+
+	/** 返回当前动作实例冻结的攻击目标；它不等同于镜头锁定目标。 */
+	AADCharacterBase* GetCurrentActionTargetCharacter() const { return CurrentActionTargetCharacter; }
 
 	/** 读取当前帧的战斗事实；StateTree、命中检测和表现层必须经此接口读取。 */
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Combat")
@@ -166,6 +173,8 @@ protected:
 	FGameplayTag CurrentActionTag;
 	int32 CurrentActionSerial = INDEX_NONE;
 	TSubclassOf<UGameplayAbility> CurrentActionAbilityClass;
+	/** 当前攻击实例冻结的攻击目标；独立于 TargetingComponent 的镜头锁定目标。 */
+	TObjectPtr<AADCharacterBase> CurrentActionTargetCharacter;
 	float CurrentActionStartTime = -1.0f;
 	FGameplayTag LastCompletedActionTag;
 	int32 LastCompletedActionSerial = INDEX_NONE;

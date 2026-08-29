@@ -26,6 +26,7 @@
 #include "UObject/Package.h"
 #include "UObject/UnrealType.h"
 #include "Validation/ADCombatAssetValidators.h"
+#include "AnimNotifyState_MotionWarping.h"
 
 namespace
 {
@@ -124,6 +125,16 @@ bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CombatAction>(), ActionData);
 		TestEqual(TEXT("ActionData 注错应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
 		TestTrue(TEXT("缺完成通知应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
+		UPackage* Package = CreatePackage(TEXT("/Game/ActionDemo/Tests/AM_NativeMotionWarpingValidator"));
+		UAnimMontage* Montage = NewObject<UAnimMontage>(Package, TEXT("AM_NativeMotionWarpingValidator"));
+		FAnimNotifyEvent& NotifyEvent = Montage->Notifies.AddDefaulted_GetRef();
+		NotifyEvent.NotifyStateClass = NewObject<UAnimNotifyState_MotionWarping>(Montage);
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_MotionWarpingAnimation>(), Montage);
+		TestEqual(TEXT("原生 MotionWarping 通知应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("原生 MotionWarping 通知应产生 Error"), Result.Errors >= 1);
 	}
 
 	{

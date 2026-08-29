@@ -20,7 +20,8 @@ struct FADHitSourceContext
 	TObjectPtr<AADCharacterBase> InstigatorCharacter = nullptr;
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
-	TObjectPtr<AADCharacterBase> LockedTargetCharacter = nullptr;
+	/** 本次攻击在 Commit 时冻结的目标；可能来自镜头锁敌，也可能是自由镜头下的自动选敌。 */
+	TObjectPtr<AADCharacterBase> AttackTargetCharacter = nullptr;
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
 	FGameplayTag SourceActionTag;
@@ -76,6 +77,7 @@ struct FADCombatHitEventData
 	FVector HitDirection = FVector::ForwardVector;
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
+	/** 命中目标是否等于动作冻结的攻击目标；该目标不一定是镜头锁定目标。 */
 	bool bHitLockedTarget = false;
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")

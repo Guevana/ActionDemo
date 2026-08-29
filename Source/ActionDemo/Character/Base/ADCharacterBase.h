@@ -15,6 +15,7 @@ class UADCombatComponent;
 class UADHitDetectionComponent;
 class UADTargetingComponent;
 class UADCharacterStateTagComponent;
+class UADMotionWarpingCollisionScopeComponent;
 class UADCharacterDefinition;
 class UMotionWarpingComponent;
 class UStateTreeComponent;
@@ -62,6 +63,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	UMotionWarpingComponent* GetMotionWarpingComponent() const;
+
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
+	UADMotionWarpingCollisionScopeComponent* GetMotionWarpingCollisionScopeComponent() const;
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	UADBaseAttributeSet* GetADBaseAttributeSet() const;
@@ -164,6 +168,10 @@ protected:
 	/** Motion Warping 目标管理组件。 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")
 	TObjectPtr<UMotionWarpingComponent> MotionWarpingComponent;
+
+	/** AD MotionWarping 窗口的敌人忽略碰撞和落点保护作用域。 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")
+	TObjectPtr<UADMotionWarpingCollisionScopeComponent> MotionWarpingCollisionScopeComponent;
 	
 	/** 初始化 GAS ActorInfo。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Character")

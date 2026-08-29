@@ -18,13 +18,17 @@
 #include "Components/Combat/ADAerialCombatTypes.h"
 #include "Components/Combat/ADCombatHitTypes.h"
 #include "Components/Combat/ADHitDetectionComponent.h"
+#include "Components/Combat/ADMotionWarpingCollisionScopeComponent.h"
 #include "Components/Camera/ADLockOnFramingMath.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Character/Base/ADCharacterBase.h"
+#include "Character/Enemy/ADEnemyCharacter.h"
 #include "Core/Tags/ADGameplayTags.h"
 #include "Engine/World.h"
 #include "Game/ADPlayerMovementMath.h"
 #include "Misc/ScopeExit.h"
+#include "RootMotionModifier_SkewWarp.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FADLockOnFramingMathTest,
@@ -193,6 +197,56 @@ bool FADDamageFormulaBoundaryTest::RunTest(const FString& Parameters)
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADMotionWarpingCollisionScopeTest,
+	"ActionDemo.Combat.MotionWarpingCollisionScope",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADMotionWarpingCollisionScopeTest::RunTest(const FString& Parameters)
+{
+	UWorld* TestWorld = UWorld::CreateWorld(EWorldType::Game, false);
+	AADCharacterBase* Attacker = TestWorld->SpawnActor<AADCharacterBase>();
+	AADEnemyCharacter* ExistingEnemy = TestWorld->SpawnActor<AADEnemyCharacter>();
+	if (!TestNotNull(TEXT("碰撞作用域需要攻击者"), Attacker)
+		|| !TestNotNull(TEXT("碰撞作用域需要已有敌人"), ExistingEnemy))
+	{
+		TestWorld->DestroyWorld(false);
+		return false;
+	}
+
+	UADMotionWarpingCollisionScopeComponent* ScopeComponent = Attacker->GetMotionWarpingCollisionScopeComponent();
+	URootMotionModifier_SkewWarp* FirstModifier = NewObject<URootMotionModifier_SkewWarp>(Attacker);
+	URootMotionModifier_SkewWarp* SecondModifier = NewObject<URootMotionModifier_SkewWarp>(Attacker);
+	if (!TestNotNull(TEXT("攻击者必须装配 MotionWarping 碰撞作用域"), ScopeComponent))
+	{
+		TestWorld->DestroyWorld(false);
+		return false;
+	}
+
+	// 预先存在的忽略关系必须在所有窗口结束后仍保留。
+	ExistingEnemy->GetCapsuleComponent()->IgnoreActorWhenMoving(Attacker, true);
+	ScopeComponent->BeginWarpScope(FirstModifier, true);
+	ScopeComponent->BeginWarpScope(SecondModifier, true);
+	TArray<AActor*> AttackerIgnoredActors = Attacker->GetCapsuleComponent()->CopyArrayOfMoveIgnoreActors();
+	TestTrue(TEXT("穿敌窗口应让攻击者忽略已有敌人"), AttackerIgnoredActors.Contains(ExistingEnemy));
+
+	AADEnemyCharacter* SpawnedEnemy = TestWorld->SpawnActor<AADEnemyCharacter>();
+	AttackerIgnoredActors = Attacker->GetCapsuleComponent()->CopyArrayOfMoveIgnoreActors();
+	TestTrue(TEXT("窗口期间动态生成的敌人应加入忽略关系"), AttackerIgnoredActors.Contains(SpawnedEnemy));
+
+	ScopeComponent->EndWarpScope(FirstModifier);
+	AttackerIgnoredActors = Attacker->GetCapsuleComponent()->CopyArrayOfMoveIgnoreActors();
+	TestTrue(TEXT("重叠窗口结束一个后仍必须保持忽略"), AttackerIgnoredActors.Contains(ExistingEnemy));
+	ScopeComponent->EndWarpScope(SecondModifier);
+	AttackerIgnoredActors = Attacker->GetCapsuleComponent()->CopyArrayOfMoveIgnoreActors();
+	TestFalse(TEXT("所有窗口结束后应撤销本系统新增的攻击者忽略"), AttackerIgnoredActors.Contains(ExistingEnemy));
+	TArray<AActor*> EnemyIgnoredActors = ExistingEnemy->GetCapsuleComponent()->CopyArrayOfMoveIgnoreActors();
+	TestTrue(TEXT("敌人侧原有忽略关系必须保留"), EnemyIgnoredActors.Contains(Attacker));
+
+	TestWorld->DestroyWorld(false);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FADPerfectDodgeRoutingTest,
 	"ActionDemo.Combat.PerfectDodgeRouting",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -268,11 +322,16 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 bool FADActionSerialTest::RunTest(const FString& Parameters)
 {
 	UADCombatComponent* Combat = NewObject<UADCombatComponent>();
+	AADCharacterBase* AttackTarget = NewObject<AADCharacterBase>();
 	const FGameplayTag ActionTag = ADGameplayTags::Ability_CommonAttack_1;
 	const FGameplayTag OtherActionTag = ADGameplayTags::Ability_CommonAttack_2;
 
-	const int32 Serial1 = Combat->NotifyActionStartedWithContext(ActionTag, UADGameplayAbility_AttackBase::StaticClass());
+	const int32 Serial1 = Combat->NotifyActionStartedWithContext(
+		ActionTag,
+		UADGameplayAbility_AttackBase::StaticClass(),
+		AttackTarget);
 	TestTrue(TEXT("动作开始后应存在活跃动作"), Combat->HasActiveAction());
+	TestEqual(TEXT("攻击目标应随动作上下文冻结"), Combat->GetCurrentActionTargetCharacter(), AttackTarget);
 
 	// 过期/错误 Serial 的结束通知必须被忽略
 	Combat->NotifyActionEndedByContext(ActionTag, Serial1 + 999);
@@ -285,6 +344,7 @@ bool FADActionSerialTest::RunTest(const FString& Parameters)
 	// 正确上下文才能结束
 	Combat->NotifyActionEndedByContext(ActionTag, Serial1);
 	TestFalse(TEXT("正确上下文的结束通知应结束动作"), Combat->HasActiveAction());
+	TestNull(TEXT("动作结束后必须清空攻击目标，不能泄漏到后续攻击"), Combat->GetCurrentActionTargetCharacter());
 	const FADCombatSnapshot CompletedSnapshot = Combat->GetCombatSnapshot();
 	TestTrue(TEXT("结束后快照应记录最近完成动作"), CompletedSnapshot.LastCompletedActionTag.MatchesTagExact(ActionTag));
 	TestTrue(TEXT("快照应匹配最近完成的动作上下文"), CompletedSnapshot.MatchesLastCompletedAction(ActionTag, Serial1));

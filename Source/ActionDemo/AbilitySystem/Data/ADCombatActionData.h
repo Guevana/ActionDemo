@@ -52,13 +52,21 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Damage", meta = (ClampMin = "0.0"))
 	float DamageScale = 1.0f;
 
-	/** Commit 成功后是否刷新锁定目标对应的 Motion Warping Target。 */
+	/** Commit 成功后是否刷新攻击目标对应的 Motion Warping Target。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|MotionWarping")
 	bool bUpdateLockOnWarpTargetOnCommit = true;
 
-	/** 是否使用当前锁定目标作为攻击 Motion Warping Target。 */
+	/** 是否优先使用当前镜头锁定目标作为攻击 Motion Warping Target。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|MotionWarping")
 	bool bUseLockedTargetForWarping = true;
+
+	/** 自由镜头下是否在附近自动选择敌人作为本次攻击的 Motion Warping Target；不会写入镜头锁定目标。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|MotionWarping")
+	bool bAcquireNearbyTargetForWarping = true;
+
+	/** 自由镜头攻击自动选敌半径；只在未镜头锁敌且 bAcquireNearbyTargetForWarping 为 true 时使用。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|MotionWarping", meta = (ClampMin = "0.0"))
+	float NearbyTargetWarpingRadius = 600.0f;
 
 	/** 攻击 Motion Warping Target 名称，需要与 Montage Notify 中的 Warp Target Name 对齐。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|MotionWarping")

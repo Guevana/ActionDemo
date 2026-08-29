@@ -39,3 +39,5 @@
 | [0021](0021-ui-observes-gas-mechanic-availability.md) | UI 只读观察 GAS 机制资格 | 已接受 |
 | [0022](0022-lock-on-safe-zone-framing.md) | 锁敌安全区构图与 Pitch 限幅 | 已接受（部分取代 ADR-0017） |
 | [0023](0023-camera-relative-lock-on-movement-and-rear-constraint.md) | 相机相对锁敌移动与玩家后方约束 | 已接受（补充 ADR-0022） |
+| [0024](0024-ad-motionwarping-collision-and-landing-safety.md) | AD MotionWarping 统一窗口级碰撞与落点校验 | 已被 ADR-0025 取代 |
+| [0025](0025-ad-motionwarping-ignore-only.md) | AD MotionWarping 仅保留穿敌碰撞作用域 | 已接受 |

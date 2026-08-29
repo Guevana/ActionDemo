@@ -20,7 +20,10 @@ UADCombatComponent::UADCombatComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
-int32 UADCombatComponent::NotifyActionStartedWithContext(const FGameplayTag& ActionTag, TSubclassOf<UGameplayAbility> AbilityClass)
+int32 UADCombatComponent::NotifyActionStartedWithContext(
+	const FGameplayTag& ActionTag,
+	TSubclassOf<UGameplayAbility> AbilityClass,
+	AADCharacterBase* AttackTargetCharacter)
 {
 	if (AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner()))
 	{
@@ -32,6 +35,7 @@ int32 UADCombatComponent::NotifyActionStartedWithContext(const FGameplayTag& Act
 	CurrentActionTag = ActionTag;
 	CurrentActionSerial = ++NextActionSerial;
 	CurrentActionAbilityClass = AbilityClass;
+	CurrentActionTargetCharacter = AttackTargetCharacter;
 	CurrentActionStartTime = GetWorld() != nullptr ? GetWorld()->GetTimeSeconds() : -1.0f;
 	LastCompletedActionTag = FGameplayTag();
 	LastCompletedActionSerial = INDEX_NONE;
@@ -67,6 +71,7 @@ void UADCombatComponent::NotifyActionEndedByContext(const FGameplayTag& ActionTa
 	CurrentActionTag = FGameplayTag();
 	CurrentActionSerial = INDEX_NONE;
 	CurrentActionAbilityClass = nullptr;
+	CurrentActionTargetCharacter = nullptr;
 	CurrentActionStartTime = -1.0f;
 	if (AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner()))
 	{
@@ -284,6 +289,7 @@ void UADCombatComponent::ResetCombatState()
 	CurrentActionTag = FGameplayTag();
 	CurrentActionSerial = INDEX_NONE;
 	CurrentActionAbilityClass = nullptr;
+	CurrentActionTargetCharacter = nullptr;
 	CurrentActionStartTime = -1.0f;
 	LastCompletedActionTag = FGameplayTag();
 	LastCompletedActionSerial = INDEX_NONE;
@@ -378,7 +384,7 @@ void UADCombatComponent::HandleHitConfirmed(const FADCombatHitEventData& HitData
 	UE_LOG(
 		LogActionDemo,
 		Log,
-		TEXT("[ActionDemo] Combat hit confirmed. Source=%s Target=%s Action=%s Event=%s LockedTarget=%d"),
+		TEXT("[ActionDemo] Combat hit confirmed. Source=%s Target=%s Action=%s Event=%s AttackTarget=%d"),
 		ResolvedHitData.InstigatorCharacter != nullptr ? *ResolvedHitData.InstigatorCharacter->GetName() : TEXT("None"),
 		ResolvedHitData.TargetCharacter != nullptr ? *ResolvedHitData.TargetCharacter->GetName() : TEXT("None"),
 		*ResolvedHitData.SourceActionTag.ToString(),
@@ -414,6 +420,7 @@ bool UADCombatComponent::CaptureHitSourceContext(const FGameplayTag& HitEventTag
 	OutContext.HitEventTag = HitEventTag.IsValid() ? HitEventTag : ADGameplayTags::Event_Hit_Confirm;
 	OutContext.DamageEffectClass = AttackCDO->ActionData->DamageEffectClass;
 	OutContext.DamageScale = FMath::Max(0.0f, AttackCDO->ActionData->DamageScale);
+	OutContext.AttackTargetCharacter = CurrentActionTargetCharacter;
 	return OutContext.IsValid();
 }
 
