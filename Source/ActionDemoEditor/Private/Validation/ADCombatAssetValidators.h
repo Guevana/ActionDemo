@@ -86,7 +86,7 @@ protected:
 	virtual EDataValidationResult ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context) override;
 };
 
-/** 敌人受击配置校验：统一 Montage 的 Section、Hold Pose 与五类严格通知必须形成闭环。 */
+/** 敌人受击配置校验：Air/Ground 两套 Montage 的 Section、拓扑和 Hold Pose 必须形成闭环。 */
 UCLASS()
 class UADAssetValidator_EnemyHitReactionConfig : public UEditorValidatorBase
 {

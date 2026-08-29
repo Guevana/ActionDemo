@@ -10,8 +10,8 @@ documents:
       - Source/ActionDemo/Components/Combat
       - Source/ActionDemo/Character/Enemy
       - Source/ActionDemo/Tree/StateTree/Evaluators/ADStateTreeEvaluator_EnemyCombatSnapshot.cpp
-      - Source/ActionDemo/Tree/StateTree/Tasks/ADStateTreeTask_EnemyHitReactionPhase.cpp
-      - Source/ActionDemo/Animation/Notifies/ADAnimNotify_EnemyHitReaction.cpp
+      - Source/ActionDemo/Tree/StateTree/Tasks/ADStateTreeTask_WaitEnemyHitReactionMode.cpp
+      - Source/ActionDemo/Tree/StateTree/Conditions/ADStateTreeCondition_EnemyHitReactionMode.cpp
       - Source/ActionDemo/Game/ADPlayerController.cpp
       - Source/ActionDemo/UI
     checks:
@@ -88,7 +88,8 @@ critical_asset_paths:
   - Content/ActionDemo/Characters/Feixue/StateTree/ST_Feixue_Combat.uasset
   - Content/ActionDemo/Characters/Feixue/Animations/Montages/AM_Feixue_Move_F.uasset
   - Content/ActionDemo/Characters/Feixue/Animations/Montages/AM_Feixue_Move_B.uasset
-  - Content/ActionDemo/Enemies/CommonMelee/Animations/Montages/AM_EnemyHit.uasset
+  - Content/ActionDemo/Enemies/CommonMelee/Animations/Montages/AM_EnemyHit_Air.uasset
+  - Content/ActionDemo/Enemies/CommonMelee/Animations/Montages/AM_EnemyHit_Ground.uasset
   - Content/ActionDemo/Enemies/CommonMelee/Animations/Sequences/AS_Enemy_AirHold.uasset
   - Content/ActionDemo/Enemies/CommonMelee/Animations/Sequences/AS_Enemy_DownedHold.uasset
   - Content/ActionDemo/Characters/Feixue/Animations/Montages/AM_Feixue_Move_Limit_F.uasset

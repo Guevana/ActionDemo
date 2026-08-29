@@ -137,7 +137,7 @@ bool AADEnemyAIController::IsControlledEnemyHitReacting() const
 	const AADEnemyCharacter* EnemyCharacter = GetControlledEnemy();
 	const UADEnemyHitReactionComponent* ReactionComponent =
 		EnemyCharacter != nullptr ? EnemyCharacter->GetEnemyHitReactionComponent() : nullptr;
-	return ReactionComponent != nullptr && ReactionComponent->GetReactionSnapshot().HasReactionWork();
+	return ReactionComponent != nullptr && ReactionComponent->GetReactionSnapshot().IsActive();
 }
 
 bool AADEnemyAIController::IsControlledEnemyDead() const

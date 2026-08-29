@@ -169,16 +169,17 @@ bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 	{
 		UADEnemyHitReactionConfigData* Config = NewObject<UADEnemyHitReactionConfigData>();
 		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_EnemyHitReactionConfig>(), Config);
-		TestEqual(TEXT("缺统一受击 Montage 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
-		TestTrue(TEXT("缺统一受击 Montage 应产生 Error"), Result.Errors >= 1);
+		TestEqual(TEXT("缺双受击 Montage 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("缺双受击 Montage 应产生 Error"), Result.Errors >= 1);
 	}
 
 	{
 		UADEnemyHitReactionConfigData* Config = NewObject<UADEnemyHitReactionConfigData>();
-		Config->ReactionMontage = NewObject<UAnimMontage>(Config);
+		Config->AirReactionMontage = NewObject<UAnimMontage>(Config);
+		Config->GroundReactionMontage = NewObject<UAnimMontage>(Config);
 		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_EnemyHitReactionConfig>(), Config);
-		TestEqual(TEXT("统一受击 Montage 未绑定 Skeleton 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
-		TestTrue(TEXT("统一受击 Montage 未绑定 Skeleton 应产生 Error"), Result.Errors >= 1);
+		TestEqual(TEXT("双受击 Montage 未绑定 Skeleton 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("双受击 Montage 未绑定 Skeleton 应产生 Error"), Result.Errors >= 1);
 	}
 
 	{

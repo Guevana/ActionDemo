@@ -42,19 +42,7 @@ public:
 	bool bIsDead = false;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Output")
-	EADEnemyHitReactionPhase HitReactionPhase = EADEnemyHitReactionPhase::None;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Output")
-	EADEnemyHitReactionRequestType PendingHitReactionRequest = EADEnemyHitReactionRequestType::None;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Output")
-	int32 PendingHitReactionSerial = 0;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Output")
-	int32 ActiveHitReactionSerial = 0;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Output")
-	int32 AirCycleSerial = 0;
+	EADEnemyHitReactionMode HitReactionMode = EADEnemyHitReactionMode::None;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Output")
 	bool bIsActionFrozen = false;

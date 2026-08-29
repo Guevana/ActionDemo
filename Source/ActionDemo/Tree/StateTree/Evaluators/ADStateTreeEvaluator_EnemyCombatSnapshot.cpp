@@ -62,22 +62,14 @@ void UADStateTreeEvaluator_EnemyCombatSnapshot::RefreshSnapshot(FStateTreeExecut
 	if (ReactionComponent != nullptr)
 	{
 		const FADEnemyHitReactionSnapshot ReactionSnapshot = ReactionComponent->GetReactionSnapshot();
-		HitReactionPhase = ReactionSnapshot.ActivePhase;
-		PendingHitReactionRequest = ReactionSnapshot.PendingRequestType;
-		PendingHitReactionSerial = ReactionSnapshot.PendingRequestSerial;
-		ActiveHitReactionSerial = ReactionSnapshot.ActiveReactionSerial;
-		AirCycleSerial = ReactionSnapshot.AirCycleSerial;
+		HitReactionMode = ReactionSnapshot.ActiveMode;
 		bIsActionFrozen = ReactionComponent->IsActionFrozen();
 		// 冻结是覆盖层，不能因为 State.Hit.React 标签而误选 HitReaction 分支。
-		bIsHitReacting = ReactionSnapshot.HasReactionWork();
+		bIsHitReacting = ReactionSnapshot.IsActive();
 	}
 	else
 	{
-		HitReactionPhase = EADEnemyHitReactionPhase::None;
-		PendingHitReactionRequest = EADEnemyHitReactionRequestType::None;
-		PendingHitReactionSerial = 0;
-		ActiveHitReactionSerial = 0;
-		AirCycleSerial = 0;
+		HitReactionMode = EADEnemyHitReactionMode::None;
 		bIsActionFrozen = false;
 	}
 }

@@ -15,7 +15,7 @@
 | `State.Combat.CommonStyle` | 当前常规形态事实（ASC 持续持有） | 形态切换 GA（GE 授予）/启动 GE（默认） |
 | `State.Combat.BurstStyle` | 当前爆发形态事实（ASC 持续持有） | 形态切换 GA（GE 授予） |
 | `State.Dodge.Perfect` | 极限闪避判定窗口 | Dodge Ability |
-| `State.Hit.React` | 敌人存在待消费/活动受击反应，或当前动作冻结 | EnemyHitReactionComponent |
+| `State.Hit.React` | 敌人处于 Ground/Air 受击流程，或当前动作冻结 | EnemyHitReactionComponent |
 | `State.Sprint` | 疾跑状态 | Sprint Ability |
 | `Status.Invincible` | 无敌帧 | Dodge Ability |
 | `Status.Mechanic.Feixue.CommonAttack3BonusReady` | CommonSkill 已开启下一次 CommonAttack_3 额外心念窗口 | `UADGameplayEffect_FeixueCommonAttack3BonusWindow` GrantedTag |

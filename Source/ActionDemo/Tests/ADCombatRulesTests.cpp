@@ -670,35 +670,24 @@ bool FADEnemyHitReactionProtocolTest::RunTest(const FString& Parameters)
 	UADEnemyHitReactionComponent* Component = NewObject<UADEnemyHitReactionComponent>();
 	UADEnemyHitReactionConfigData* Config = NewObject<UADEnemyHitReactionConfigData>(Component);
 	Component->Configure(Config);
-	TestEqual(TEXT("Airborne 映射 AirHold"),
-		Component->GetSectionForPhase(EADEnemyHitReactionPhase::Airborne), Config->AirHoldSection);
-	TestEqual(TEXT("Falling 保持同一 AirHold"),
-		Component->GetSectionForPhase(EADEnemyHitReactionPhase::Falling), Config->AirHoldSection);
-	TestEqual(TEXT("Downed 映射 DownedHold"),
-		Component->GetSectionForPhase(EADEnemyHitReactionPhase::Downed), Config->DownedHoldSection);
-	TestEqual(TEXT("GettingUp 映射 GetUp"),
-		Component->GetSectionForPhase(EADEnemyHitReactionPhase::GettingUp), Config->GetUpSection);
-
-	TestTrue(TEXT("KnockDown 优先级必须高于 GroundHit"),
-		ADGetEnemyHitReactionRequestPriority(EADEnemyHitReactionRequestType::KnockDown)
-		> ADGetEnemyHitReactionRequestPriority(EADEnemyHitReactionRequestType::GroundHit));
-	TestTrue(TEXT("AirHit 优先级必须高于 DownedHit"),
-		ADGetEnemyHitReactionRequestPriority(EADEnemyHitReactionRequestType::AirHit)
-		> ADGetEnemyHitReactionRequestPriority(EADEnemyHitReactionRequestType::DownedHit));
+	TestEqual(TEXT("默认地面倒地阈值"), Config->GroundHitsToKnockDown, 3);
+	TestEqual(TEXT("默认地面计数窗口"), Config->GroundHitCountWindow, 1.5f);
+	TestEqual(TEXT("默认空中滞空时间"), Config->AirHitHoldDuration, 0.35f);
+	TestEqual(TEXT("默认落地等待"), Config->AirLandedGetUpDelay, 1.2f);
+	TestEqual(TEXT("默认地面倒地等待"), Config->GroundDownDuration, 1.2f);
+	TestEqual(TEXT("空中 Hold Section"), Config->AirHoldSection, FName(TEXT("AirHold")));
+	TestEqual(TEXT("地面 Hold Section"), Config->DownHoldSection, FName(TEXT("DownHold")));
 
 	FADEnemyHitReactionSnapshot Snapshot;
 	Snapshot.bActionFrozen = true;
-	TestFalse(TEXT("单独冻结不得被识别为受击流程"), Snapshot.HasReactionWork());
-	Snapshot.PendingRequestType = EADEnemyHitReactionRequestType::GroundHit;
-	Snapshot.PendingRequestSerial = 1;
-	TestTrue(TEXT("待消费请求必须被识别为受击流程"), Snapshot.HasReactionWork());
-	Snapshot.PendingRequestType = EADEnemyHitReactionRequestType::None;
-	Snapshot.ActivePhase = EADEnemyHitReactionPhase::AirSuspended;
-	Snapshot.ActiveReactionSerial = 1;
-	TestTrue(TEXT("活动阶段必须被识别为受击流程"), Snapshot.HasReactionWork());
-	TestTrue(TEXT("AirSuspended 必须属于空中阶段"), Snapshot.IsAirPhase());
-	Snapshot.ActivePhase = EADEnemyHitReactionPhase::Downed;
-	TestFalse(TEXT("Downed 不得属于空中阶段"), Snapshot.IsAirPhase());
+	TestFalse(TEXT("单独冻结不得被识别为受击流程"), Snapshot.IsActive());
+	Snapshot.ActiveMode = EADEnemyHitReactionMode::Air;
+	Snapshot.ActiveStep = EADEnemyHitReactionStep::AirHit;
+	Snapshot.ReactionSerial = 1;
+	TestTrue(TEXT("Air 模式必须被识别为活动流程"), Snapshot.IsActive());
+	Snapshot.ActiveMode = EADEnemyHitReactionMode::Ground;
+	Snapshot.ActiveStep = EADEnemyHitReactionStep::GroundDown;
+	TestTrue(TEXT("Ground 模式必须被识别为活动流程"), Snapshot.IsActive());
 
 	TestEqual(TEXT("冻结重叠应保留较晚期限"),
 		UADEnemyHitReactionComponent::ResolveExtendedFreezeRemaining(0.8f, 0.2f), 0.8f);

@@ -77,7 +77,7 @@ UE 5.8 的 Shared Camera Data 属于整个 Evaluation Context：同一 Rig 的�
 - `UADCharacterDefinition`：角色的 AttributeSet、AbilitySet、启动 GE、StateTree 和输入配置，是唯一装配来源；角色 EndPlay 按保存句柄回收其授予。
 - BaseMan、Feixue 和 CommonMelee 分别由各自的 Definition 装配；动作和启动 GE 不得配置在角色或组件蓝图字段。
 - `UADEnemyConfigData`：CommonMelee 的攻击距离、丢失目标距离和感知参数；Ability 与启动 GE 由 `DA_CommonMeleeDefinition` 的 AbilitySet 管理。
-- `UADEnemyHitReactionConfigData`：地面计数窗口、滞空/倒地等待、统一 `ReactionMontage` 和七个 Section 名。CommonMelee 使用 `DA_Enemy_HitReactionConfig`、共享 AnimBP 和 `ST_Enemy` 显式受击子树；当前统一资产为 `Animations/Montages/AM_EnemyHit`。该 Montage 必须绑定与敌人 Mesh/共享 AnimBP 相同的 Skeleton、使用 `FullBodySlot` 并关闭 Auto Blend Out；AirHold/DownedHold 自循环并引用至多两枚关键帧的稳定 Pose，五个动作 Section 的 Next 为空且各只包含一个匹配的 `AD Enemy Hit Reaction` 完成通知。旧分体受击 Montage 与 `GA_Enemy_HitReact` 已移除，不得重新接成第二表现链路。
+- `UADEnemyHitReactionConfigData`：地面计数窗口与倒地等待、空中滞空与落地等待、Air/Ground 两套 Montage 及 Section 名。CommonMelee 使用 `DA_Enemy_HitReactionConfig`、共享 AnimBP 和只含 HitReact Air/Ground 的 `ST_Enemy`。空中资产为 `Animations/Montages/AM_EnemyHit_Air`（AirHit、AirHold、GetUp），地面资产为 `Animations/Montages/AM_EnemyHit_Ground`（GroundHit、LandingDown、DownHold、GetUp）。两者必须绑定敌人 Skeleton、使用 `FullBodySlot` 并关闭 Auto Blend Out；AirHold/DownHold 自循环且引用至多两枚关键帧的稳定 Pose，LandingDown 下一段为 DownHold，其余动作段 Next 为空。受击流程不依赖动画通知；旧统一 `AM_EnemyHit`、`hit_down_up` 副本与 `GA_Enemy_HitReact` 已移除。
 
 ## 第三方内容与版本控制
 

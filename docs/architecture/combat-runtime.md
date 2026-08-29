@@ -96,9 +96,9 @@ Burst 形态首期机制同样由 Feixue AttributeSet 与即时 GE 驱动：
 
 目标侧 `UADGameplayAbility_ReceiveHit` 先冻结 `FADDamageRequest`（来源/目标、动作、效果、倍率、攻击力和防御），由无状态 `UADDamageExecutionCalculation::EvaluateDamageRequest()` 得到 `FADDamageResult`；GE 只消费 `Data.DamageAmount` 的明确结果。完整结果以 `OnDamageResolved` 回传攻击方，并与窗口开始时冻结的原始命中数据组成 `FADResolvedCombatHit`。完整命中数据由临时事件 Payload 跨过 GameplayEvent 边界，因此迟到命中不会读取已切换的 Profile。只有伤害实际应用、目标未死亡且目标实现 Hit Receiver 时，`ReceiveHit` 才提交已结算命中；未实现接口的目标只结算伤害，不存在第二条受击表现事件链。极限闪避、无效伤害和致死命中均不启动普通反应。
 
-CommonMelee 的 `UADEnemyHitReactionComponent` 是敌人受击事实收件箱：保存待消费请求、活动阶段与 Reaction/AirCycle Serial、地面连续命中计数、带 Serial 的下降/落地/动画信号及冻结恢复数据，但不通过 Tick 或 Timer 推进反应阶段。普通地面命中在 1.5 秒窗口内累计，第 3 次发布 KnockDown；挑飞命中清空计数并冻结攻击者 Yaw 空间速度；空中、倒地和起身阶段分别发布 AirHit、DownedHit 或仅结算伤害。组件只记录 CharacterMovement 的下降和落地事实，阶段只允许 StateTree Task 写入。
+CommonMelee 的 `UADEnemyHitReactionComponent` 是受击流程唯一运行时所有者：快照对外只暴露 `None/Ground/Air` 模式、内部诊断步骤、Reaction Serial、地面累计次数和冻结事实。普通地面命中在 1.5 秒窗口内累计并从 GroundHit 起点重播，第 3 次完整播放后进入 LandingDown→DownHold，等待配置时长再进入 GetUp；倒地和起身期间只结算伤害。上挑按攻击者 Yaw 转换 HitProfile 局部速度并只施加一次；每次空中受击都重播 AirHit、切 Flying 并刷新固定滞空时间，超时跳 AirHold、恢复 Falling，落地等待后进入 GetUp。组件用 Landed 事实与自身未冻结 Tick 推进倒计时，死亡清空全部流程。
 
-敌人 StateTree 保持 `Dead > HitReaction > NoTarget/Combat`，并用显式 GroundHit、Airborne、AirHit、AirSuspended、Falling、LandingDown、Downed/DownedHit 和 GettingUp 状态编排流程。CommonMelee 使用关闭 Auto Blend Out 的统一 `AM_EnemyHit`：新请求新建 Montage Instance，同一流程只在目标 Section 变化时跳转；Airborne/AirSuspended/Falling 共用自循环 AirHold，Downed 使用自循环 DownedHold，因此共享 AnimBP 不再同步受击阶段。UE 5.8 当前 StateTree Schema 不提供 Transition Reactivation；活动阶段 Task 会在 Tick 中先消费同类型、更大 Serial 的请求，创建新 Montage Instance 并从该 Section 起点重播，因而 GroundHit 连续受击无需状态重入配置。一次性动画段只由匹配 `(Montage, MontageInstanceID, ActiveReactionSerial, Section, ExpectedSignal)` 的 `AD Enemy Hit Reaction` 通知完成；Section 缺失、播放失败或动作段到末端却没有通知时记录 Error 并严格停留。0.35 秒滞空和 1.2 秒倒地等待由 StateTree Delay 控制，下降/落地由移动事实控制。Downed 到 GettingUp 等同一 Serial 的状态转换保留 Montage Session，GetUp 只跳 Section；冻结是独立覆盖层，不参与 HitReaction 分支判定，它暂停当前 Montage Section、移动、寻路和 StateTree Tick，解冻后从同一位置恢复并消费最新请求，死亡永久丢弃恢复数据。
+敌人 StateTree 保持 `Dead > HitReaction > NoTarget/Combat`，HitReaction 下只保留 Ground 与 Air 两个子状态。条件按组件 ActiveMode 选择，唯一等待 Task 只检查该 Mode 是否仍活动，不持有 Montage、Section 或计时。CommonMelee 分别使用关闭 Auto Blend Out 的 `AM_EnemyHit_Ground` 和 `AM_EnemyHit_Air`；持续姿势由 DownHold/AirHold 自循环 Section 保持，共享 AnimBP 不读取反应状态，也没有受击完成通知协议。Montage 被外部停止、Section 缺失或播放失败时组件记录一次 Error，并按逻辑步骤降级完成，保证 `State.Hit.React` 最终移除。冻结作为覆盖层暂停 Montage、移动、寻路、StateTree 和组件倒计时，死亡不恢复旧动作。
 
 ## 闪避
 
@@ -122,7 +122,7 @@ Provider 在 Blueprint 中对 Context 的 `CameraData` 调用对应 Rig 的 `Set
 
 ## 敌人 AI
 
-`AADEnemyAIController` 持有感知与 `CombatTarget`（同步到 Pawn 的 TargetingComponent），敌人 StateTree 用 `EnemyCombatSnapshot`（目标/距离/攻击范围/待消费请求/活动阶段/Serial/冻结/死亡）及角色 `FADCombatSnapshot` 驱动 HitReaction、Chase（`MoveToEnemyTarget`）与 Attack（`PlayCombatAbility`）。只有受击阶段 Task 可 Claim 请求并写活动阶段；其他 StateTree 节点只读事实。受击期间追击任务停止移动等待；目标死亡清空。
+`AADEnemyAIController` 持有感知与 `CombatTarget`（同步到 Pawn 的 TargetingComponent），敌人 StateTree 用 `EnemyCombatSnapshot`（目标/距离/攻击范围/受击 Mode/冻结/死亡）及角色 `FADCombatSnapshot` 驱动 HitReaction、Chase（`MoveToEnemyTarget`）与 Attack（`PlayCombatAbility`）。StateTree 对受击组件只读；组件进入模式时已取消攻击并停止移动，模式结束后树恢复常规决策。目标死亡清空。
 
 ## 死亡
 

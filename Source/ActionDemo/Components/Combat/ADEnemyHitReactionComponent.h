@@ -12,7 +12,8 @@ class UADEnemyHitReactionConfigData;
 class UAnimMontage;
 
 /**
- * 敌人受击事实收件箱。它不推进任何反应阶段；只有 StateTree Task 能 Claim 请求并写 ActivePhase。
+ * 敌人受击流程的唯一运行时所有者。
+ * StateTree 只观察 Air/Ground 宏观模式；Montage、Section、计时与物理切换均在此推进。
  */
 UCLASS(ClassGroup = (ActionDemo), meta = (BlueprintSpawnableComponent))
 class ACTIONDEMO_API UADEnemyHitReactionComponent : public UActorComponent
@@ -34,39 +35,13 @@ public:
 	void ResetReactionState();
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Enemy|HitReaction")
-	FADEnemyHitReactionSnapshot GetReactionSnapshot() const;
+	FADEnemyHitReactionSnapshot GetReactionSnapshot() const { return Snapshot; }
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Enemy|HitReaction")
 	bool IsActionFrozen() const { return bActionFrozen; }
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Enemy|HitReaction")
 	UADEnemyHitReactionConfigData* GetReactionConfig() const { return ReactionConfig; }
-
-	/** 以下接口是 StateTree 受击任务的写边界。 */
-	bool ClaimPendingRequest(EADEnemyHitReactionRequestType ExpectedType, int32& OutReactionSerial);
-	bool EnterPhase(EADEnemyHitReactionPhase NewPhase, int32 ReactionSerial);
-	bool ClearPhase(int32 ReactionSerial);
-	bool BeginReactionMontageSection(FName SectionName, int32 ReactionSerial, bool bForceNewInstance);
-	void StopReactionMontageSession(float BlendOutTime);
-	bool HasReactionMontageSectionReachedEnd(FName SectionName, int32 ReactionSerial) const;
-	FName GetSectionForPhase(EADEnemyHitReactionPhase Phase) const;
-	void ApplyActiveLaunch();
-	void HoldInAir();
-	void RestoreFalling();
-	void StopCombatAndMovement();
-
-	bool RegisterExpectedAnimationSignal(
-		FName ExpectedSection,
-		int32 ReactionSerial,
-		EADEnemyHitReactionAnimationSignal ExpectedSignal);
-	void HandleAnimationSignal(
-		EADEnemyHitReactionAnimationSignal Signal,
-		UAnimMontage* SourceMontage,
-		int32 MontageInstanceId);
-	bool HasMatchingAnimationSignal(int32 ReactionSerial, EADEnemyHitReactionAnimationSignal Signal) const;
-	bool HasReachedFalling(int32 AirCycle) const;
-	bool HasLanded(int32 AirCycle) const;
-	void ClearAnimationExpectation(int32 ReactionSerial);
 
 	static float ResolveExtendedFreezeRemaining(float CurrentRemaining, float RequestedDuration)
 	{
@@ -85,18 +60,34 @@ protected:
 private:
 	const UADEnemyHitReactionConfigData* ResolveConfig() const;
 	AADEnemyCharacter* GetEnemyOwner() const;
-	void PublishRequest(EADEnemyHitReactionRequestType RequestType, const FADResolvedCombatHit& ResolvedHit);
-	void ExpireGroundHitCountIfNeeded();
+	void StartGroundHit(bool bWillKnockDown);
+	void StartAirHit(const FADResolvedCombatHit& ResolvedHit, bool bInitialLaunch);
+	void EnterGroundLanding();
+	void EnterGroundDown();
+	void EnterGroundGetUp();
+	void EnterAirFalling();
+	void EnterAirGroundedWait();
+	void EnterAirGetUp();
+	void CompleteReaction();
+	void StopCombatAndMovement();
+
+	bool PlayReactionSection(UAnimMontage* Montage, FName Section, bool bRestartMontage);
+	bool JumpReactionSection(FName Section);
+	bool HasActiveSectionReachedEnd(FName Section) const;
+	bool IsMontageSessionValid() const;
+	void StopReactionMontage(float BlendOutTime);
+	void LogAnimationFailureOnce(const TCHAR* Reason, UAnimMontage* Montage, FName Section);
+
+	void TickGroundReaction(float DeltaTime);
+	void TickAirReaction(float DeltaTime);
+	void TickGroundCountWindow(float DeltaTime);
 	void UpdateHitReactTag();
 	void UpdateTickEnabled();
 	void EndActionFreeze(bool bRestoreState);
-	static bool IsDownedFamily(EADEnemyHitReactionPhase Phase);
+	void ResumeReactionChangedDuringFreeze();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UADEnemyHitReactionConfigData> ReactionConfig;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UAnimMontage> ExpectedMontage;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimMontage> ActiveReactionMontage;
@@ -105,21 +96,14 @@ private:
 	TObjectPtr<UAnimMontage> PausedMontage;
 
 	FADEnemyHitReactionSnapshot Snapshot;
-	int32 NextRequestSerial = 0;
-	uint64 PendingPublishedFrame = 0;
-	double GroundHitCountExpiryTime = 0.0;
-	FVector PendingLaunchWorldVelocity = FVector::ZeroVector;
-	FVector ActiveLaunchWorldVelocity = FVector::ZeroVector;
-	int32 FallingAirCycleSerial = 0;
-	int32 LandedAirCycleSerial = 0;
-	int32 AnimationSignalReactionSerial = 0;
-	int32 ExpectedMontageInstanceId = INDEX_NONE;
-	int32 ExpectedAnimationReactionSerial = 0;
-	int32 ActiveReactionMontageInstanceId = INDEX_NONE;
-	int32 ActiveReactionMontageSerial = 0;
-	FName ActiveReactionSection = NAME_None;
-	FName ExpectedAnimationSection = NAME_None;
-	EADEnemyHitReactionAnimationSignal ExpectedAnimationSignal = EADEnemyHitReactionAnimationSignal::None;
+	int32 NextReactionSerial = 0;
+	int32 ActiveMontageInstanceId = INDEX_NONE;
+	int32 ActiveMontageSerial = 0;
+	FName ActiveSection = NAME_None;
+	float StepRemaining = 0.0f;
+	float GroundCountRemaining = 0.0f;
+	bool bGroundHitWillKnockDown = false;
+	bool bLoggedAnimationFailure = false;
 	bool bHitReactTagApplied = false;
 
 	bool bActionFrozen = false;
@@ -129,4 +113,6 @@ private:
 	FVector SavedVelocity = FVector::ZeroVector;
 	bool bStateTreeTickWasEnabled = false;
 	bool bPathFollowingPaused = false;
+	bool bReactionChangedDuringFreeze = false;
+	FVector FrozenAirVelocity = FVector::ZeroVector;
 };

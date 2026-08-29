@@ -45,4 +45,5 @@
 | [0027](0027-remove-motionwarping-offset-compatibility-fields.md) | 移除 MotionWarping 偏移兼容字段 | 已接受 |
 | [0028](0028-enemy-hit-reaction-component-and-statetree.md) | 敌人受击事实归组件，StateTree 编排表现 | 已被 ADR-0029 取代 |
 | [0029](0029-enemy-hit-reaction-notify-orchestration.md) | StateTree 编排敌人受击，动画通知结束动作段 | 已被 ADR-0030 取代 |
-| [0030](0030-enemy-hit-reaction-montage-sections.md) | 统一 Montage Section 持有敌人受击 Pose | 已接受 |
+| [0030](0030-enemy-hit-reaction-montage-sections.md) | 统一 Montage Section 持有敌人受击 Pose | 已被 ADR-0031 取代 |
+| [0031](0031-enemy-hit-reaction-dual-montage-component-flow.md) | 双 Montage 与组件内受击流程 | 已接受 |
