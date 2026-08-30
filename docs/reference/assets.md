@@ -67,7 +67,8 @@ UE 5.8 的 Shared Camera Data 属于整个 Evaluation Context：同一 Rig 的�
 - 范围攻击按语义选择角色根节点跟随、出招世界位置快照或攻击目标位置快照。攻击目标来自本动作冻结的攻击目标，可能是镜头锁敌或自由镜头自动选敌；没有攻击目标时目标快照体积禁用，不回退到攻击者位置。
 - `MeshSegmentFollow` 只用于迁移或确实需要双锚点的 Box；不得把它重新当成所有攻击的默认方案。
 - Profile 的目标反应随命中窗口开始冻结。`bLaunchTarget` 开启时，`LaunchVelocity` 使用攻击者局部空间 `(Forward, Right, Up)`，运行时只按攻击者 Yaw 转到世界空间；启用挑飞时 Z 必须为正值。
-- Feixue 地面 BurstSkill 使用 `Characters/Feixue/HitProfiles/HP_Feixue_BurstSkill_Ground`：`OwnerRootFollow` Sphere 半径 250cm、保持视线检查、局部挑飞速度 `(150, 0, 650) cm/s`。其命中窗口配置在 `AM_Feixue_SkillBurst01` 的有效攻击帧。
+- Feixue 地面 BurstSkill 使用 `Characters/Feixue/HitProfiles/HP_Feixue_BurstSkill_Ground`：`OwnerRootFollow` Sphere 半径 250cm、保持视线检查、局部挑飞速度 `(150, 0, 1200) cm/s`。其命中窗口配置在 `AM_Feixue_SkillBurst01` 的有效攻击帧。
+- Feixue 空中 BurstAttack 首段使用 `Characters/Feixue/HitProfiles/HP_Feixue_BurstAttack_Air_1`：`OwnerWorldSnapshot` Box 半尺寸 `(400, 400, 400) cm`、局部前移 300cm、保持视线检查且不重复挑飞。其命中窗口配置在 `AM_Feixue_AirAttack_Burst01`。
 - 投射物 Profile 在 Notify Begin 生成 `AADCombatProjectile` 派生类，Notify End 或 Action Serial 失效时销毁；首期只支持首击/场景碰撞销毁。
 - `ad.HitDetection.Debug 1` 绘制当前判定体，`2` 额外绘制采样轨迹和命中点；该状态不写入资产。
 

@@ -73,8 +73,10 @@ private:
 	void CompleteReaction();
 	void StopCombatAndMovement();
 
-	bool PlayReactionSection(UAnimMontage* Montage, FName Section, bool bRestartMontage);
+	bool PlayReactionSection(UAnimMontage* Montage, FName Section);
+	bool EnsureReactionSection(UAnimMontage* Montage, FName Section);
 	bool JumpReactionSection(FName Section);
+	bool IsCurrentReactionSection(FName Section) const;
 	bool HasActiveSectionReachedEnd(FName Section) const;
 	bool IsMontageSessionValid() const;
 	void StopReactionMontage(float BlendOutTime);

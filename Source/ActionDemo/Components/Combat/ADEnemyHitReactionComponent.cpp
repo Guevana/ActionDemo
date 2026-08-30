@@ -144,7 +144,7 @@ void UADEnemyHitReactionComponent::StartGroundHit(const bool bWillKnockDown)
 		bReactionChangedDuringFreeze = true;
 		return;
 	}
-	if (!PlayReactionSection(Config->GroundReactionMontage, Config->GroundHitSection, true))
+	if (!PlayReactionSection(Config->GroundReactionMontage, Config->GroundHitSection))
 	{
 		if (bGroundHitWillKnockDown)
 		{
@@ -212,7 +212,7 @@ void UADEnemyHitReactionComponent::StartAirHit(
 	}
 
 	const UADEnemyHitReactionConfigData* Config = ResolveConfig();
-	PlayReactionSection(Config->AirReactionMontage, Config->AirHitSection, true);
+	PlayReactionSection(Config->AirReactionMontage, Config->AirHitSection);
 }
 
 void UADEnemyHitReactionComponent::TickGroundReaction(const float DeltaTime)
@@ -331,17 +331,20 @@ void UADEnemyHitReactionComponent::TickAirReaction(const float DeltaTime)
 		break;
 
 	case EADEnemyHitReactionStep::AirLanding:
-		if (IsMontageSessionValid())
+		if (IsCurrentReactionSection(Config->DownHoldSection))
 		{
-			const FName Current = GetEnemyOwner()->GetMesh()->GetAnimInstance()->Montage_GetCurrentSection(ActiveReactionMontage);
-			if (Current == Config->DownHoldSection
-				|| HasActiveSectionReachedEnd(Config->LandingDownSection))
+			EnterAirGroundedWait();
+		}
+		else if (IsCurrentReactionSection(Config->LandingDownSection))
+		{
+			if (HasActiveSectionReachedEnd(Config->LandingDownSection))
 			{
 				EnterAirGroundedWait();
 			}
 		}
-		else
+		else if (!EnsureReactionSection(Config->AirReactionMontage, Config->LandingDownSection))
 		{
+			// 表现资产不可用时仍按逻辑进入落地等待，禁止永久持有 Hit.React。
 			EnterAirGroundedWait();
 		}
 		break;
@@ -395,7 +398,8 @@ void UADEnemyHitReactionComponent::EnterGroundGetUp()
 void UADEnemyHitReactionComponent::EnterAirFalling()
 {
 	Snapshot.ActiveStep = EADEnemyHitReactionStep::AirFalling;
-	JumpReactionSection(ResolveConfig()->AirHoldSection);
+	const UADEnemyHitReactionConfigData* Config = ResolveConfig();
+	EnsureReactionSection(Config->AirReactionMontage, Config->AirHoldSection);
 	if (AADEnemyCharacter* Enemy = GetEnemyOwner())
 	{
 		if (UCharacterMovementComponent* Movement = Enemy->GetCharacterMovement())
@@ -408,8 +412,9 @@ void UADEnemyHitReactionComponent::EnterAirFalling()
 void UADEnemyHitReactionComponent::EnterAirSuspended()
 {
 	Snapshot.ActiveStep = EADEnemyHitReactionStep::AirHit;
-	StepRemaining = FMath::Max(0.0f, ResolveConfig()->AirHitHoldDuration);
-	JumpReactionSection(ResolveConfig()->AirHoldSection);
+	const UADEnemyHitReactionConfigData* Config = ResolveConfig();
+	StepRemaining = FMath::Max(0.0f, Config->AirHitHoldDuration);
+	EnsureReactionSection(Config->AirReactionMontage, Config->AirHoldSection);
 	if (AADEnemyCharacter* Enemy = GetEnemyOwner())
 	{
 		if (UCharacterMovementComponent* Movement = Enemy->GetCharacterMovement())
@@ -436,14 +441,15 @@ void UADEnemyHitReactionComponent::EnterAirGroundedWait()
 	}
 	else
 	{
-		JumpReactionSection(Config->DownHoldSection);
+		EnsureReactionSection(Config->AirReactionMontage, Config->DownHoldSection);
 	}
 }
 
 void UADEnemyHitReactionComponent::EnterAirLanding()
 {
 	Snapshot.ActiveStep = EADEnemyHitReactionStep::AirLanding;
-	if (!JumpReactionSection(ResolveConfig()->LandingDownSection))
+	const UADEnemyHitReactionConfigData* Config = ResolveConfig();
+	if (!EnsureReactionSection(Config->AirReactionMontage, Config->LandingDownSection))
 	{
 		EnterAirGroundedWait();
 	}
@@ -452,7 +458,8 @@ void UADEnemyHitReactionComponent::EnterAirLanding()
 void UADEnemyHitReactionComponent::EnterAirGetUp()
 {
 	Snapshot.ActiveStep = EADEnemyHitReactionStep::AirGetUp;
-	if (!JumpReactionSection(ResolveConfig()->AirGetUpSection))
+	const UADEnemyHitReactionConfigData* Config = ResolveConfig();
+	if (!EnsureReactionSection(Config->AirReactionMontage, Config->AirGetUpSection))
 	{
 		CompleteReaction();
 	}
@@ -473,8 +480,7 @@ void UADEnemyHitReactionComponent::CompleteReaction()
 
 bool UADEnemyHitReactionComponent::PlayReactionSection(
 	UAnimMontage* Montage,
-	const FName Section,
-	const bool bRestartMontage)
+	const FName Section)
 {
 	AADEnemyCharacter* Enemy = GetEnemyOwner();
 	UAnimInstance* AnimInstance = Enemy != nullptr && Enemy->GetMesh() != nullptr
@@ -491,30 +497,57 @@ bool UADEnemyHitReactionComponent::PlayReactionSection(
 		return false;
 	}
 
-	if (bRestartMontage)
+	// 新命中或失效 Session 的恢复都必须建立新实例；同流程跳段由 Ensure/Jump 接口负责。
+	StopReactionMontage(0.0f);
+	if (AnimInstance->Montage_Play(Montage) <= 0.0f)
 	{
-		StopReactionMontage(0.03f);
-		if (AnimInstance->Montage_Play(Montage) <= 0.0f)
-		{
-			LogAnimationFailureOnce(TEXT("AnimInstance rejected Montage_Play"), Montage, Section);
-			return false;
-		}
-		ActiveReactionMontage = Montage;
-		ActiveMontageSerial = Snapshot.ReactionSerial;
-		if (FAnimMontageInstance* Instance = AnimInstance->GetActiveInstanceForMontage(Montage))
-		{
-			ActiveMontageInstanceId = Instance->GetInstanceID();
-		}
+		LogAnimationFailureOnce(TEXT("AnimInstance rejected Montage_Play"), Montage, Section);
+		return false;
+	}
+	ActiveReactionMontage = Montage;
+	ActiveMontageSerial = Snapshot.ReactionSerial;
+	if (FAnimMontageInstance* Instance = AnimInstance->GetActiveInstanceForMontage(Montage))
+	{
+		ActiveMontageInstanceId = Instance->GetInstanceID();
 	}
 	AnimInstance->Montage_JumpToSection(Section, Montage);
 	AnimInstance->Montage_SetPosition(Montage, Montage->CompositeSections[SectionIndex].GetTime());
+	// 动作 Section 与逻辑计时可能同帧结束；关闭 Auto Blend Out 时实例仍存在但已停止推进。
+	AnimInstance->Montage_Resume(Montage);
 	ActiveSection = Section;
-	if (!IsMontageSessionValid())
+	if (!IsMontageSessionValid() || !IsCurrentReactionSection(Section))
 	{
-		LogAnimationFailureOnce(TEXT("Montage Session was not created"), Montage, Section);
+		LogAnimationFailureOnce(TEXT("Montage Session did not enter requested Section"), Montage, Section);
 		return false;
 	}
 	return true;
+}
+
+bool UADEnemyHitReactionComponent::EnsureReactionSection(UAnimMontage* Montage, const FName Section)
+{
+	if (ActiveReactionMontage == Montage && IsMontageSessionValid() && !Section.IsNone()
+		&& Montage->GetSectionIndex(Section) != INDEX_NONE)
+	{
+		AADEnemyCharacter* Enemy = GetEnemyOwner();
+		UAnimInstance* AnimInstance = Enemy != nullptr && Enemy->GetMesh() != nullptr
+			? Enemy->GetMesh()->GetAnimInstance()
+			: nullptr;
+		if (AnimInstance != nullptr)
+		{
+			const int32 SectionIndex = Montage->GetSectionIndex(Section);
+			AnimInstance->Montage_JumpToSection(Section, Montage);
+			AnimInstance->Montage_SetPosition(Montage, Montage->CompositeSections[SectionIndex].GetTime());
+			AnimInstance->Montage_Resume(Montage);
+			ActiveSection = Section;
+			if (IsCurrentReactionSection(Section))
+			{
+				return true;
+			}
+		}
+	}
+
+	// Auto Blend Out 关闭时，动作段末帧可能仍残留一个无法跳段的实例；重建实例后再进入目标段。
+	return PlayReactionSection(Montage, Section);
 }
 
 bool UADEnemyHitReactionComponent::JumpReactionSection(const FName Section)
@@ -531,13 +564,33 @@ bool UADEnemyHitReactionComponent::JumpReactionSection(const FName Section)
 	AnimInstance->Montage_JumpToSection(Section, ActiveReactionMontage);
 	AnimInstance->Montage_SetPosition(
 		ActiveReactionMontage, ActiveReactionMontage->CompositeSections[SectionIndex].GetTime());
+	AnimInstance->Montage_Resume(ActiveReactionMontage);
 	ActiveSection = Section;
+	if (!IsCurrentReactionSection(Section))
+	{
+		LogAnimationFailureOnce(TEXT("Montage instance ignored Section jump"), ActiveReactionMontage, Section);
+		return false;
+	}
 	return true;
+}
+
+bool UADEnemyHitReactionComponent::IsCurrentReactionSection(const FName Section) const
+{
+	if (!IsMontageSessionValid() || Section.IsNone())
+	{
+		return false;
+	}
+	const AADEnemyCharacter* Enemy = GetEnemyOwner();
+	const UAnimInstance* AnimInstance = Enemy != nullptr && Enemy->GetMesh() != nullptr
+		? Enemy->GetMesh()->GetAnimInstance()
+		: nullptr;
+	return AnimInstance != nullptr
+		&& AnimInstance->Montage_GetCurrentSection(ActiveReactionMontage) == Section;
 }
 
 bool UADEnemyHitReactionComponent::HasActiveSectionReachedEnd(const FName Section) const
 {
-	if (!IsMontageSessionValid() || ActiveSection != Section)
+	if (!IsCurrentReactionSection(Section) || ActiveSection != Section)
 	{
 		return false;
 	}
@@ -814,7 +867,7 @@ void UADEnemyHitReactionComponent::ResumeReactionChangedDuringFreeze()
 	if (Snapshot.ActiveMode == EADEnemyHitReactionMode::Ground
 		&& Snapshot.ActiveStep == EADEnemyHitReactionStep::GroundHit)
 	{
-		if (!PlayReactionSection(Config->GroundReactionMontage, Config->GroundHitSection, true))
+		if (!PlayReactionSection(Config->GroundReactionMontage, Config->GroundHitSection))
 		{
 			bGroundHitWillKnockDown ? EnterGroundLanding() : CompleteReaction();
 			return;
@@ -851,6 +904,6 @@ void UADEnemyHitReactionComponent::ResumeReactionChangedDuringFreeze()
 				}
 			}
 		}
-		PlayReactionSection(Config->AirReactionMontage, Config->AirHitSection, true);
+		PlayReactionSection(Config->AirReactionMontage, Config->AirHitSection);
 	}
 }
