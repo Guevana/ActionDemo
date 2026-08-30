@@ -122,7 +122,7 @@ Provider 在 Blueprint 中对 Context 的 `CameraData` 调用对应 Rig 的 `Set
 
 大招特写使用独立的 `AD Combat Sequence` 通知和 `UADCombatSequenceComponent`，不经过动作 GCS Rig。组件只在本地控制玩家启动 `LevelSequencePlayer`，以通知开始点后的 Montage Position 映射 Sequence Playback Range 并手动求值；Sequence 不独立计时。实例上下文同时校验 Notify Instance ID、来源动画、ActionTag 和 ActionSerial，旧 Montage 的 Tick/End 不得停止新特写。
 
-Sequence 的 Transform Origin 初始位于玩家，Yaw 优先朝本动作冻结目标；`FollowLocation` 播放期间只更新位置并冻结启动旋转。可选 `Hero`、`Target` Binding Tag 存在时才绑定。Sequence Camera Cut 临时覆盖仍在运行的锁敌 Rig；正常结束由末尾 Camera Cut Ease Out 回战斗镜头，中断、死亡、换 Pawn 或 EndPlay 立即 Stop、Restore State 并硬切玩家 ViewTarget。特写使用独立 Look Lock，并成对管理 Move Ignore 和 Controller 的电影 HUD 隐藏理由，恢复进入前 HUD 可见性。
+Sequence 使用唯一的 Actor Root 坐标契约：制作原点对应玩家 Character Actor Location（胶囊中心），制作 +X 对应 Character Actor Forward。运行时瞬态 `USceneComponent` Anchor 冻结通知开始瞬间的 Actor Yaw；Spawnable CineCamera 首次求值后以 `KeepRelativeTransform` 挂到 Anchor，后续 Transform Track 直接作为局部关键帧求值。`FollowLocation` 播放期间只更新 Actor Location，不跟随之后的旋转，也不根据目标重新定向。可选 `Hero`、`Target` Binding Tag 存在时才绑定。Sequence Camera Cut 临时覆盖仍在运行的锁敌 Rig；正常结束由末尾 Camera Cut Ease Out 回战斗镜头，中断、死亡、换 Pawn 或 EndPlay 立即 Stop、Restore State 并硬切玩家 ViewTarget。特写使用独立 Look Lock，并成对管理 Move Ignore 和 Controller 的电影 HUD 隐藏理由，恢复进入前 HUD 可见性。制作步骤见 [录制战斗特写 Sequence](../guides/author-combat-sequence.md)。
 
 Slow Motion Track 改变世界 EffectiveTimeDilation 后，组件以进入特写前基线反向补偿玩家 `CustomTimeDilation`，因此世界和敌人慢放而 Feixue Montage 与 Montage 驱动的镜头保持正常速度；退出时恢复进入前数值。当前 Common Liberation 原型使用 `LS_Feixue_Liberation_Common` 的 0–151 帧（30 fps），慢动作关键帧为 0:1.0、6:0.1、135:0.1、151:1.0，且同一 Montage 禁止与 `AD Camera Frame` 或其他 Combat Sequence 窗口重叠。
 

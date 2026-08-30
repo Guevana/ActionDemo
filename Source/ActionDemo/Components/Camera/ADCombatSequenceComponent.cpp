@@ -2,10 +2,11 @@
 
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
+#include "CineCameraActor.h"
 #include "Character/Player/ADPlayerCharacter.h"
 #include "Components/Combat/ADCombatComponent.h"
+#include "Components/SceneComponent.h"
 #include "Core/ADLog.h"
-#include "DefaultLevelSequenceInstanceData.h"
 #include "Engine/World.h"
 #include "Game/ADPlayerController.h"
 #include "GameFramework/PlayerController.h"
@@ -15,6 +16,8 @@
 #include "LevelSequencePlayer.h"
 #include "MovieScene.h"
 #include "MovieSceneSequencePlaybackSettings.h"
+#include "Sections/MovieSceneCameraCutSection.h"
+#include "Tracks/MovieSceneCameraCutTrack.h"
 
 namespace
 {
@@ -75,33 +78,25 @@ void UADCombatSequenceComponent::BeginCombatSequence(
 	bActiveIgnoreMovementInput = bIgnoreMovementInput;
 	bActiveCompensateOwnerTimeDilation = bCompensateOwnerTimeDilation;
 
-	FRotator OriginRotation(0.0f, PlayerCharacter->GetActorRotation().Yaw, 0.0f);
-	if (CombatComponent != nullptr)
+	// 录制坐标契约：世界零点对应 Character Actor Root，+X 对应 Actor Forward。
+	// 朝向只冻结启动瞬间的 Actor Yaw；目标朝向必须在通知开始前由动作系统完成。
+	InitialOriginTransform = ResolveCurrentCharacterOriginTransform();
+	OriginAnchor = NewObject<USceneComponent>(
+		PlayerCharacter,
+		MakeUniqueObjectName(PlayerCharacter, USceneComponent::StaticClass(), TEXT("CombatSequenceOrigin")),
+		RF_Transient);
+	if (OriginAnchor == nullptr)
 	{
-		if (const AActor* AttackTarget = CombatComponent->GetCurrentActionTargetCharacter())
-		{
-			FVector ToTarget = AttackTarget->GetActorLocation() - PlayerCharacter->GetActorLocation();
-			ToTarget.Z = 0.0f;
-			if (!ToTarget.IsNearlyZero())
-			{
-				OriginRotation.Yaw = ToTarget.Rotation().Yaw;
-			}
-		}
+		UE_LOG(LogActionDemo, Error,
+			TEXT("创建战斗 Sequence 原点失败。Character=%s Sequence=%s Action=%s Serial=%d"),
+			*GetNameSafe(PlayerCharacter), *GetNameSafe(Sequence), *ActiveActionTag.ToString(), ActiveActionSerial);
+		ResetCombatSequence(true);
+		return;
 	}
-	InitialOriginTransform = FTransform(OriginRotation, PlayerCharacter->GetActorLocation());
-
-	if (UWorld* World = GetWorld())
-	{
-		FActorSpawnParameters SpawnParameters;
-		SpawnParameters.ObjectFlags |= RF_Transient;
-		SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		OriginAnchor = World->SpawnActor<AActor>(AActor::StaticClass(), InitialOriginTransform, SpawnParameters);
-		if (OriginAnchor != nullptr)
-		{
-			OriginAnchor->SetActorHiddenInGame(true);
-			OriginAnchor->SetActorEnableCollision(false);
-		}
-	}
+	PlayerCharacter->AddInstanceComponent(OriginAnchor);
+	OriginAnchor->SetMobility(EComponentMobility::Movable);
+	OriginAnchor->RegisterComponent();
+	OriginAnchor->SetWorldTransform(InitialOriginTransform);
 
 	FMovieSceneSequencePlaybackSettings PlaybackSettings;
 	PlaybackSettings.bAutoPlay = false;
@@ -123,12 +118,6 @@ void UADCombatSequenceComponent::BeginCombatSequence(
 		return;
 	}
 
-	ActiveSequenceActor->bOverrideInstanceData = true;
-	if (UDefaultLevelSequenceInstanceData* InstanceData =
-		Cast<UDefaultLevelSequenceInstanceData>(ActiveSequenceActor->DefaultInstanceData))
-	{
-		InstanceData->TransformOriginActor = OriginAnchor;
-	}
 	BindOptionalActors();
 
 	ApplyPresentationState();
@@ -222,7 +211,7 @@ void UADCombatSequenceComponent::ResetCombatSequence(bool bRestoreGameplayView)
 	}
 	if (OriginAnchor != nullptr)
 	{
-		OriginAnchor->Destroy();
+		OriginAnchor->DestroyComponent();
 	}
 
 	ActiveSequencePlayer = nullptr;
@@ -382,6 +371,7 @@ void UADCombatSequenceComponent::EvaluateSequenceAtLocalTime(float LocalTime)
 	ActiveSequencePlayer->SetPlaybackPosition(FMovieSceneSequencePlaybackParams(
 		SequenceStartSeconds + MappedLocalTime,
 		EUpdatePositionMethod::Play));
+	AttachSequenceCamerasToOrigin();
 
 	if (bActiveCompensateOwnerTimeDilation)
 	{
@@ -397,14 +387,82 @@ void UADCombatSequenceComponent::EvaluateSequenceAtLocalTime(float LocalTime)
 	}
 }
 
+void UADCombatSequenceComponent::AttachSequenceCamerasToOrigin()
+{
+	if (ActiveSequencePlayer == nullptr || ActiveSequence == nullptr || OriginAnchor == nullptr)
+	{
+		return;
+	}
+
+	const UMovieScene* MovieScene = ActiveSequence->GetMovieScene();
+	const UMovieSceneCameraCutTrack* CameraCutTrack = MovieScene != nullptr
+		? Cast<UMovieSceneCameraCutTrack>(MovieScene->GetCameraCutTrack())
+		: nullptr;
+	if (CameraCutTrack == nullptr)
+	{
+		return;
+	}
+
+	for (const UMovieSceneSection* Section : CameraCutTrack->GetAllSections())
+	{
+		const UMovieSceneCameraCutSection* CameraCutSection = Cast<UMovieSceneCameraCutSection>(Section);
+		if (CameraCutSection == nullptr)
+		{
+			continue;
+		}
+
+		for (UObject* BoundObject : ActiveSequencePlayer->GetBoundObjects(CameraCutSection->GetCameraBindingID()))
+		{
+			ACineCameraActor* CameraActor = Cast<ACineCameraActor>(BoundObject);
+			USceneComponent* CameraRoot = CameraActor != nullptr ? CameraActor->GetRootComponent() : nullptr;
+			if (CameraRoot == nullptr || CameraRoot->GetAttachParent() == OriginAnchor)
+			{
+				continue;
+			}
+
+			if (CameraRoot->GetAttachParent() != nullptr)
+			{
+				UE_LOG(LogActionDemo, Warning,
+					TEXT("跳过已有父级的 Sequence Camera，避免破坏资产内 Attachment。Camera=%s Parent=%s"),
+					*GetNameSafe(CameraActor), *GetNameSafe(CameraRoot->GetAttachParent()));
+				continue;
+			}
+
+			// Spawnable 首次求值得到的世界变换就是制作时的零原点坐标。
+			// KeepRelativeTransform 把它直接变为 Anchor 下的局部关键帧，后续 Sequencer 会持续 SetRelativeTransform。
+			if (!CameraRoot->AttachToComponent(OriginAnchor, FAttachmentTransformRules::KeepRelativeTransform))
+			{
+				UE_LOG(LogActionDemo, Error,
+					TEXT("Sequence Camera 挂接运行时原点失败。Camera=%s Origin=%s"),
+					*GetNameSafe(CameraActor), *GetNameSafe(OriginAnchor));
+			}
+		}
+	}
+}
+
 void UADCombatSequenceComponent::UpdateOriginAnchor()
 {
 	const AADPlayerCharacter* PlayerCharacter = GetPlayerCharacter();
 	if (OriginAnchor != nullptr && PlayerCharacter != nullptr)
 	{
-		OriginAnchor->SetActorTransform(ResolveOriginTransform(
-			ActiveOriginPolicy, InitialOriginTransform, PlayerCharacter->GetActorTransform()));
+		OriginAnchor->SetWorldTransform(ResolveOriginTransform(
+			ActiveOriginPolicy,
+			InitialOriginTransform,
+			ResolveCurrentCharacterOriginTransform()));
 	}
+}
+
+FTransform UADCombatSequenceComponent::ResolveCurrentCharacterOriginTransform() const
+{
+	const AADPlayerCharacter* PlayerCharacter = GetPlayerCharacter();
+	if (PlayerCharacter == nullptr)
+	{
+		return FTransform::Identity;
+	}
+
+	return FTransform(
+		FRotator(0.0f, PlayerCharacter->GetActorRotation().Yaw, 0.0f),
+		PlayerCharacter->GetActorLocation());
 }
 
 void UADCombatSequenceComponent::ApplyPresentationState()

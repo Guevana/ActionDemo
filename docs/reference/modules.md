@@ -53,7 +53,7 @@
 | `Components/Combat/ADCombatCancelTypes.*` | 取消规则/请求/决策、战斗快照与无状态 `FADCombatCancelResolver` | 运行时组件写入 |
 | `Components/Input/ADAbilityQueueComponent.*` | 输入缓冲（有效期、DirectAbility/高优先级标记、按意图原子消费） | 分发决策 |
 | `Components/Camera/ADCombatCameraComponent.*`、`ADCameraParameterProvider.*` | 动作相机运行态：按 Notify Instance ID 持有 Global Modifier Rig、逐帧参数 Provider 与重叠视角锁；向 Provider 提供 Evaluation Data 并隔离迟到 NotifyEnd | Montage 时机、Rig 图内容、具体参数算法 |
-| `Components/Camera/ADCombatSequenceComponent.*` | 大招 Level Sequence 运行态：Montage 时钟驱动、动态 Transform Origin、可选 Hero/Target 绑定、世界慢放下角色时间补偿、Camera/HUD/输入恢复及四项实例上下文隔离 | Montage/Sequence 资产内容、GAS 结算、伤害与特效 |
+| `Components/Camera/ADCombatSequenceComponent.*` | 大招 Level Sequence 运行态：Montage 时钟驱动、Spawnable Camera 挂接 Character Actor Root 原点、可选 Hero/Target 绑定、世界慢放下角色时间补偿、Camera/HUD/输入恢复及四项实例上下文隔离 | Montage/Sequence 资产内容、GAS 结算、伤害与特效 |
 | `Components/Camera/ADLockOnFramingCameraNode.*`、`ADLockOnFramingMath.h` | 锁敌安全区与玩家后方构图：按玩家—目标连线渐进换侧并硬限后方 75°，再将目标投影钳入安全区；保持本次锁定的自动 Pitch ±20° 限幅且不新增 Roll | 目标选择、角色朝向、Rig 生命周期 |
 | `Input/Data/ADInputConfigData.h` | MappingContext 与战斗输入绑定数据结构 | 输入执行与重试 |
 | `Components/Target/ADTargetingComponent.*` | 候选搜索/评分/切换、镜头锁定 `CurrentTarget` 唯一事实、目标死亡自动解锁（EndPlay 解绑）；提供不写锁定状态的附近攻击选敌查询 | 镜头/移动控制 |

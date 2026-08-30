@@ -30,6 +30,7 @@ nav:
   - 指南:
       - 构建与验收: guides/build-and-verify.md
       - 新增攻击动作: guides/add-combat-action.md
+      - 录制战斗特写 Sequence: guides/author-combat-sequence.md
       - 编码与文档规范: guides/conventions.md
       - 维护文档系统: guides/maintain-docs.md
       - 故障排查: guides/troubleshooting.md

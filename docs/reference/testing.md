@@ -25,7 +25,7 @@
 | `ActionDemo.Combat.HitDetectionSampling` | 静止、平移、旋转的路径采样步数与极端位移硬上限 |
 | `ActionDemo.Combat.EnemyHitReaction.Protocol` | 双模式快照语义、默认上升/滞空/计数/等待配置、AirHold/LandingDown/DownHold Section 名与冻结最晚截止时间；直线上挑、空中续击滞空、重复起播与落地流程由组件/PIE 验收覆盖 |
 | `ActionDemo.Camera.LockOnFraming` | 安全区边界、Pitch ±20° 与无 Roll，以及后方软跟随、左右硬边界和 ±180° 稳定换侧 |
-| `ActionDemo.Camera.CombatSequence.RuntimeRules` | Notify/来源动画/ActionTag/Serial 四项上下文匹配、过期回调隔离、原点跟随策略、世界慢放角色补偿与重复清理幂等 |
+| `ActionDemo.Camera.CombatSequence.RuntimeRules` | Notify/来源动画/ActionTag/Serial 四项上下文匹配、过期回调隔离、Actor Root 原点跟随策略、世界慢放角色补偿及重复清理幂等 |
 | `ActionDemo.Movement.LockOnCameraRelative` | LockOn+Walk 使用锁定移动/朝向、Sprint 使用最终输出镜头移动/输入朝向，以及镜头 Yaw 移动轴和贴身分量约束 |
 | `ActionDemo.Combat.Aerial.StateTransition` | 三种 EntryPolicy、StartOrContinue 双入口、同族 Handoff、跨族/下降拒绝、落地与显式重置、过期双 Serial |
 | `ActionDemo.Input.AbilityQueueBuffer` | 缓冲、覆盖、按意图原子消费、DirectAbility 与高优先级标记 |

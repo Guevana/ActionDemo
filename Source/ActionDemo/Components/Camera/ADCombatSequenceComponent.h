@@ -11,6 +11,7 @@ class APlayerController;
 class UAnimSequenceBase;
 class ULevelSequence;
 class ULevelSequencePlayer;
+class USceneComponent;
 
 /** 大招 Sequence 的运行时原点策略。 */
 UENUM(BlueprintType)
@@ -102,7 +103,9 @@ private:
 	float ResolveSequenceDurationSeconds() const;
 	float ResolveSequenceDisplayFrameSeconds() const;
 	void EvaluateSequenceAtLocalTime(float LocalTime);
+	void AttachSequenceCamerasToOrigin();
 	void UpdateOriginAnchor();
+	FTransform ResolveCurrentCharacterOriginTransform() const;
 	void ApplyPresentationState();
 	void RestorePresentationState();
 	void BindOptionalActors();
@@ -114,7 +117,7 @@ private:
 	TObjectPtr<ALevelSequenceActor> ActiveSequenceActor;
 
 	UPROPERTY(Transient)
-	TObjectPtr<AActor> OriginAnchor;
+	TObjectPtr<USceneComponent> OriginAnchor;
 
 	UPROPERTY(Transient)
 	TObjectPtr<APlayerController> PresentationPlayerController;
