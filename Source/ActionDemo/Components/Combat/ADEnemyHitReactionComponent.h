@@ -65,6 +65,7 @@ private:
 	void EnterGroundLanding();
 	void EnterGroundDown();
 	void EnterGroundGetUp();
+	void EnterAirSuspended();
 	void EnterAirFalling();
 	void EnterAirLanding();
 	void EnterAirGroundedWait();

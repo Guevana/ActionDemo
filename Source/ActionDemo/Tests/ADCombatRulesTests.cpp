@@ -672,6 +672,7 @@ bool FADEnemyHitReactionProtocolTest::RunTest(const FString& Parameters)
 	Component->Configure(Config);
 	TestEqual(TEXT("默认地面倒地阈值"), Config->GroundHitsToKnockDown, 3);
 	TestEqual(TEXT("默认地面计数窗口"), Config->GroundHitCountWindow, 1.5f);
+	TestEqual(TEXT("默认上挑上升时间"), Config->AirLaunchRiseDuration, 0.25f);
 	TestEqual(TEXT("默认空中滞空时间"), Config->AirHitHoldDuration, 0.35f);
 	TestEqual(TEXT("默认落地等待"), Config->AirLandedGetUpDelay, 1.2f);
 	TestEqual(TEXT("默认地面倒地等待"), Config->GroundDownDuration, 1.2f);

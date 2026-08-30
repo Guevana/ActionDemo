@@ -20,6 +20,9 @@ public:
 	TObjectPtr<UAnimMontage> GroundReactionMontage;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Air", meta = (ClampMin = "0.0"))
+	float AirLaunchRiseDuration = 0.25f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Air", meta = (ClampMin = "0.0"))
 	float AirHitHoldDuration = 0.35f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Air", meta = (ClampMin = "0.0"))

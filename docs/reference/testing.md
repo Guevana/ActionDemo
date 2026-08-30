@@ -23,7 +23,7 @@
 | `ActionDemo.Combat.CancelWindowAnimIsolation` | 迟到 NotifyEnd、同动画重叠计数及不同来源窗口隔离 |
 | `ActionDemo.Combat.CancelRuleMatrix` | 窗口、高优先级、时间范围、输入匹配、空规则、硬中断及无状态解析器一致性 |
 | `ActionDemo.Combat.HitDetectionSampling` | 静止、平移、旋转的路径采样步数与极端位移硬上限 |
-| `ActionDemo.Combat.EnemyHitReaction.Protocol` | 双模式快照语义、默认计数/等待配置、AirHold/LandingDown/DownHold Section 名与冻结最晚截止时间；自然上挑、空中续击滞空、重复起播与落地流程由组件/PIE 验收覆盖 |
+| `ActionDemo.Combat.EnemyHitReaction.Protocol` | 双模式快照语义、默认上升/滞空/计数/等待配置、AirHold/LandingDown/DownHold Section 名与冻结最晚截止时间；直线上挑、空中续击滞空、重复起播与落地流程由组件/PIE 验收覆盖 |
 | `ActionDemo.Camera.LockOnFraming` | 安全区边界、Pitch ±20° 与无 Roll，以及后方软跟随、左右硬边界和 ±180° 稳定换侧 |
 | `ActionDemo.Movement.LockOnCameraRelative` | LockOn+Walk 使用锁定移动/朝向、Sprint 使用最终输出镜头移动/输入朝向，以及镜头 Yaw 移动轴和贴身分量约束 |
 | `ActionDemo.Combat.Aerial.StateTransition` | 三种 EntryPolicy、StartOrContinue 双入口、同族 Handoff、跨族/下降拒绝、落地与显式重置、过期双 Serial |

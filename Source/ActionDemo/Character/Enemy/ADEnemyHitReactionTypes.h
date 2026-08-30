@@ -25,7 +25,8 @@ enum class EADEnemyHitReactionStep : uint8
 	AirFalling,
 	AirLanding,
 	AirGroundedWait,
-	AirGetUp
+	AirGetUp,
+	AirRising
 };
 
 USTRUCT(BlueprintType)
