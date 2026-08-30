@@ -35,6 +35,12 @@ Feixue 的攻击资产按动作族分布在 `Characters/Feixue/GAS/`，由 `DA_F
 
 攻击族的 ActionTag 由 [GameplayTag 表](gameplay-tags.md) 维护；新增或改名资产时，必须在编辑器内同步 AbilitySet、InputConfig、StateTree 与 Montage 通知，并按 [新增攻击动作](../guides/add-combat-action.md) 验证。
 
+### FXv2 特效组件库
+
+`Fx/FXv2/` 是参照目标视频复现的战斗特效组件库，按「资产组件、后期拼装」的思路交付：Niagara 系统挂骨骼或落点即用，触发时机仍由 Montage 通知 / GameplayCue 配置，不写死在代码。目录分 `Niagara/`（13 个系统）、`Materials/`（15 个材质）、`Textures/`（11 张 AI 生图贴图，源图不入库，经 `_AISource/` 中转导入），另含预览地图 `L_FXv2_Preview` 与序列 `LS_FXv2_Preview`（全部系统已摆位绑定，沿 X 轴每 8m 一站）。
+
+Niagara 命名遵循 `NS_Feixue_*`（角色挂载类：双拖尾、HitSpark、PetalBurst/Ambient、ShardBurst、SlashMark）与 `NS_Shared_*`（世界空间类：RedArc、SnowAmbient、IceSpikeEruption、GroundRing、FrostSpread）前缀；`NS_Feixue_LandImpact` 是 GroundRing+FrostSpread+Sparks 的三合一组合件。地面环与霜蔓延使用 Niagara Decal 渲染器，其材质参数 `Progress` / `Reveal` 需在渲染器 Material Parameters 中绑定 `Emitter.NormalizedAge` 实现激活时序播放（当前为静态默认值，属已知待办）；`NS_Shared_IceSpikeEruption` 的 Mesh 渲染器需手动指定 `IceMagicSkill_v01/Resource/Mesh/SM_Ice_01` 与 `M_FXv2_IceSpike`（MCP 无法写 Mesh 渲染器的 meshes 数组）。贴图统一为黑底亮度提取 alpha 的约定（`T_FXv2_*_D`），材质暴露 `Tint` / `Intensity` 参数。制作过程与工具坑位记录在仓库根 `UE_MCP_Notes.md`。
+
 ## Montage 通知约定
 
 | 通知 | 用途 | 要求 |

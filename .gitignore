@@ -61,3 +61,9 @@ Config/DefaultEditorPerProjectUserSettings.ini
 UE_MCP_Notes.md
 
 # Keep project source, config, content assets, docs, and the uproject tracked.
+
+# AI 生成贴图的中转目录（导入 UE 后不入库）
+/_AISource/
+
+# ZCode 本地会话数据
+/.zcode/
