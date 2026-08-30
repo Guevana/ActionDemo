@@ -121,8 +121,41 @@ void AADPlayerController::InitializeCombatUI()
 		{
 			CombatHUDWidget->SetViewModel(CombatUIViewModel);
 			CombatHUDWidget->AddToPlayerScreen();
+			RefreshCombatHUDVisibility();
 		}
 	}
+}
+
+void AADPlayerController::SetCombatHUDHiddenByCinematic(bool bShouldHide)
+{
+	if (bCombatHUDHiddenByCinematic == bShouldHide)
+	{
+		return;
+	}
+
+	if (bShouldHide && CombatHUDWidget != nullptr)
+	{
+		PreCinematicHUDVisibility = CombatHUDWidget->GetVisibility();
+		bHasSavedPreCinematicHUDVisibility = true;
+	}
+	bCombatHUDHiddenByCinematic = bShouldHide;
+	RefreshCombatHUDVisibility();
+}
+
+void AADPlayerController::RefreshCombatHUDVisibility()
+{
+	if (CombatHUDWidget == nullptr)
+	{
+		return;
+	}
+	if (bCombatHUDHiddenByCinematic)
+	{
+		CombatHUDWidget->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+	CombatHUDWidget->SetVisibility(
+		bHasSavedPreCinematicHUDVisibility ? PreCinematicHUDVisibility : ESlateVisibility::Visible);
+	bHasSavedPreCinematicHUDVisibility = false;
 }
 
 void AADPlayerController::RefreshCombatUIBinding()
@@ -145,6 +178,8 @@ void AADPlayerController::RefreshCombatUIBinding()
 
 void AADPlayerController::ShutdownCombatUI()
 {
+	bCombatHUDHiddenByCinematic = false;
+	bHasSavedPreCinematicHUDVisibility = false;
 	if (CombatUIViewModel != nullptr)
 	{
 		CombatUIViewModel->Unbind();

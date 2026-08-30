@@ -16,18 +16,25 @@
 #include "Animation/Notifies/ADAnimNotify_AttackFinished.h"
 #include "Animation/Notifies/ADAnimNotify_DodgeFinished.h"
 #include "Animation/Notifies/ADAnimNotifyState_HitDetection.h"
+#include "Animation/Notifies/ADAnimNotifyState_CameraFrame.h"
+#include "Animation/Notifies/ADAnimNotifyState_CombatSequence.h"
 #include "Character/Data/ADCharacterDefinition.h"
 #include "Character/Enemy/ADEnemyHitReactionConfigData.h"
 #include "Components/Combat/ADHitDetectionProfile.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Input/Data/ADInputConfigData.h"
 #include "InputAction.h"
+#include "LevelSequence.h"
 #include "Misc/DataValidation.h"
 #include "Misc/ScopeExit.h"
 #include "UObject/Package.h"
 #include "UObject/UnrealType.h"
 #include "Validation/ADCombatAssetValidators.h"
 #include "AnimNotifyState_MotionWarping.h"
+#include "MovieScene.h"
+#include "Sections/MovieSceneSlomoSection.h"
+#include "Tracks/MovieSceneCameraCutTrack.h"
+#include "Tracks/MovieSceneSlomoTrack.h"
 
 namespace
 {
@@ -70,6 +77,41 @@ void AddDodgeFinishedNotify(UAnimMontage* Montage, float TriggerTime)
 	FAnimNotifyEvent& NotifyEvent = Montage->Notifies.AddDefaulted_GetRef();
 	NotifyEvent.Notify = NewObject<UADAnimNotify_DodgeFinished>(Montage);
 	NotifyEvent.SetTime(TriggerTime);
+}
+
+FAnimNotifyEvent& AddCombatSequenceNotify(UAnimMontage* Montage, ULevelSequence* Sequence, float StartTime, float Duration)
+{
+	FAnimNotifyEvent& NotifyEvent = Montage->Notifies.AddDefaulted_GetRef();
+	UADAnimNotifyState_CombatSequence* Notify = NewObject<UADAnimNotifyState_CombatSequence>(Montage);
+	Notify->Sequence = Sequence;
+	NotifyEvent.NotifyStateClass = Notify;
+	NotifyEvent.SetTime(StartTime);
+	NotifyEvent.SetDuration(Duration);
+	return NotifyEvent;
+}
+
+ULevelSequence* CreateCombatSequence(const bool bAddCameraCut = true)
+{
+	ULevelSequence* Sequence = NewObject<ULevelSequence>();
+	Sequence->Initialize();
+	UMovieScene* MovieScene = Sequence->GetMovieScene();
+	MovieScene->SetTickResolutionDirectly(FFrameRate(30, 1));
+	MovieScene->SetDisplayRate(FFrameRate(30, 1));
+	MovieScene->SetPlaybackRange(0, 151);
+	if (bAddCameraCut)
+	{
+		UMovieSceneCameraCutTrack* Track = MovieScene->AddTrack<UMovieSceneCameraCutTrack>();
+		UMovieSceneSection* Section = Track->CreateNewSection();
+		Section->SetRange(TRange<FFrameNumber>(0, 151));
+		Track->AddSection(*Section);
+	}
+	return Sequence;
+}
+
+UAnimMontage* CreateValidatorTestMontage(const TCHAR* AssetName)
+{
+	UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Game/ActionDemo/Tests/%s"), AssetName));
+	return NewObject<UAnimMontage>(Package, AssetName);
 }
 
 UAnimMontage* CreateTestDodgeMontage(UAnimSequence* Sequence, const bool bAddDodgeFinished)
@@ -136,6 +178,51 @@ bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_MotionWarpingAnimation>(), Montage);
 		TestEqual(TEXT("原生 MotionWarping 通知应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
 		TestTrue(TEXT("原生 MotionWarping 通知应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
+		UAnimMontage* Montage = CreateValidatorTestMontage(TEXT("AM_CombatSequenceMissing"));
+		AddCombatSequenceNotify(Montage, nullptr, 0.0f, 151.0f / 30.0f);
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_MotionWarpingAnimation>(), Montage);
+		TestEqual(TEXT("空 Combat Sequence 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+	}
+
+	{
+		UAnimMontage* Montage = CreateValidatorTestMontage(TEXT("AM_CombatSequenceNoCut"));
+		AddCombatSequenceNotify(Montage, CreateCombatSequence(false), 0.0f, 151.0f / 30.0f);
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_MotionWarpingAnimation>(), Montage);
+		TestEqual(TEXT("缺 Camera Cut 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+	}
+
+	{
+		UAnimMontage* Montage = CreateValidatorTestMontage(TEXT("AM_CombatSequenceDuration"));
+		AddCombatSequenceNotify(Montage, CreateCombatSequence(), 0.0f, 1.0f);
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_MotionWarpingAnimation>(), Montage);
+		TestEqual(TEXT("Sequence 时长不匹配应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+	}
+
+	{
+		UAnimMontage* Montage = CreateValidatorTestMontage(TEXT("AM_CombatSequenceSlomo"));
+		ULevelSequence* Sequence = CreateCombatSequence();
+		UMovieSceneSlomoTrack* Track = Sequence->GetMovieScene()->AddTrack<UMovieSceneSlomoTrack>();
+		UMovieSceneSlomoSection* Section = CastChecked<UMovieSceneSlomoSection>(Track->CreateNewSection());
+		Section->SetRange(TRange<FFrameNumber>(0, 151));
+		Section->FloatCurve.SetDefault(0.0f);
+		Track->AddSection(*Section);
+		AddCombatSequenceNotify(Montage, Sequence, 0.0f, 151.0f / 30.0f);
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_MotionWarpingAnimation>(), Montage);
+		TestEqual(TEXT("非正慢动作值应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+	}
+
+	{
+		UAnimMontage* Montage = CreateValidatorTestMontage(TEXT("AM_CombatSequenceOverlap"));
+		AddCombatSequenceNotify(Montage, CreateCombatSequence(), 0.0f, 151.0f / 30.0f);
+		FAnimNotifyEvent& CameraEvent = Montage->Notifies.AddDefaulted_GetRef();
+		CameraEvent.NotifyStateClass = NewObject<UADAnimNotifyState_CameraFrame>(Montage);
+		CameraEvent.SetTime(1.0f);
+		CameraEvent.SetDuration(1.0f);
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_MotionWarpingAnimation>(), Montage);
+		TestEqual(TEXT("Combat Sequence 与 Camera Frame 重叠应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
 	}
 
 	{

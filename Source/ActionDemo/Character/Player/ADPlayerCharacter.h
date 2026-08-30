@@ -7,6 +7,7 @@
 
 class UADInputConfigData;
 class UADCombatCameraComponent;
+class UADCombatSequenceComponent;
 class UADLockOnControlComponent;
 class UADPlayerAttributeSet;
 class UGameplayCameraComponent;
@@ -36,8 +37,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Camera")
 	UADCombatCameraComponent* GetCombatCameraComponent() const;
 
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Camera")
+	UADCombatSequenceComponent* GetCombatSequenceComponent() const;
+
 	/** 大招特写期间冻结视角输入；由 CombatCameraComponent 汇总活动窗口后写入。 */
 	void SetCombatCameraLookInputLocked(bool bInLocked);
+
+	/** Level Sequence 特写期间冻结视角输入；与动作 Camera Rig 的锁理由独立。 */
+	void SetCombatSequenceLookInputLocked(bool bInLocked);
 
 	/** 锁敌期间冻结手动视角；由 LockOnControlComponent 持有，独立于动作镜头。 */
 	void SetLockOnLookInputLocked(bool bInLocked);
@@ -48,6 +55,8 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void PossessedBy(AController* NewController) override;
+	virtual void UnPossessed() override;
+	virtual void HandleDeath_Implementation() override;
 	virtual UStateTreeComponent* GetDefinitionStateTreeComponent() const override;
 	virtual void HandleCharacterDefinitionAssemblyReady() override;
 
@@ -67,8 +76,15 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Camera")
 	TObjectPtr<UADCombatCameraComponent> CombatCameraComponent;
 
+	/** Level Sequence 战斗特写、HUD/输入与时间补偿的运行时所有者。 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Camera")
+	TObjectPtr<UADCombatSequenceComponent> CombatSequenceComponent;
+
 	/** 大招特写的独立输入锁理由。 */
 	bool bCombatCameraLookInputLocked = false;
+
+	/** Level Sequence 特写的独立输入锁理由。 */
+	bool bCombatSequenceLookInputLocked = false;
 
 	/** 锁敌的独立输入锁理由。 */
 	bool bLockOnLookInputLocked = false;

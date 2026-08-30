@@ -32,7 +32,7 @@
 | [0014](0014-specialized-aerial-abilities-and-gravity-landing.md) | 专用空战 Ability 与重力下落攻击 | 已接受 |
 | [0015](0015-gameplay-camera-system-migration.md) | 镜头系统迁移到 Gameplay Camera System | 已接受 |
 | [0016](0016-gameplay-camera-final-mechanism.md) | 镜头系统最终机制：通知驱动 rig 与 AimAtActor | 已被 ADR-0017 取代 |
-| [0017](0017-parameterized-combat-camera-runtime.md) | 动态参数动作相机运行层 | 已接受（锁敌部分由 ADR-0022 取代） |
+| [0017](0017-parameterized-combat-camera-runtime.md) | 动态参数动作相机运行层 | 已接受（锁敌部分由 ADR-0022、大招部分由 ADR-0032 取代） |
 | [0018](0018-remove-equipment-weapon-system.md) | 移除装备武器运行时系统 | 已接受 |
 | [0019](0019-profile-driven-continuous-hit-detection.md) | Profile 驱动的连续命中检测 | 已接受 |
 | [0020](0020-gas-owned-character-mechanics.md) | GAS 持有角色机制事实，Ability 统一资格与成功结算 | 已接受 |
@@ -47,3 +47,4 @@
 | [0029](0029-enemy-hit-reaction-notify-orchestration.md) | StateTree 编排敌人受击，动画通知结束动作段 | 已被 ADR-0030 取代 |
 | [0030](0030-enemy-hit-reaction-montage-sections.md) | 统一 Montage Section 持有敌人受击 Pose | 已被 ADR-0031 取代 |
 | [0031](0031-enemy-hit-reaction-dual-montage-component-flow.md) | 双 Montage 与组件内受击流程 | 已接受 |
+| [0032](0032-level-sequence-liberation-cinematics.md) | 大招特写使用 Level Sequence | 已接受（部分取代 ADR-0017） |

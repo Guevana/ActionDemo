@@ -30,6 +30,12 @@ public class ActionDemo : ModuleRules
 			,"MotionWarping"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.AddRange(new string[]
+		{
+			"CinematicCamera",
+			"LevelSequence",
+			"MovieScene",
+			"MovieSceneTracks"
+		});
 	}
 }

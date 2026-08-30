@@ -19,6 +19,7 @@
 | 可扩展角色机制层：Tag/Attribute/Active GE 激活条件与 Commit 成功/正常结束 GE 规则 | C++ 首版 | `ActionDemo.AbilitySystem.CharacterMechanicConditions`；完整自动化与资产链路仍需验证 |
 | Feixue 本地战斗 UI：四项机制资源与八个关键 GA 的基础机制资格只读联动 | 已验收 | `DevelopMap_1` PIE；`ActionDemo.AbilitySystem.AbilityAvailabilityQuery`、`ActionDemo.UI.CombatUIViewModel`；全量蓝图编译与 DataValidation |
 | Feixue 首期心念→重击→Liberation 解锁链路 | 待验证 | CommonAttack_3/CommonSkill/CommonAttack_4/SwitchAttack_Common、Feixue Definition/AbilitySet；需经蓝图编译、DataValidation 与 PIE 链路验收 |
+| Feixue Common Liberation Level Sequence 特写 | C++/资产首版 | `AM_Feixue_Burst01`、`LS_Feixue_Liberation_Common`、`ActionDemo.Camera.CombatSequence.RuntimeRules`；需完成自由/锁敌、正常结束、取消/死亡/换 Pawn 与连续释放 PIE 验收 |
 | Feixue Burst 寒意→SpAttack→重击能量链路 | 待验证 | SwitchAttack、BurstSkill、BurstAttack 1-6Pro、地面/空中 SpAttack；需经资产保存、DataValidation 与 PIE 链路验收 |
 | 分层空战 Ability、双入口空连、Jump 接入口与重力下落攻击 | 已验收 | 编辑器 PIE：Jump/上挑接入、普通空连、Landing Start 升空根运动→通知切重力，以及同高度与高台到低台落地进入 End |
 | 按住疾跑：按下加速、松开回步行速度 | 已验收 | `DevelopMap_1` PIE；`MoveSpeed` 属性驱动 `MaxWalkSpeed` |

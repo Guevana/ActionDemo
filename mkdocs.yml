@@ -66,6 +66,7 @@ nav:
       - ADR-0029: decisions/0029-enemy-hit-reaction-notify-orchestration.md
       - ADR-0030: decisions/0030-enemy-hit-reaction-montage-sections.md
       - ADR-0031: decisions/0031-enemy-hit-reaction-dual-montage-component-flow.md
+      - ADR-0032: decisions/0032-level-sequence-liberation-cinematics.md
   - 计划:
       - 路线图: plans/roadmap.md
 

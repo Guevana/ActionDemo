@@ -4,6 +4,7 @@
 #include "GameFramework/PlayerController.h"
 #include "InputActionValue.h"
 #include "InputTriggers.h"
+#include "Components/SlateWrapperTypes.h"
 #include "ADPlayerController.generated.h"
 
 class UADInputConfigData;
@@ -70,6 +71,9 @@ public:
 	/** Pawn 装配完成或切换时刷新本地战斗 UI 的只读数据绑定。 */
 	void RefreshCombatUIBinding();
 
+	/** 大招电影镜头的 HUD 隐藏理由；退出时恢复进入前可见性。 */
+	void SetCombatHUDHiddenByCinematic(bool bShouldHide);
+
 protected:
 	/** 本 Controller 观察的战斗 UI 清单。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|UI")
@@ -85,8 +89,13 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UADCombatHUDWidget> CombatHUDWidget;
 
+	bool bCombatHUDHiddenByCinematic = false;
+	bool bHasSavedPreCinematicHUDVisibility = false;
+	ESlateVisibility PreCinematicHUDVisibility = ESlateVisibility::Visible;
+
 	void InitializeCombatUI();
 	void ShutdownCombatUI();
+	void RefreshCombatHUDVisibility();
 
 	/** 移动输入动作。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input")

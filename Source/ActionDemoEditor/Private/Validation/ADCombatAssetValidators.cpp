@@ -18,6 +18,8 @@
 #include "Animation/Notifies/ADAnimNotify_AttackFinished.h"
 #include "Animation/Notifies/ADAnimNotify_DodgeFinished.h"
 #include "Animation/Notifies/ADAnimNotifyState_HitDetection.h"
+#include "Animation/Notifies/ADAnimNotifyState_CameraFrame.h"
+#include "Animation/Notifies/ADAnimNotifyState_CombatSequence.h"
 #include "Animation/Notifies/ADAnimNotifyState_MotionWarping.h"
 #include "Components/Combat/ADCombatProjectile.h"
 #include "Components/Combat/ADHitDetectionProfile.h"
@@ -26,6 +28,11 @@
 #include "Character/Enemy/ADEnemyHitReactionConfigData.h"
 #include "Engine/Blueprint.h"
 #include "Input/Data/ADInputConfigData.h"
+#include "LevelSequence.h"
+#include "MovieScene.h"
+#include "Sections/MovieSceneSlomoSection.h"
+#include "Tracks/MovieSceneCameraCutTrack.h"
+#include "Tracks/MovieSceneSlomoTrack.h"
 #include "RootMotionModifier.h"
 #include "UI/Data/ADCombatUIConfigData.h"
 
@@ -33,6 +40,95 @@
 
 namespace
 {
+struct FADNotifyWindow
+{
+	float StartTime = 0.0f;
+	float EndTime = 0.0f;
+};
+
+bool DoNotifyWindowsOverlap(const FADNotifyWindow& A, const FADNotifyWindow& B)
+{
+	return A.StartTime < B.EndTime && B.StartTime < A.EndTime;
+}
+
+void AddCombatSequenceErrors(
+	const UAnimSequenceBase* Animation,
+	const FAnimNotifyEvent& NotifyEvent,
+	TArray<FText>& OutErrors)
+{
+	const UADAnimNotifyState_CombatSequence* Notify = Cast<UADAnimNotifyState_CombatSequence>(NotifyEvent.NotifyStateClass);
+	if (Notify == nullptr)
+	{
+		return;
+	}
+
+	const ULevelSequence* Sequence = Notify->Sequence;
+	if (Sequence == nullptr)
+	{
+		OutErrors.Add(FText::Format(
+			LOCTEXT("CombatSequenceMissing", "动画 {0} 的 AD Combat Sequence 未配置 Level Sequence。"),
+			FText::FromString(GetNameSafe(Animation))));
+		return;
+	}
+
+	const UMovieScene* MovieScene = Sequence->GetMovieScene();
+	if (MovieScene == nullptr || MovieScene->GetPlaybackRange().IsEmpty())
+	{
+		OutErrors.Add(FText::Format(
+			LOCTEXT("CombatSequenceRangeInvalid", "动画 {0} 引用的 Sequence {1} 播放范围无效。"),
+			FText::FromString(GetNameSafe(Animation)), FText::FromString(GetNameSafe(Sequence))));
+		return;
+	}
+
+	const UMovieSceneTrack* CameraCutTrack = MovieScene->GetCameraCutTrack();
+	if (CameraCutTrack == nullptr || CameraCutTrack->GetAllSections().IsEmpty())
+	{
+		OutErrors.Add(FText::Format(
+			LOCTEXT("CombatSequenceCameraCutMissing", "动画 {0} 引用的 Sequence {1} 缺少 Camera Cut。"),
+			FText::FromString(GetNameSafe(Animation)), FText::FromString(GetNameSafe(Sequence))));
+	}
+
+	const TRange<FFrameNumber> PlaybackRange = MovieScene->GetPlaybackRange();
+	const int32 PlaybackFrames = PlaybackRange.GetUpperBoundValue().Value - PlaybackRange.GetLowerBoundValue().Value;
+	const double SequenceSeconds = MovieScene->GetTickResolution().AsSeconds(FFrameTime(PlaybackFrames));
+	const double DisplayFrameSeconds = MovieScene->GetDisplayRate().AsInterval();
+	if (FMath::Abs(NotifyEvent.GetDuration() - SequenceSeconds) > DisplayFrameSeconds + UE_KINDA_SMALL_NUMBER)
+	{
+		OutErrors.Add(FText::Format(
+			LOCTEXT("CombatSequenceDurationMismatch", "动画 {0} 的 AD Combat Sequence 窗口时长与 Sequence {1} 相差超过一个显示帧。"),
+			FText::FromString(GetNameSafe(Animation)), FText::FromString(GetNameSafe(Sequence))));
+	}
+
+	for (const UMovieSceneTrack* Track : MovieScene->GetTracks())
+	{
+		const UMovieSceneSlomoTrack* SlomoTrack = Cast<UMovieSceneSlomoTrack>(Track);
+		if (SlomoTrack == nullptr)
+		{
+			continue;
+		}
+		for (const UMovieSceneSection* Section : SlomoTrack->GetAllSections())
+		{
+			const UMovieSceneSlomoSection* SlomoSection = Cast<UMovieSceneSlomoSection>(Section);
+			if (SlomoSection == nullptr)
+			{
+				continue;
+			}
+			const TOptional<float> DefaultValue = SlomoSection->FloatCurve.GetDefault();
+			bool bHasNonPositiveValue = DefaultValue.IsSet() && DefaultValue.GetValue() <= 0.0f;
+			for (const FMovieSceneFloatValue& Value : SlomoSection->FloatCurve.GetValues())
+			{
+				bHasNonPositiveValue |= Value.Value <= 0.0f;
+			}
+			if (bHasNonPositiveValue)
+			{
+				OutErrors.Add(FText::Format(
+					LOCTEXT("CombatSequenceSlomoInvalid", "Sequence {0} 的 Slow Motion Track 包含非正值。"),
+					FText::FromString(GetNameSafe(Sequence))));
+			}
+		}
+	}
+}
+
 bool IsPositiveBoxExtent(const FVector& Extent)
 {
 	return Extent.X > 0.0f && Extent.Y > 0.0f && Extent.Z > 0.0f;
@@ -408,6 +504,9 @@ EDataValidationResult UADAssetValidator_MotionWarpingAnimation::ValidateLoadedAs
 		bAnyError = true;
 		AssetFails(InAsset, Error);
 	};
+	TArray<FText> CombatSequenceErrors;
+	TArray<FADNotifyWindow> CombatSequenceWindows;
+	TArray<FADNotifyWindow> CameraFrameWindows;
 
 	for (const FAnimNotifyEvent& NotifyEvent : Animation->Notifies)
 	{
@@ -415,6 +514,26 @@ EDataValidationResult UADAssetValidator_MotionWarpingAnimation::ValidateLoadedAs
 		if (NotifyState == nullptr)
 		{
 			continue;
+		}
+
+		const FADNotifyWindow Window{NotifyEvent.GetTriggerTime(), NotifyEvent.GetEndTriggerTime()};
+		if (Cast<UADAnimNotifyState_CombatSequence>(NotifyState) != nullptr)
+		{
+			AddCombatSequenceErrors(Animation, NotifyEvent, CombatSequenceErrors);
+			for (const FADNotifyWindow& ExistingWindow : CombatSequenceWindows)
+			{
+				if (DoNotifyWindowsOverlap(Window, ExistingWindow))
+				{
+					CombatSequenceErrors.Add(FText::Format(
+						LOCTEXT("CombatSequenceOverlap", "动画 {0} 存在重叠的 AD Combat Sequence 窗口。"),
+						FText::FromString(GetNameSafe(Animation))));
+				}
+			}
+			CombatSequenceWindows.Add(Window);
+		}
+		else if (Cast<UADAnimNotifyState_CameraFrame>(NotifyState) != nullptr)
+		{
+			CameraFrameWindows.Add(Window);
 		}
 
 		if (NotifyState->GetClass() == UAnimNotifyState_MotionWarping::StaticClass())
@@ -446,6 +565,23 @@ EDataValidationResult UADAssetValidator_MotionWarpingAnimation::ValidateLoadedAs
 				FText::FromString(GetNameSafe(Animation))));
 			continue;
 		}
+	}
+
+	for (const FADNotifyWindow& SequenceWindow : CombatSequenceWindows)
+	{
+		for (const FADNotifyWindow& CameraWindow : CameraFrameWindows)
+		{
+			if (DoNotifyWindowsOverlap(SequenceWindow, CameraWindow))
+			{
+				CombatSequenceErrors.Add(FText::Format(
+					LOCTEXT("CombatSequenceCameraFrameOverlap", "动画 {0} 的 AD Combat Sequence 与 AD Camera Frame 窗口重叠。"),
+					FText::FromString(GetNameSafe(Animation))));
+			}
+		}
+	}
+	for (const FText& Error : CombatSequenceErrors)
+	{
+		AddError(Error);
 	}
 
 	if (!bAnyError)

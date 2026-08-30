@@ -120,6 +120,12 @@ CommonMelee 的 `UADEnemyHitReactionComponent` 是受击流程唯一运行时所
 
 Provider 在 Blueprint 中对 Context 的 `CameraData` 调用对应 Rig 的 `Set Camera Rig Parameters` 节点；C++ Provider 可按 Rig 的 `FCameraObjectInterfaceParameterDefinition` 写入 `CameraData.GetResult()->VariableTable` 或 `ContextDataTable`。因此 Blendable 与 Data 参数都能消费逐帧计算值，包括目标 Actor。窗口结束且没有其他同 Rig 窗口时恢复 Rig 默认参数，避免上下文残留。UE 5.8 的公开写入目标属于 Camera Evaluation Context 而非单个 `FCameraRigInstanceID`，所以同一 Context 内同一 Rig 的并发实例会共享参数；确需并发不同值时使用独立 Evaluation Context 或自定义 Camera Node。锁敌的独立自定义节点正是后者，不能退回为单目标居中的 `AimAtActor`。
 
+大招特写使用独立的 `AD Combat Sequence` 通知和 `UADCombatSequenceComponent`，不经过动作 GCS Rig。组件只在本地控制玩家启动 `LevelSequencePlayer`，以通知开始点后的 Montage Position 映射 Sequence Playback Range 并手动求值；Sequence 不独立计时。实例上下文同时校验 Notify Instance ID、来源动画、ActionTag 和 ActionSerial，旧 Montage 的 Tick/End 不得停止新特写。
+
+Sequence 的 Transform Origin 初始位于玩家，Yaw 优先朝本动作冻结目标；`FollowLocation` 播放期间只更新位置并冻结启动旋转。可选 `Hero`、`Target` Binding Tag 存在时才绑定。Sequence Camera Cut 临时覆盖仍在运行的锁敌 Rig；正常结束由末尾 Camera Cut Ease Out 回战斗镜头，中断、死亡、换 Pawn 或 EndPlay 立即 Stop、Restore State 并硬切玩家 ViewTarget。特写使用独立 Look Lock，并成对管理 Move Ignore 和 Controller 的电影 HUD 隐藏理由，恢复进入前 HUD 可见性。
+
+Slow Motion Track 改变世界 EffectiveTimeDilation 后，组件以进入特写前基线反向补偿玩家 `CustomTimeDilation`，因此世界和敌人慢放而 Feixue Montage 与 Montage 驱动的镜头保持正常速度；退出时恢复进入前数值。当前 Common Liberation 原型使用 `LS_Feixue_Liberation_Common` 的 0–151 帧（30 fps），慢动作关键帧为 0:1.0、6:0.1、135:0.1、151:1.0，且同一 Montage 禁止与 `AD Camera Frame` 或其他 Combat Sequence 窗口重叠。
+
 ## 敌人 AI
 
 `AADEnemyAIController` 持有感知与 `CombatTarget`（同步到 Pawn 的 TargetingComponent），敌人 StateTree 用 `EnemyCombatSnapshot`（目标/距离/攻击范围/受击 Mode/冻结/死亡）及角色 `FADCombatSnapshot` 驱动 HitReaction、Chase（`MoveToEnemyTarget`）与 Attack（`PlayCombatAbility`）。StateTree 对受击组件只读；组件进入模式时已取消攻击并停止移动，模式结束后树恢复常规决策。目标死亡清空。

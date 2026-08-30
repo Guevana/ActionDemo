@@ -52,9 +52,12 @@ Niagara 命名遵循 `NS_Feixue_*`（角色挂载类：双拖尾、HitSpark、Pe
 | `AD Action Cancel Window` | 技能和闪避取消时机 | 只提供窗口，取消权限由 CancelRules 决定 |
 | `AD Hit Detection` | 命中窗口 | 必须引用 `UADHitDetectionProfile`；通知只决定有效期，形状、锚点、采样和投射物由 Profile 配置 |
 | `AD Camera Frame` | 动作镜头窗口 | 配置 Camera Rig、可选 Parameter Provider Class、`OrderKey` 与视角输入冻结；Provider 在 NotifyTick 中动态写 Rig 参数 |
+| `AD Combat Sequence` | 大招 Level Sequence 特写窗口 | 配置 Level Sequence，默认 `FollowLocation`、隐藏 Combat HUD、冻结 Look、忽略移动并补偿角色时间；窗口时长必须与 Sequence 相差不超过一个显示帧，且不得和 Camera Frame/其他 Combat Sequence 重叠 |
 | `AD MotionWarping` | 攻击位移修正 | 项目动画不得使用原生 `MotionWarping`；保留全部 Root Motion Modifier 配置。Root Motion Modifier 的 `WarpTargetName`、通知的 `WarpTargetForwardOffset` / `RightOffset` / `UpOffset` 都属于单个窗口；激活时据当前攻击冻结目标生成 Target。自由镜头下的目标仍由 ActionData 自动选敌半径临时提供，不改变镜头锁定。普通攻击保持 `bIgnoreEnemyCollision=false`；需要穿过全部敌人的攻击显式开启它。该开关仅让攻击者和 `AADEnemyCharacter` 在本通知窗口内相互忽略移动碰撞；不进行落点 Sweep 或 Target 回退，窗口结束即恢复碰撞。 |
 
 空中攻击 Montage 引用的位移动画序列必须启用 Root Motion，AnimBP 使用 Montage Root Motion。空战不再提供统一高度归一化或 `AerialAnchor`；需要特殊位移协议时新增专用 Ability 子类。
+
+Feixue Common Liberation 原型由 `AM_Feixue_Burst01` 的 0–5.0333 秒 `AD Combat Sequence` 引用 `Characters/Feixue/Camera/Sequence/LS_Feixue_Liberation_Common`；Montage 11.708333 秒配置 `AD Attack Finished`。Sequence 为 30 fps、Playback/Camera Cut 范围 0–151，Camera Cut 最后 6 帧 Ease Out，受控 Section 使用 Restore State，Slow Motion Track 为 0:1.0、6:0.1、135:0.1、151:1.0。`DA_Feixue_Liberation_Common.DefaultAttackDuration=12.5` 只在 Montage 无法启动时兜底；`CAS_Liberation_Burst` 未接入本原型。
 
 下落攻击必须继承 `UADGameplayAbility_LandingAttack`，并在 GA 上明确配置 `StartSectionName`、`LoopSectionName`、`EndSectionName`（默认 `Start`、`Loop`、`End`）。三者必须有效且互不相同；同一 Montage 按时间顺序放置所配 Start、Loop、End，建立 Start→Loop、Loop→Loop、End 不回环。Start 内必须在升空最高点或开始下砸处放且只放一个 `AD Aerial Descent`；`AD Attack Finished` 只能位于所配 End。通知前以 Flying 消费完整升空根运动，通知后以 Falling 让动画提供水平根运动、重力提供竖直位移，落地事件负责跳转 End。具体 GA/DA、AbilitySet、取消规则和 StateTree 接续仍由编辑器资产决定。
 

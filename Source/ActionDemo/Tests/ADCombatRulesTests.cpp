@@ -20,6 +20,7 @@
 #include "Components/Combat/ADHitDetectionComponent.h"
 #include "Components/Combat/ADMotionWarpingCollisionScopeComponent.h"
 #include "Components/Camera/ADLockOnFramingMath.h"
+#include "Components/Camera/ADCombatSequenceComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Character/Base/ADCharacterBase.h"
@@ -32,6 +33,50 @@
 #include "Game/ADPlayerMovementMath.h"
 #include "Misc/ScopeExit.h"
 #include "RootMotionModifier_SkewWarp.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADCombatSequenceRuntimeRulesTest,
+	"ActionDemo.Camera.CombatSequence.RuntimeRules",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADCombatSequenceRuntimeRulesTest::RunTest(const FString& Parameters)
+{
+	const FTransform Initial(FRotator(0.0f, 35.0f, 0.0f), FVector(10.0f, 20.0f, 30.0f));
+	const FTransform Current(FRotator(0.0f, 120.0f, 0.0f), FVector(100.0f, 200.0f, 300.0f));
+	const FTransform FollowLocation = UADCombatSequenceComponent::ResolveOriginTransform(
+		EADCombatSequenceOriginPolicy::FollowLocation, Initial, Current);
+	TestEqual(TEXT("FollowLocation 应跟随角色位置"), FollowLocation.GetLocation(), Current.GetLocation());
+	TestTrue(TEXT("FollowLocation 应冻结启动旋转"), FollowLocation.GetRotation().Equals(Initial.GetRotation()));
+	TestTrue(TEXT("SnapshotTransform 应保持初始变换"),
+		UADCombatSequenceComponent::ResolveOriginTransform(
+			EADCombatSequenceOriginPolicy::SnapshotTransform, Initial, Current).Equals(Initial));
+	TestTrue(TEXT("FollowTransform 应完整跟随角色"),
+		UADCombatSequenceComponent::ResolveOriginTransform(
+			EADCombatSequenceOriginPolicy::FollowTransform, Initial, Current).Equals(Current));
+
+	TestEqual(TEXT("0.1 世界慢放应获得十倍 Owner 补偿"),
+		UADCombatSequenceComponent::ResolveCompensatedCustomTimeDilation(1.0f, 1.0f, 0.1f), 10.0f);
+	TestEqual(TEXT("无世界慢放时应恢复进入前 CustomTimeDilation"),
+		UADCombatSequenceComponent::ResolveCompensatedCustomTimeDilation(0.75f, 1.0f, 1.0f), 0.75f);
+
+	UAnimMontage* SourceAnimation = NewObject<UAnimMontage>();
+	UAnimMontage* OtherAnimation = NewObject<UAnimMontage>();
+	const FGameplayTag ActionTag = ADGameplayTags::Ability_StyleSwitch_EnterBurst;
+	TestTrue(TEXT("完整实例上下文应匹配"), UADCombatSequenceComponent::MatchesInstanceContext(
+		7, SourceAnimation, ActionTag, 42, 7, SourceAnimation, ActionTag, 42));
+	TestFalse(TEXT("过期 Serial 不得匹配新动作"), UADCombatSequenceComponent::MatchesInstanceContext(
+		7, SourceAnimation, ActionTag, 42, 7, SourceAnimation, ActionTag, 41));
+	TestFalse(TEXT("迟到 NotifyEnd 的实例 ID 不得匹配"), UADCombatSequenceComponent::MatchesInstanceContext(
+		7, SourceAnimation, ActionTag, 42, 6, SourceAnimation, ActionTag, 42));
+	TestFalse(TEXT("不同来源动画不得匹配"), UADCombatSequenceComponent::MatchesInstanceContext(
+		7, SourceAnimation, ActionTag, 42, 7, OtherAnimation, ActionTag, 42));
+
+	UADCombatSequenceComponent* Component = NewObject<UADCombatSequenceComponent>();
+	Component->ResetCombatSequence();
+	Component->ResetCombatSequence();
+	TestFalse(TEXT("重复清理必须保持幂等"), Component->IsCombatSequenceActive());
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FADLockOnFramingMathTest,
