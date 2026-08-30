@@ -158,6 +158,14 @@ bool FADLockOnCameraRelativeMovementTest::RunTest(const FString& Parameters)
 		FADPlayerMovementMath::ShouldUseLockOnWalkControl(false, false));
 	TestFalse(TEXT("非锁定 Sprint 不应使用锁定映射"),
 		FADPlayerMovementMath::ShouldUseLockOnWalkControl(false, true));
+	TestTrue(TEXT("锁定 Locomotion 且未 Sprint 时应面向目标"),
+		FADPlayerMovementMath::ShouldFaceLockOnTarget(true, false, false));
+	TestFalse(TEXT("锁定 Sprint 时不应面向目标"),
+		FADPlayerMovementMath::ShouldFaceLockOnTarget(true, true, false));
+	TestFalse(TEXT("锁定 Montage 播放期间不应面向目标"),
+		FADPlayerMovementMath::ShouldFaceLockOnTarget(true, false, true));
+	TestFalse(TEXT("非锁定 Locomotion 不应进入锁敌朝向"),
+		FADPlayerMovementMath::ShouldFaceLockOnTarget(false, false, false));
 
 	TestTrue(TEXT("镜头 Yaw 0 时前输入沿世界 X"),
 		FADPlayerMovementMath::BuildCameraRelativeWorldInput(FVector2D(0.0, 1.0), 0.0)

@@ -211,8 +211,7 @@ void UADEnemyHitReactionComponent::StartAirHit(
 		}
 	}
 
-	const UADEnemyHitReactionConfigData* Config = ResolveConfig();
-	PlayReactionSection(Config->AirReactionMontage, Config->AirHitSection);
+	PlayAirHitSection();
 }
 
 void UADEnemyHitReactionComponent::TickGroundReaction(const float DeltaTime)
@@ -305,6 +304,11 @@ void UADEnemyHitReactionComponent::TickAirReaction(const float DeltaTime)
 		break;
 
 	case EADEnemyHitReactionStep::AirHit:
+		// AirHit 动作自然结束后会进入 AirHold，但物理仍保持 Flying，直到续击窗口真正超时。
+		if (IsCurrentReactionSection(Config->AirHoldSection))
+		{
+			ActiveSection = Config->AirHoldSection;
+		}
 		StepRemaining = FMath::Max(0.0f, StepRemaining - FMath::Max(0.0f, DeltaTime));
 		if (StepRemaining <= 0.0f)
 		{
@@ -399,7 +403,15 @@ void UADEnemyHitReactionComponent::EnterAirFalling()
 {
 	Snapshot.ActiveStep = EADEnemyHitReactionStep::AirFalling;
 	const UADEnemyHitReactionConfigData* Config = ResolveConfig();
-	EnsureReactionSection(Config->AirReactionMontage, Config->AirHoldSection);
+	if (IsCurrentReactionSection(Config->AirHoldSection))
+	{
+		// 已由 AirHit 自然进入 Hold 时保留循环播放位置，避免再次跳段造成姿势闪变。
+		ActiveSection = Config->AirHoldSection;
+	}
+	else
+	{
+		EnsureReactionSection(Config->AirReactionMontage, Config->AirHoldSection);
+	}
 	if (AADEnemyCharacter* Enemy = GetEnemyOwner())
 	{
 		if (UCharacterMovementComponent* Movement = Enemy->GetCharacterMovement())
@@ -478,6 +490,53 @@ void UADEnemyHitReactionComponent::CompleteReaction()
 	UpdateTickEnabled();
 }
 
+bool UADEnemyHitReactionComponent::PlayAirHitSection()
+{
+	const UADEnemyHitReactionConfigData* Config = ResolveConfig();
+	AADEnemyCharacter* Enemy = GetEnemyOwner();
+	UAnimInstance* AnimInstance = Enemy != nullptr && Enemy->GetMesh() != nullptr
+		? Enemy->GetMesh()->GetAnimInstance()
+		: nullptr;
+
+	bool bEnteredAirHit = false;
+	const int32 AirHitSectionIndex = Config->AirReactionMontage != nullptr
+		? Config->AirReactionMontage->GetSectionIndex(Config->AirHitSection)
+		: INDEX_NONE;
+	if (AnimInstance != nullptr && ActiveReactionMontage == Config->AirReactionMontage
+		&& ActiveMontageInstanceId != INDEX_NONE && AirHitSectionIndex != INDEX_NONE)
+	{
+		FAnimMontageInstance* Instance = AnimInstance->GetActiveInstanceForMontage(Config->AirReactionMontage);
+		if (Instance != nullptr && Instance->GetInstanceID() == ActiveMontageInstanceId)
+		{
+			// 空中续击复用当前满权重 Montage 实例，避免 Stop/Play 的 BlendIn 首帧采样到底层 Idle。
+			ActiveMontageSerial = Snapshot.ReactionSerial;
+			AnimInstance->Montage_JumpToSection(Config->AirHitSection, Config->AirReactionMontage);
+			AnimInstance->Montage_SetPosition(
+				Config->AirReactionMontage,
+				Config->AirReactionMontage->CompositeSections[AirHitSectionIndex].GetTime());
+			AnimInstance->Montage_Resume(Config->AirReactionMontage);
+			ActiveSection = Config->AirHitSection;
+			bEnteredAirHit = IsMontageSessionValid() && IsCurrentReactionSection(Config->AirHitSection);
+		}
+	}
+
+	if (!bEnteredAirHit
+		&& !PlayReactionSection(Config->AirReactionMontage, Config->AirHitSection))
+	{
+		return false;
+	}
+
+	if (AnimInstance == nullptr)
+	{
+		return false;
+	}
+
+	// 动作表现先自然落入 Hold；是否开始下坠仍只由组件的滞空倒计时决定。
+	AnimInstance->Montage_SetNextSection(
+		Config->AirHitSection, Config->AirHoldSection, Config->AirReactionMontage);
+	return true;
+}
+
 bool UADEnemyHitReactionComponent::PlayReactionSection(
 	UAnimMontage* Montage,
 	const FName Section)
@@ -497,7 +556,7 @@ bool UADEnemyHitReactionComponent::PlayReactionSection(
 		return false;
 	}
 
-	// 新命中或失效 Session 的恢复都必须建立新实例；同流程跳段由 Ensure/Jump 接口负责。
+	// 首次进入、跨 Montage 抢占或失效 Session 恢复时建立新实例；同一空中流程的续击会复用实例。
 	StopReactionMontage(0.0f);
 	if (AnimInstance->Montage_Play(Montage) <= 0.0f)
 	{
@@ -904,6 +963,6 @@ void UADEnemyHitReactionComponent::ResumeReactionChangedDuringFreeze()
 				}
 			}
 		}
-		PlayReactionSection(Config->AirReactionMontage, Config->AirHitSection);
+		PlayAirHitSection();
 	}
 }

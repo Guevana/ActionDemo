@@ -71,6 +71,7 @@ protected:
 	void ApplyLockMovementRotationSettings(bool bOrientToMovement) const;
 	void RestoreMovementRotationSettings();
 	bool IsOwnerSprinting() const;
+	bool IsOwnerMontagePlaying() const;
 	void UpdateFacingRotation(float DeltaTime, const AActor* CurrentTarget) const;
 	void StartLockOnFramingRig();
 	void StopLockOnFramingRig();

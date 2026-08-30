@@ -73,6 +73,7 @@ private:
 	void CompleteReaction();
 	void StopCombatAndMovement();
 
+	bool PlayAirHitSection();
 	bool PlayReactionSection(UAnimMontage* Montage, FName Section);
 	bool EnsureReactionSection(UAnimMontage* Montage, FName Section);
 	bool JumpReactionSection(FName Section);

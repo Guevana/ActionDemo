@@ -1,9 +1,11 @@
 #include "Components/Target/ADLockOnControlComponent.h"
 
 #include "AbilitySystem/ADAbilitySystemComponent.h"
+#include "Animation/AnimInstance.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Character/Player/ADPlayerCharacter.h"
 #include "Components/Camera/ADLockOnFramingCameraNode.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/Target/ADTargetingComponent.h"
 #include "Core/CameraNodeEvaluator.h"
 #include "Core/ADLog.h"
@@ -73,7 +75,7 @@ void UADLockOnControlComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	if (bFaceTargetWhileLocked)
 	{
 		ApplyLockMovementRotationSettings(bIsSprinting);
-		if (FADPlayerMovementMath::ShouldUseLockOnWalkControl(true, bIsSprinting))
+		if (FADPlayerMovementMath::ShouldFaceLockOnTarget(true, bIsSprinting, IsOwnerMontagePlaying()))
 		{
 			UpdateFacingRotation(DeltaTime, CurrentTarget);
 		}
@@ -183,6 +185,15 @@ bool UADLockOnControlComponent::IsOwnerSprinting() const
 		: nullptr;
 	return AbilitySystemComponent != nullptr
 		&& AbilitySystemComponent->HasMatchingGameplayTag(ADGameplayTags::State_Sprint);
+}
+
+bool UADLockOnControlComponent::IsOwnerMontagePlaying() const
+{
+	const UAnimInstance* AnimInstance = OwnerCharacter != nullptr && OwnerCharacter->GetMesh() != nullptr
+		? OwnerCharacter->GetMesh()->GetAnimInstance()
+		: nullptr;
+	// 包含 AttackFinished 后仍在播放的收刀段与 Blend Out，直到 Montage 完全退出才恢复锁敌转向。
+	return AnimInstance != nullptr && AnimInstance->IsAnyMontagePlaying();
 }
 
 void UADLockOnControlComponent::RestoreMovementRotationSettings()

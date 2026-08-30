@@ -10,6 +10,7 @@
 | 锁敌、切换、朝向、移动模式与 Motion Warping | 已验收 | `DevelopMap_1` PIE |
 | 锁敌安全区构图、玩家中心轨道旋转与 Pitch 限幅 | 已验收 | `DevelopMap_1` PIE；`CR_LockOnFraming`；`ActionDemo.Camera.LockOnFraming` |
 | Walk 相机相对锁敌移动/面向目标、Sprint 最终镜头移动/输入朝向、渐进换侧与玩家后方硬约束 | 已验收 | `DevelopMap_1` PIE；`ActionDemo.Movement.LockOnCameraRelative`、`ActionDemo.Camera.LockOnFraming` |
+| 锁敌朝向仅在无 Montage 的 Locomotion/空闲阶段生效 | 待验证 | `ActionDemo.Movement.LockOnCameraRelative`；需复验攻击收刀、闪避、跳跃 Montage 期间角色朝向不被覆盖，Montage 结束后恢复 |
 | 通用近战敌人感知、追击、攻击和死亡停机 | 已验收 | `CombatTestMap` PIE |
 | 动作 Serial、窗口动画来源隔离、取消规则与输入缓冲 | 已验收 | `Automation RunTests ActionDemo` |
 | Feixue 攻击资产模组：爆发地面 1-6Pro、爆发空攻、爆发特殊攻与爆发空中特殊攻 | 待验证 | `Characters/Feixue/GAS/`、`IA_SpAttack`、`ST_Feixue_Combat`；需完成攻击/连段/取消/命中 PIE 回归 |

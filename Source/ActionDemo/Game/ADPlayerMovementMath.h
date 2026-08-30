@@ -12,6 +12,12 @@ struct FADPlayerMovementMath
 		return bIsLockOnMode && !bIsSprinting;
 	}
 
+	/** 锁敌只在无 Montage 的普通 Locomotion 阶段接管角色朝向。 */
+	static bool ShouldFaceLockOnTarget(bool bIsLockOnMode, bool bIsSprinting, bool bIsAnyMontagePlaying)
+	{
+		return bIsLockOnMode && !bIsSprinting && !bIsAnyMontagePlaying;
+	}
+
 	/** 将二维输入转换到实际输出镜头的水平坐标系，并保留模拟量幅度。 */
 	static FVector BuildCameraRelativeWorldInput(const FVector2D& MovementInput, double CameraYawDegrees)
 	{
