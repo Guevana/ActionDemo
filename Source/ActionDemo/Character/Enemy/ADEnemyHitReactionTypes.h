@@ -23,6 +23,7 @@ enum class EADEnemyHitReactionStep : uint8
 	GroundGetUp,
 	AirHit,
 	AirFalling,
+	AirLanding,
 	AirGroundedWait,
 	AirGetUp
 };

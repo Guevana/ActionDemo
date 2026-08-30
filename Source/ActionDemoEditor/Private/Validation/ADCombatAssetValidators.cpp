@@ -1050,6 +1050,8 @@ EDataValidationResult UADAssetValidator_EnemyHitReactionConfig::ValidateLoadedAs
 	const FSectionContract AirContracts[] = {
 		{ Config->AirHitSection, NAME_None, false },
 		{ Config->AirHoldSection, Config->AirHoldSection, true },
+		{ Config->LandingDownSection, Config->DownHoldSection, false },
+		{ Config->DownHoldSection, Config->DownHoldSection, true },
 		{ Config->AirGetUpSection, NAME_None, false },
 	};
 	const FSectionContract GroundContracts[] = {
@@ -1116,11 +1118,12 @@ EDataValidationResult UADAssetValidator_EnemyHitReactionConfig::ValidateLoadedAs
 			{
 				const UAnimSequence* Sequence = Cast<UAnimSequence>(Animation);
 				if (Sequence == nullptr || Sequence->GetDataModel() == nullptr
-					|| Sequence->GetDataModel()->GetNumberOfKeys() > 2)
+					|| Sequence->GetDataModel()->GetNumberOfKeys() > 2
+					|| !Sequence->bForceRootLock)
 				{
 					bAnyError = true;
 					AssetFails(InAsset, FText::Format(
-						LOCTEXT("InvalidEnemyReactionHoldPose", "{0}.{1} 必须使用至多两枚关键帧的稳定 Hold 序列。"),
+						LOCTEXT("InvalidEnemyReactionHoldPose", "{0}.{1} 必须使用至多两枚关键帧且启用 Force Root Lock 的稳定 Hold 序列。"),
 						FText::FromString(GetNameSafe(Montage)), FText::FromName(Contract.Section)));
 				}
 			}

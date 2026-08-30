@@ -676,6 +676,8 @@ bool FADEnemyHitReactionProtocolTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("默认落地等待"), Config->AirLandedGetUpDelay, 1.2f);
 	TestEqual(TEXT("默认地面倒地等待"), Config->GroundDownDuration, 1.2f);
 	TestEqual(TEXT("空中 Hold Section"), Config->AirHoldSection, FName(TEXT("AirHold")));
+	TestEqual(TEXT("空中落地复用 LandingDown Section"), Config->LandingDownSection, FName(TEXT("LandingDown")));
+	TestEqual(TEXT("空中落地复用 DownHold Section"), Config->DownHoldSection, FName(TEXT("DownHold")));
 	TestEqual(TEXT("地面 Hold Section"), Config->DownHoldSection, FName(TEXT("DownHold")));
 
 	FADEnemyHitReactionSnapshot Snapshot;

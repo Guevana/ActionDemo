@@ -86,7 +86,8 @@ void UADEnemyHitReactionComponent::ApplyResolvedHit(const FADResolvedCombatHit& 
 	const bool bGroundProtected = Snapshot.ActiveMode == EADEnemyHitReactionMode::Ground
 		&& Snapshot.ActiveStep != EADEnemyHitReactionStep::GroundHit;
 	const bool bAirProtected = Snapshot.ActiveMode == EADEnemyHitReactionMode::Air
-		&& (Snapshot.ActiveStep == EADEnemyHitReactionStep::AirGroundedWait
+		&& (Snapshot.ActiveStep == EADEnemyHitReactionStep::AirLanding
+			|| Snapshot.ActiveStep == EADEnemyHitReactionStep::AirGroundedWait
 			|| Snapshot.ActiveStep == EADEnemyHitReactionStep::AirGetUp);
 	if (bGroundProtected || bAirProtected)
 	{
@@ -177,9 +178,12 @@ void UADEnemyHitReactionComponent::StartAirHit(
 	StopCombatAndMovement();
 	++NextReactionSerial;
 	Snapshot.ActiveMode = EADEnemyHitReactionMode::Air;
-	Snapshot.ActiveStep = EADEnemyHitReactionStep::AirHit;
+	// 初次上挑由 CharacterMovement 立即做重力抛物线；只有后续空中命中才进入定时滞空。
+	Snapshot.ActiveStep = bInitialLaunch
+		? EADEnemyHitReactionStep::AirFalling
+		: EADEnemyHitReactionStep::AirHit;
 	Snapshot.ReactionSerial = NextReactionSerial;
-	StepRemaining = FMath::Max(0.0f, ResolveConfig()->AirHitHoldDuration);
+	StepRemaining = bInitialLaunch ? 0.0f : FMath::Max(0.0f, ResolveConfig()->AirHitHoldDuration);
 	bGroundHitWillKnockDown = false;
 	bLoggedAnimationFailure = false;
 
@@ -205,8 +209,15 @@ void UADEnemyHitReactionComponent::StartAirHit(
 	{
 		if (UCharacterMovementComponent* Movement = Enemy->GetCharacterMovement())
 		{
-			Movement->SetMovementMode(MOVE_Flying);
-			Movement->Velocity = AirVelocity;
+			if (bInitialLaunch)
+			{
+				Enemy->LaunchCharacter(AirVelocity, true, true);
+			}
+			else
+			{
+				Movement->SetMovementMode(MOVE_Flying);
+				Movement->Velocity = FVector::ZeroVector;
+			}
 		}
 	}
 
@@ -319,6 +330,34 @@ void UADEnemyHitReactionComponent::TickAirReaction(const float DeltaTime)
 		break;
 
 	case EADEnemyHitReactionStep::AirFalling:
+		// 初次上挑可先完整播放 AirHit；动作结束后仅切换姿势，不改变重力轨迹。
+		if (IsMontageSessionValid() && ActiveSection == Config->AirHitSection
+			&& HasActiveSectionReachedEnd(Config->AirHitSection))
+		{
+			JumpReactionSection(Config->AirHoldSection);
+		}
+		else if (ActiveReactionMontage != nullptr && !IsMontageSessionValid())
+		{
+			LogAnimationFailureOnce(TEXT("Air Montage was stopped while falling"),
+				ActiveReactionMontage, ActiveSection);
+			StopReactionMontage(0.0f);
+		}
+		break;
+
+	case EADEnemyHitReactionStep::AirLanding:
+		if (IsMontageSessionValid())
+		{
+			const FName Current = GetEnemyOwner()->GetMesh()->GetAnimInstance()->Montage_GetCurrentSection(ActiveReactionMontage);
+			if (Current == Config->DownHoldSection
+				|| HasActiveSectionReachedEnd(Config->LandingDownSection))
+			{
+				EnterAirGroundedWait();
+			}
+		}
+		else
+		{
+			EnterAirGroundedWait();
+		}
 		break;
 
 	default:
@@ -384,6 +423,29 @@ void UADEnemyHitReactionComponent::EnterAirGroundedWait()
 {
 	Snapshot.ActiveStep = EADEnemyHitReactionStep::AirGroundedWait;
 	StepRemaining = FMath::Max(0.0f, ResolveConfig()->AirLandedGetUpDelay);
+	const UADEnemyHitReactionConfigData* Config = ResolveConfig();
+	const AADEnemyCharacter* Enemy = GetEnemyOwner();
+	const UAnimInstance* AnimInstance = Enemy != nullptr && Enemy->GetMesh() != nullptr
+		? Enemy->GetMesh()->GetAnimInstance()
+		: nullptr;
+	if (IsMontageSessionValid() && AnimInstance != nullptr
+		&& AnimInstance->Montage_GetCurrentSection(ActiveReactionMontage) == Config->DownHoldSection)
+	{
+		ActiveSection = Config->DownHoldSection;
+	}
+	else
+	{
+		JumpReactionSection(Config->DownHoldSection);
+	}
+}
+
+void UADEnemyHitReactionComponent::EnterAirLanding()
+{
+	Snapshot.ActiveStep = EADEnemyHitReactionStep::AirLanding;
+	if (!JumpReactionSection(ResolveConfig()->LandingDownSection))
+	{
+		EnterAirGroundedWait();
+	}
 }
 
 void UADEnemyHitReactionComponent::EnterAirGetUp()
@@ -542,7 +604,7 @@ void UADEnemyHitReactionComponent::HandleOwnerLanded(const FHitResult& Hit)
 	if (Snapshot.ActiveMode == EADEnemyHitReactionMode::Air
 		&& Snapshot.ActiveStep == EADEnemyHitReactionStep::AirFalling)
 	{
-		EnterAirGroundedWait();
+		EnterAirLanding();
 		UpdateTickEnabled();
 	}
 }
@@ -769,14 +831,22 @@ void UADEnemyHitReactionComponent::ResumeReactionChangedDuringFreeze()
 		}
 	}
 	else if (Snapshot.ActiveMode == EADEnemyHitReactionMode::Air
-		&& Snapshot.ActiveStep == EADEnemyHitReactionStep::AirHit)
+		&& (Snapshot.ActiveStep == EADEnemyHitReactionStep::AirHit
+			|| Snapshot.ActiveStep == EADEnemyHitReactionStep::AirFalling))
 	{
 		if (AADEnemyCharacter* Enemy = GetEnemyOwner())
 		{
 			if (UCharacterMovementComponent* Movement = Enemy->GetCharacterMovement())
 			{
-				Movement->SetMovementMode(MOVE_Flying);
-				Movement->Velocity = FrozenAirVelocity;
+				if (Snapshot.ActiveStep == EADEnemyHitReactionStep::AirFalling)
+				{
+					Enemy->LaunchCharacter(FrozenAirVelocity, true, true);
+				}
+				else
+				{
+					Movement->SetMovementMode(MOVE_Flying);
+					Movement->Velocity = FVector::ZeroVector;
+				}
 			}
 		}
 		PlayReactionSection(Config->AirReactionMontage, Config->AirHitSection, true);
