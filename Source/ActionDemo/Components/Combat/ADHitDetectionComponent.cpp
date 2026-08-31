@@ -630,6 +630,7 @@ bool UADHitDetectionComponent::ProcessHitResult(
 	HitData.DamageScale = SourceContext.DamageScale;
 	HitData.TargetReaction = SourceContext.TargetReaction;
 	HitData.CombatAudioProfile = SourceContext.CombatAudioProfile;
+	HitData.CombatVFXProfile = SourceContext.CombatVFXProfile;
 	HitData.ImpactStrength = SourceContext.ImpactStrength;
 	HitData.HitResult = HitResult;
 	HitData.HitLocation = HitResult.bStartPenetrating

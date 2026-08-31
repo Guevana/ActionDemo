@@ -67,6 +67,7 @@ void UADCombatComponent::NotifyActionEndedByContext(const FGameplayTag& ActionTa
 	LastCompletedActionTag = CurrentActionTag;
 	LastCompletedActionSerial = CurrentActionSerial;
 	LastCompletedActionAbilityClass = CurrentActionAbilityClass;
+	OnCombatActionEnded.Broadcast(CurrentActionTag, CurrentActionSerial);
 	CurrentActionTag = FGameplayTag();
 	CurrentActionSerial = INDEX_NONE;
 	CurrentActionAbilityClass = nullptr;
@@ -278,6 +279,10 @@ void UADCombatComponent::ResetCancelWindowState()
 
 void UADCombatComponent::ResetCombatState()
 {
+	if (CurrentActionTag.IsValid() && CurrentActionSerial != INDEX_NONE)
+	{
+		OnCombatActionEnded.Broadcast(CurrentActionTag, CurrentActionSerial);
+	}
 	if (AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner()))
 	{
 		if (UADHitDetectionComponent* HitDetectionComponent = Character->GetHitDetectionComponent())
@@ -422,6 +427,7 @@ bool UADCombatComponent::CaptureHitSourceContext(const FGameplayTag& HitEventTag
 	OutContext.AttackTargetCharacter = CurrentActionTargetCharacter;
 	// 音频 Profile 随命中窗口一起冻结；投射物或异步命中不得再读取后来切换的动作配置。
 	OutContext.CombatAudioProfile = AttackCDO->ActionData->CombatAudioProfile;
+	OutContext.CombatVFXProfile = AttackCDO->ActionData->CombatVFXProfile;
 	return OutContext.IsValid();
 }
 

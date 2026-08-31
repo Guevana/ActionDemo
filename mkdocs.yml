@@ -69,6 +69,7 @@ nav:
       - ADR-0031: decisions/0031-enemy-hit-reaction-dual-montage-component-flow.md
       - ADR-0032: decisions/0032-level-sequence-liberation-cinematics.md
       - ADR-0033: decisions/0033-combat-audio-profile-driven-dual-entry.md
+      - ADR-0034: decisions/0034-montage-profile-component-combat-vfx.md
   - 计划:
       - 路线图: plans/roadmap.md
 

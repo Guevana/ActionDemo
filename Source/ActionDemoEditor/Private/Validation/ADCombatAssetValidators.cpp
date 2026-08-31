@@ -22,7 +22,10 @@
 #include "Animation/Notifies/ADAnimNotifyState_CombatSequence.h"
 #include "Animation/Notifies/ADAnimNotifyState_MotionWarping.h"
 #include "Animation/Notifies/ADAnimNotify_CombatAudio.h"
+#include "Animation/Notifies/ADAnimNotify_CombatVFX.h"
+#include "Animation/Notifies/ADAnimNotifyState_CombatVFX.h"
 #include "Components/Audio/ADCombatAudioProfile.h"
+#include "Components/VFX/ADCombatVFXProfile.h"
 #include "Components/Combat/ADCombatProjectile.h"
 #include "Components/Combat/ADHitDetectionProfile.h"
 #include "AnimNotifyState_MotionWarping.h"
@@ -763,6 +766,25 @@ EDataValidationResult UADAssetValidator_CombatAction::ValidateLoadedAsset_Implem
 					FText::FromString(GetNameSafe(ActionData->AttackMontage)),
 					FText::FromName(AudioNotify->EventId),
 					FText::FromString(GetNameSafe(ActionData->CombatAudioProfile))));
+			}
+		}
+	}
+
+	// VFX Notify 只声明 EventId；Profile 同时约束事件是否为瞬态或窗口，避免运行时静默跳过。
+	if (ActionData->AttackMontage != nullptr)
+	{
+		for (const FAnimNotifyEvent& NotifyEvent : ActionData->AttackMontage->Notifies)
+		{
+			FName EventId;
+			EADCombatVFXEventKind ExpectedKind = EADCombatVFXEventKind::Burst;
+			if (const UADAnimNotify_CombatVFX* Notify = Cast<UADAnimNotify_CombatVFX>(NotifyEvent.Notify)) EventId = Notify->EventId;
+			else if (const UADAnimNotifyState_CombatVFX* WindowNotify = Cast<UADAnimNotifyState_CombatVFX>(NotifyEvent.NotifyStateClass)) { EventId = WindowNotify->EventId; ExpectedKind = EADCombatVFXEventKind::Window; }
+			else continue;
+			const FADCombatVFXEvent* Event = ActionData->CombatVFXProfile ? ActionData->CombatVFXProfile->FindEvent(EventId) : nullptr;
+			if (Event == nullptr || Event->EventKind != ExpectedKind)
+			{
+				bAnyError = true;
+				AssetFails(InAsset, FText::Format(LOCTEXT("InvalidCombatVFXEvent", "攻击 Montage {0} 的 VFX 事件 '{1}' 在 CombatVFXProfile 中缺失或类型不匹配。"), FText::FromString(GetNameSafe(ActionData->AttackMontage)), FText::FromName(EventId)));
 			}
 		}
 	}

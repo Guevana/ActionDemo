@@ -14,6 +14,7 @@
 #include "Components/Combat/ADHitDetectionComponent.h"
 #include "Components/Combat/ADMotionWarpingCollisionScopeComponent.h"
 #include "Components/Audio/ADCombatAudioComponent.h"
+#include "Components/VFX/ADCombatVFXComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Components/State/ADCharacterStateTagComponent.h"
 #include "Components/StateTreeComponent.h"
@@ -32,6 +33,7 @@ AADCharacterBase::AADCharacterBase(const FObjectInitializer& ObjectInitializer)
 	TargetingComponent = CreateDefaultSubobject<UADTargetingComponent>(TEXT("TargetingComponent"));
 	HitDetectionComponent = CreateDefaultSubobject<UADHitDetectionComponent>(TEXT("HitDetectionComponent"));
 	CombatAudioComponent = CreateDefaultSubobject<UADCombatAudioComponent>(TEXT("CombatAudioComponent"));
+	CombatVFXComponent = CreateDefaultSubobject<UADCombatVFXComponent>(TEXT("CombatVFXComponent"));
 	CharacterStateTagComponent = CreateDefaultSubobject<UADCharacterStateTagComponent>(TEXT("CharacterStateTagComponent"));
 	MotionWarpingComponent = CreateDefaultSubobject<UMotionWarpingComponent>(TEXT("MotionWarpingComponent"));
 	MotionWarpingCollisionScopeComponent = CreateDefaultSubobject<UADMotionWarpingCollisionScopeComponent>(TEXT("MotionWarpingCollisionScopeComponent"));
@@ -137,6 +139,11 @@ UADHitDetectionComponent* AADCharacterBase::GetHitDetectionComponent() const
 UADCombatAudioComponent* AADCharacterBase::GetCombatAudioComponent() const
 {
 	return CombatAudioComponent;
+}
+
+UADCombatVFXComponent* AADCharacterBase::GetCombatVFXComponent() const
+{
+	return CombatVFXComponent;
 }
 
 UADCharacterStateTagComponent* AADCharacterBase::GetCharacterStateTagComponent() const

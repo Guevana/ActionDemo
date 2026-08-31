@@ -55,6 +55,7 @@
 - 下落攻击在 GA 上配置 `StartSectionName`、`LoopSectionName`、`EndSectionName`，Montage 按所配名称建立 Start→Loop、Loop→Loop、End 不回环。Start 内在升空最高点或开始下砸处放且只放一个 `AD Aerial Descent`；通知前的 Z 位移来自完整根运动，通知后的 Z 位移由 Falling 重力驱动。`AD Attack Finished` 只能位于所配 End。
 - 需要动作运镜时添加 `AD Camera Frame`，选择 Camera Rig；若参数需要按距离、目标或时间动态计算，配置一个 `UADCameraParameterProvider` 派生类。在其 `UpdateCameraParameters` 中读取 Context，并对 `CameraData` 调用该 Rig 的 `Set Camera Rig Parameters` 节点。Provider 每个 NotifyTick 更新，不能把计算结果预填成通知默认值。
 - 添加 `AD Combat Audio` 声明出招瞬态音：在出招帧（命中窗口起点前约 0.12s）或蓄力起点放置，只填 `EventId`；多段动作用分段独立事件（如 `FeixueBurst_Attack3_1` / `_3_2`）。播放时机仍归 Montage；旧 Montage 的迟到通知运行时会被自动拒绝。
+- 瞬态 Niagara 使用 `AD Combat VFX`，持续拖尾使用 `AD Combat VFX Window`；两者只填 `EventId`，事件必须存在于 ActionData 的 `CombatVFXProfile` 且类型匹配。刀光 Mesh 需要取武器触发帧位置但不跟随时使用 `AtSocketSnapshot`；Niagara 覆盖参数使用完整 `User.*` 名称，并保证类型与 Niagara System 暴露参数一致。窗口结束后需要尾迹时允许 Niagara 自然消散，取消和死亡由 VFX Component 统一清理。
 
 ## 5. 授予与接线
 

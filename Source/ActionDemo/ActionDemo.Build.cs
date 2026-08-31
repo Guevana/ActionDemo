@@ -24,6 +24,7 @@ public class ActionDemo : ModuleRules
 			"GameplayTasks",
 			"GameplayTags",
 			"GameplayStateTreeModule",
+			"Niagara",
 			"StateTreeModule",
 			"UMG",
 			"AIModule"

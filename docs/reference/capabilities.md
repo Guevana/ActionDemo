@@ -5,6 +5,7 @@
 | 能力 | 状态 | 验证入口 |
 |---|---|---|
 | 三段轻攻击、连段窗口与预输入 | 已验收 | `DevelopMap_1` PIE；自动化测试覆盖输入缓冲与取消矩阵 |
+| Profile 驱动的 Niagara 播放与生命周期系统 | 已验收 | `DevelopMap_1` PIE；Attached、AtSocketSnapshot、AtCharacterLocation 与相对旋转调参回归；`ActionDemo.VFX` 自动化测试 |
 | Feixue 普通闪避：有输入前闪、无输入后闪、攻击取消及移动/站定衔接 | 已验收 | `DevelopMap_1` PIE；`ActionDemo.AbilitySystem.DodgeMontageSelection` |
 | Profile 驱动的连续命中检测、伤害、受击硬直和死亡闭环 | 已验收 | Feixue 普通/爆发/下落攻击与 CommonMelee Profile；30/60/120 FPS、范围边界、多目标、遮挡、取消和死亡清理 PIE 回归 |
 | 锁敌、切换、朝向、移动模式与 Motion Warping | 已验收 | `DevelopMap_1` PIE |

@@ -8,6 +8,7 @@
 class UAnimMontage;
 class UGameplayEffect;
 class UADCombatAudioProfile;
+class UADCombatVFXProfile;
 
 /**
  * 动作配置数据资产。
@@ -48,6 +49,10 @@ public:
 	/** 本动作与命中共享的战斗音频 Profile；Montage 音频 Notify 的 EventId 必须存在于该 Profile。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Audio")
 	TObjectPtr<UADCombatAudioProfile> CombatAudioProfile;
+
+	/** 本动作的纯表现 VFX 事件映射；Montage 通知只声明 EventId。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|VFX")
+	TObjectPtr<UADCombatVFXProfile> CombatVFXProfile;
 
 	/** 命中后由目标侧受击 Ability 应用的伤害 GameplayEffect。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Damage")

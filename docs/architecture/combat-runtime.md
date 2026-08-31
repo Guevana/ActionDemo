@@ -114,6 +114,10 @@ CommonMelee 的 `UADEnemyHitReactionComponent` 是受击流程唯一运行时所
 
 锁敌在整个期间独立持有 Look 输入锁；`AD Camera Frame` 的特写冻结是另一理由，两者任一存在时都忽略手动 Look。因此大招镜头结束不会解除锁敌输入锁。动作 Rig 的 OrderKey 更高，可临时覆盖安全区构图以服务表现，不保证该窗口内目标仍在安全区。
 
+## 攻击特效表现
+
+攻击瞬态与持续拖尾的时机归 Montage：`AD Combat VFX` 触发单次 Niagara，`AD Combat VFX Window` 管理持续窗口。两者只声明 EventId，实际资产、挂接 Socket 与生成模式来自 ActionData 引用的 `UADCombatVFXProfile`；Attached 事件优先解析角色主 Mesh，未命中时搜索其挂载的网格体组件，多个同名 Socket 必须用可选 `AttachComponentTag` 消除歧义，否则拒绝生成。Profile 将相对变换拆成 `RelativeLocation`、`RelativeRotation` 与 `RelativeScale`，使编辑器直接保存 `FRotator` 欧拉角，避免调参时因 `FTransform` 四元数回转产生 180 度跳变。Attached 与 `AtSocketSnapshot` 都继承 Socket 的位置和旋转，但最终缩放只取 Profile 的 `RelativeScale`，避免武器骨骼导入缩放把 Niagara 缩小；后者只冻结通知触发帧的 Socket 世界位置和旋转，生成后不再跟随武器，适用于刀光 Mesh。战斗通知生成关闭 Niagara 的静默预剔除，后续可见性与性能仍由 Effect Type 和系统可伸缩性控制，真实生成失败统一写入 `LogActionDemo`。Profile 还可配置 Float、Int、Bool、Vector、LinearColor 与 Object 类型的 `User.*` 参数，组件在 Niagara 首次激活前写入。`UADCombatVFXComponent` 以 ActionTag、Serial、来源动画和 Notify Instance ID 隔离实例，并在动作结束、取消、死亡或 EndPlay 时回收。Niagara 播放与生命周期系统已经 PIE 验收；当前 Profile 中的刀光事件仍是占位配置，正式资产和普攻 1–3 最终接线另行制作。命中上下文已冻结 VFX Profile，但当前不绑定真实命中特效。
+
 ## 动作相机表现
 
 连段/大招/震屏等动作期相机表现仍由 `AD Camera Frame` 通知状态提供时机，但运行态统一归 `UADCombatCameraComponent`：`NotifyBegin` 用引擎生成的 Notify Instance ID 登记窗口、启动 Global Modifier Rig，并为可选的 `UADCameraParameterProvider` 创建独立运行实例；`NotifyTick` 每帧把角色、来源动画、Rig、DeltaTime、窗口时间/归一化进度与 `FBlueprintCameraEvaluationDataRef` 交给 Provider 动态计算；`NotifyEnd` 只停止同一实例和来源动画。被打断旧 Montage 的迟到回调不会停止新镜头，组件也会按所有重叠窗口汇总 `bFreezeLookInput`。

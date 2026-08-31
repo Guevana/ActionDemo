@@ -15,6 +15,7 @@ class UADCombatComponent;
 class UADHitDetectionComponent;
 class UADTargetingComponent;
 class UADCombatAudioComponent;
+class UADCombatVFXComponent;
 class UADCharacterStateTagComponent;
 class UADMotionWarpingCollisionScopeComponent;
 class UADCharacterDefinition;
@@ -62,6 +63,9 @@ public:
 	/** 战斗音频组件：播放攻击瞬态音与命中音。 */
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	UADCombatAudioComponent* GetCombatAudioComponent() const;
+
+	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
+	UADCombatVFXComponent* GetCombatVFXComponent() const;
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Character")
 	UADCharacterStateTagComponent* GetCharacterStateTagComponent() const;
@@ -169,6 +173,10 @@ protected:
 	/** 战斗音频组件。 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")
 	TObjectPtr<UADCombatAudioComponent> CombatAudioComponent;
+
+	/** Montage 驱动的战斗特效生命周期组件。 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")
+	TObjectPtr<UADCombatVFXComponent> CombatVFXComponent;
 
 	/** 稳定角色状态标签同步组件。 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Components")

@@ -10,6 +10,7 @@ documents:
       - Source/ActionDemo/Components/Audio
       - Source/ActionDemo/Components/Camera
       - Source/ActionDemo/Components/Combat
+      - Source/ActionDemo/Components/VFX
       - Source/ActionDemo/Character/Enemy
       - Source/ActionDemo/Tree/StateTree/Evaluators/ADStateTreeEvaluator_EnemyCombatSnapshot.cpp
       - Source/ActionDemo/Tree/StateTree/Tasks/ADStateTreeTask_WaitEnemyHitReactionMode.cpp

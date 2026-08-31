@@ -16,6 +16,7 @@ class AADCharacterBase;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADCombatHitConfirmedSignature, const FADCombatHitEventData&, HitData);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FADComboWindowOpenedSignature);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADTaggedCancelWindowOpenedSignature, FGameplayTag, WindowTag);
+DECLARE_MULTICAST_DELEGATE_TwoParams(FADCombatActionEndedNativeSignature, FGameplayTag, int32);
 
 /**
  * 战斗主控组件。
@@ -28,6 +29,9 @@ class ACTIONDEMO_API UADCombatComponent : public UActorComponent
 
 public:
 	UADCombatComponent();
+
+	/** 当前动作上下文被正常结束或强制重置时广播；持续表现据此同步清理。 */
+	FADCombatActionEndedNativeSignature OnCombatActionEnded;
 
 	/** 标准命中确认事件，供表现层和蓝图监听。 */
 	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Combat")

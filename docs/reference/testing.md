@@ -37,6 +37,9 @@
 | `ActionDemo.Audio.CombatAudioComponent.VolumePitchResolve` | 零随机幅度返回中心值、满幅度音量采样不越界 |
 | `ActionDemo.Audio.CombatAudioChain` | 瞬态世界端到端链路：Montage 通知放置与事件解析、当前动作/来源动画/Montage 活跃校验、多变体不连续重复、挥空无命中音、旧动作迟到通知拒绝、极限闪避无普通命中音、命中音强度映射（Hit_Light） |
 | `ActionDemo.Audio.CombatAudioCoverage` | 爆发攻击/技能/形态切换（起手音+挥击音）瞬态音事件、死亡目标无命中音、命中事件 AtLocation+衰减+并发与攻击事件 2D 配置 |
+| `ActionDemo.VFX.Profile.EventLookup` | VFX Profile 的 EventId 命中与未知事件安全返回空 |
+| `ActionDemo.VFX.Profile.Validation` | VFX Profile 的重复 EventId、空 Niagara、Socket 快照、用户参数与非法生成模式校验 |
+| `ActionDemo.VFX.Attachment.ComponentResolution` | Attached/Socket Snapshot VFX 的子网格体搜索、快照 Transform、歧义拒绝与组件 Tag 定向 |
 <!-- contract:automation-tests:end -->
 
 改动动作上下文、窗口计数、取消规则或输入缓冲语义时，必须同步修改对应测试。当前覆盖缺口由 [roadmap](../plans/roadmap.md) 维护。

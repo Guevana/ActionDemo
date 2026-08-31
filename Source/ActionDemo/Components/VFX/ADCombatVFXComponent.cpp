@@ -1,0 +1,338 @@
+#include "Components/VFX/ADCombatVFXComponent.h"
+
+#include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
+#include "AbilitySystem/Data/ADCombatActionData.h"
+#include "Animation/AnimInstance.h"
+#include "Character/Base/ADCharacterBase.h"
+#include "Components/Combat/ADCombatComponent.h"
+#include "Components/MeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/VFX/ADCombatVFXProfile.h"
+#include "Core/ADLog.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
+
+UADCombatVFXComponent::UADCombatVFXComponent() { PrimaryComponentTick.bCanEverTick = false; }
+
+void UADCombatVFXComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	if (const AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner()))
+	{
+		if (UADCombatComponent* Combat = Character->GetCombatComponent())
+		{
+			Combat->OnCombatActionEnded.AddUObject(this, &UADCombatVFXComponent::HandleActionEnded);
+		}
+	}
+}
+
+void UADCombatVFXComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	ResetActiveVFX();
+	if (const AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner()))
+	{
+		if (UADCombatComponent* Combat = Character->GetCombatComponent()) Combat->OnCombatActionEnded.RemoveAll(this);
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+bool UADCombatVFXComponent::ResolveNotifyEvent(FName EventId, const UAnimSequenceBase* SourceAnimation, const FADCombatVFXEvent*& OutEvent, FGameplayTag& OutActionTag, int32& OutSerial) const
+{
+	OutEvent = nullptr;
+	const AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner());
+	const UADCombatComponent* Combat = Character ? Character->GetCombatComponent() : nullptr;
+	if (!Character || !Combat || !SourceAnimation || GetNetMode() == NM_DedicatedServer) return false;
+	const FADCombatSnapshot Snapshot = Combat->GetCombatSnapshot();
+	if (!Snapshot.bHasActiveAction || !Snapshot.CurrentActionAbilityClass) return false;
+	const UADGameplayAbility_AttackBase* Attack = Cast<UADGameplayAbility_AttackBase>(Snapshot.CurrentActionAbilityClass->GetDefaultObject());
+	if (!Attack || !Attack->ActionData || Attack->ActionData->AttackMontage != SourceAnimation || !Attack->ActionData->CombatVFXProfile) return false;
+	const UAnimInstance* AnimInstance = Character->GetMesh() ? Character->GetMesh()->GetAnimInstance() : nullptr;
+	if (!AnimInstance || !AnimInstance->Montage_IsActive(Attack->ActionData->AttackMontage)) return false;
+	OutEvent = Attack->ActionData->CombatVFXProfile->FindEvent(EventId);
+	OutActionTag = Snapshot.CurrentActionTag;
+	OutSerial = Snapshot.CurrentActionSerial;
+	return OutEvent != nullptr;
+}
+
+UMeshComponent* UADCombatVFXComponent::ResolveAttachComponent(const FADCombatVFXEvent& Event) const
+{
+	AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner());
+	USkeletalMeshComponent* CharacterMesh = Character ? Character->GetMesh() : nullptr;
+	if (!CharacterMesh)
+	{
+		return nullptr;
+	}
+
+	const auto MatchesEvent = [&Event](const UMeshComponent* MeshComponent)
+	{
+		return MeshComponent
+			&& MeshComponent->IsRegistered()
+			&& (Event.AttachComponentTag.IsNone() || MeshComponent->ComponentHasTag(Event.AttachComponentTag))
+			&& MeshComponent->DoesSocketExist(Event.AttachSocketName);
+	};
+
+	// 角色主 Mesh 保持最高优先级，避免子组件碰巧包含同名 Socket 后改变既有挂接行为。
+	if (MatchesEvent(CharacterMesh))
+	{
+		return CharacterMesh;
+	}
+
+	TInlineComponentArray<UMeshComponent*> MeshComponents(Character);
+	TArray<UMeshComponent*> Matches;
+	for (UMeshComponent* MeshComponent : MeshComponents)
+	{
+		if (MeshComponent != CharacterMesh && MeshComponent->IsAttachedTo(CharacterMesh) && MatchesEvent(MeshComponent))
+		{
+			Matches.Add(MeshComponent);
+		}
+	}
+
+	if (Matches.Num() == 1)
+	{
+		return Matches[0];
+	}
+
+	if (Matches.Num() > 1)
+	{
+		FString ComponentNames;
+		for (const UMeshComponent* Match : Matches)
+		{
+			if (!ComponentNames.IsEmpty())
+			{
+				ComponentNames += TEXT(", ");
+			}
+			ComponentNames += Match->GetName();
+		}
+		UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] VFX Socket 匹配到多个子网格体，已拒绝生成。Event=%s Socket=%s ComponentTag=%s Components=%s"),
+			*Event.EventId.ToString(), *Event.AttachSocketName.ToString(), *Event.AttachComponentTag.ToString(), *ComponentNames);
+		return nullptr;
+	}
+
+	UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] VFX Socket 未在角色主 Mesh 或其挂载网格体中找到。Event=%s Socket=%s ComponentTag=%s"),
+		*Event.EventId.ToString(), *Event.AttachSocketName.ToString(), *Event.AttachComponentTag.ToString());
+	return nullptr;
+}
+
+bool UADCombatVFXComponent::ResolveSocketSnapshotTransform(const FADCombatVFXEvent& Event, FTransform& OutTransform) const
+{
+	const UMeshComponent* AttachComponent = ResolveAttachComponent(Event);
+	if (!AttachComponent)
+	{
+		return false;
+	}
+
+	// 只冻结 Socket 的世界位置和旋转。武器骨骼可能带有导入缩放，Niagara 的最终缩放必须只由 Profile 控制。
+	const FTransform SocketTransform = AttachComponent->GetSocketTransform(Event.AttachSocketName, RTS_World);
+	const FTransform SocketTransformWithoutScale(SocketTransform.GetRotation(), SocketTransform.GetLocation(), FVector::OneVector);
+	OutTransform = Event.MakeRelativeTransform() * SocketTransformWithoutScale;
+	return true;
+}
+
+void UADCombatVFXComponent::ApplyUserParameters(UNiagaraComponent* Component, const FADCombatVFXEvent& Event) const
+{
+	if (!Component)
+	{
+		return;
+	}
+
+	for (const FADCombatVFXUserParameter& Parameter : Event.UserParameters)
+	{
+		switch (Parameter.Type)
+		{
+		case EADCombatVFXUserParameterType::Float:
+			Component->SetVariableFloat(Parameter.ParameterName, Parameter.FloatValue);
+			break;
+		case EADCombatVFXUserParameterType::Int:
+			Component->SetVariableInt(Parameter.ParameterName, Parameter.IntValue);
+			break;
+		case EADCombatVFXUserParameterType::Bool:
+			Component->SetVariableBool(Parameter.ParameterName, Parameter.BoolValue);
+			break;
+		case EADCombatVFXUserParameterType::Vector:
+			Component->SetVariableVec3(Parameter.ParameterName, Parameter.VectorValue);
+			break;
+		case EADCombatVFXUserParameterType::LinearColor:
+			Component->SetVariableLinearColor(Parameter.ParameterName, Parameter.LinearColorValue);
+			break;
+		case EADCombatVFXUserParameterType::Object:
+			Component->SetVariableObject(Parameter.ParameterName, Parameter.ObjectValue);
+			break;
+		default:
+			break;
+		}
+	}
+}
+
+UNiagaraComponent* UADCombatVFXComponent::SpawnEvent(const FADCombatVFXEvent& Event, const FVector* WorldLocation, bool bWindow) const
+{
+	AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner());
+	if (!Character || !Event.NiagaraSystem || GetNetMode() == NM_DedicatedServer)
+	{
+		return nullptr;
+	}
+	const ENCPoolMethod Pool = bWindow ? ENCPoolMethod::ManualRelease : ENCPoolMethod::AutoRelease;
+	const FTransform RelativeTransform = Event.MakeRelativeTransform();
+	UNiagaraComponent* SpawnedComponent = nullptr;
+	if (Event.SpawnMode == EADCombatVFXSpawnMode::Attached)
+	{
+		UMeshComponent* AttachComponent = ResolveAttachComponent(Event);
+		if (!AttachComponent) return nullptr;
+		SpawnedComponent = UNiagaraFunctionLibrary::SpawnSystemAttached(Event.NiagaraSystem, AttachComponent, Event.AttachSocketName,
+			RelativeTransform.GetLocation(), Event.RelativeRotation, RelativeTransform.GetScale3D(),
+			EAttachLocation::SnapToTarget, !bWindow, Pool, false, false);
+	}
+	else if (Event.SpawnMode == EADCombatVFXSpawnMode::AtSocketSnapshot)
+	{
+		FTransform SnapshotTransform;
+		if (!ResolveSocketSnapshotTransform(Event, SnapshotTransform)) return nullptr;
+		SpawnedComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Event.NiagaraSystem,
+			SnapshotTransform.GetLocation(), SnapshotTransform.Rotator(), SnapshotTransform.GetScale3D(), !bWindow, false, Pool, false);
+	}
+	else
+	{
+		const FTransform Transform = RelativeTransform * Character->GetActorTransform();
+		const FVector Location = WorldLocation ? *WorldLocation : Transform.GetLocation();
+		SpawnedComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Event.NiagaraSystem,
+			Location, Transform.Rotator(), Transform.GetScale3D(), !bWindow, false, Pool, false);
+	}
+
+	if (SpawnedComponent)
+	{
+		ApplyUserParameters(SpawnedComponent, Event);
+		SpawnedComponent->Activate(true);
+		UE_LOG(LogActionDemo, Verbose, TEXT("[ActionDemo] VFX 已生成。Event=%s Mode=%s Component=%s Transform=%s"),
+			*Event.EventId.ToString(),
+			*StaticEnum<EADCombatVFXSpawnMode>()->GetNameStringByValue(static_cast<int64>(Event.SpawnMode)),
+			*SpawnedComponent->GetName(),
+			*SpawnedComponent->GetComponentTransform().ToHumanReadableString());
+	}
+	else
+	{
+		UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] Niagara 生成失败。Event=%s Mode=%s System=%s"),
+			*Event.EventId.ToString(),
+			*StaticEnum<EADCombatVFXSpawnMode>()->GetNameStringByValue(static_cast<int64>(Event.SpawnMode)),
+			*GetNameSafe(Event.NiagaraSystem));
+	}
+	return SpawnedComponent;
+}
+
+void UADCombatVFXComponent::PlayNotifyBurst(FName EventId, const UAnimSequenceBase* SourceAnimation)
+{
+	const FADCombatVFXEvent* Event;
+	FGameplayTag ActionTag;
+	int32 ActionSerial;
+	if (ResolveNotifyEvent(EventId, SourceAnimation, Event, ActionTag, ActionSerial)
+		&& Event->EventKind == EADCombatVFXEventKind::Burst)
+	{
+		SpawnEvent(*Event, nullptr, false);
+	}
+}
+
+void UADCombatVFXComponent::BeginNotifyWindow(FName EventId, const UAnimSequenceBase* SourceAnimation, uint32 NotifyInstanceId)
+{
+	const FADCombatVFXEvent* Event;
+	FGameplayTag ActionTag;
+	int32 ActionSerial;
+	if (!ResolveNotifyEvent(EventId, SourceAnimation, Event, ActionTag, ActionSerial)
+		|| Event->EventKind != EADCombatVFXEventKind::Window)
+	{
+		return;
+	}
+
+	if (UNiagaraComponent* Component = SpawnEvent(*Event, nullptr, true))
+	{
+		FWindowInstance& Instance = ActiveWindows.AddDefaulted_GetRef();
+		Instance.ActionTag = ActionTag;
+		Instance.ActionSerial = ActionSerial;
+		Instance.SourceAnimation = SourceAnimation;
+		Instance.NotifyInstanceId = NotifyInstanceId;
+		Instance.EventId = EventId;
+		Instance.Component = Component;
+		Instance.bAllowTail = Event->bAllowTailAfterWindow;
+	}
+}
+
+void UADCombatVFXComponent::EndNotifyWindow(FName EventId, const UAnimSequenceBase* SourceAnimation, uint32 NotifyInstanceId)
+{
+	const AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner());
+	const FADCombatSnapshot Snapshot = Character && Character->GetCombatComponent() ? Character->GetCombatComponent()->GetCombatSnapshot() : FADCombatSnapshot();
+	for (int32 Index = ActiveWindows.Num() - 1; Index >= 0; --Index)
+	{
+		FWindowInstance& Instance = ActiveWindows[Index];
+		if (Instance.ActionTag == Snapshot.CurrentActionTag
+			&& Instance.ActionSerial == Snapshot.CurrentActionSerial
+			&& Instance.SourceAnimation == SourceAnimation
+			&& Instance.NotifyInstanceId == NotifyInstanceId
+			&& Instance.EventId == EventId)
+		{
+			StopWindow(Instance);
+			ActiveWindows.RemoveAtSwap(Index);
+		}
+	}
+}
+
+void UADCombatVFXComponent::StopWindow(FWindowInstance& Instance)
+{
+	if (!Instance.Component)
+	{
+		return;
+	}
+
+	if (Instance.bAllowTail)
+	{
+		// ReleaseToPool 会停止继续生成，并在 Niagara 自然完成后回池；不要提前 Deactivate 导致立即回收。
+		Instance.Component->ReleaseToPool();
+	}
+	else
+	{
+		Instance.Component->DestroyComponent();
+	}
+}
+
+void UADCombatVFXComponent::HandleActionEnded(FGameplayTag ActionTag, int32 ActionSerial)
+{
+	for (int32 Index = ActiveWindows.Num() - 1; Index >= 0; --Index)
+	{
+		if (ActiveWindows[Index].ActionTag == ActionTag && ActiveWindows[Index].ActionSerial == ActionSerial)
+		{
+			StopWindow(ActiveWindows[Index]);
+			ActiveWindows.RemoveAtSwap(Index);
+		}
+	}
+}
+
+void UADCombatVFXComponent::ResetActiveVFX()
+{
+	for (FWindowInstance& Instance : ActiveWindows)
+	{
+		StopWindow(Instance);
+	}
+	ActiveWindows.Reset();
+}
+
+FName UADCombatVFXComponent::ResolveHitEventId(EADCombatImpactStrength Strength) const
+{
+	switch (Strength)
+	{
+	case EADCombatImpactStrength::Light:
+		return TEXT("Hit.Light");
+	case EADCombatImpactStrength::Medium:
+		return TEXT("Hit.Medium");
+	case EADCombatImpactStrength::Heavy:
+		return TEXT("Hit.Heavy");
+	case EADCombatImpactStrength::Burst:
+		return TEXT("Hit.Burst");
+	default:
+		return NAME_None;
+	}
+}
+
+void UADCombatVFXComponent::PlayHitEvent(const FADCombatHitEventData& HitData)
+{
+	const FName EventId = ResolveHitEventId(HitData.ImpactStrength);
+	const FADCombatVFXEvent* Event = HitData.CombatVFXProfile ? HitData.CombatVFXProfile->FindEvent(EventId) : nullptr;
+	if (Event && Event->EventKind == EADCombatVFXEventKind::HitReserved)
+	{
+		SpawnEvent(*Event, &HitData.HitLocation, false);
+	}
+}
