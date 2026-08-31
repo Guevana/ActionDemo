@@ -21,6 +21,8 @@
 #include "Animation/Notifies/ADAnimNotifyState_CameraFrame.h"
 #include "Animation/Notifies/ADAnimNotifyState_CombatSequence.h"
 #include "Animation/Notifies/ADAnimNotifyState_MotionWarping.h"
+#include "Animation/Notifies/ADAnimNotify_CombatAudio.h"
+#include "Components/Audio/ADCombatAudioProfile.h"
 #include "Components/Combat/ADCombatProjectile.h"
 #include "Components/Combat/ADHitDetectionProfile.h"
 #include "AnimNotifyState_MotionWarping.h"
@@ -678,6 +680,13 @@ EDataValidationResult UADAssetValidator_HitDetectionProfile::ValidateLoadedAsset
 		}
 	}
 
+	// 飞雪角色目录下的命中 Profile 必须配置命中强度，否则命中音无法选择事件。
+	if (Profile->ImpactStrength == EADCombatImpactStrength::None
+		&& InAssetData.PackagePath.ToString().StartsWith(TEXT("/Game/ActionDemo/Characters/Feixue/")))
+	{
+		AddError(LOCTEXT("HitProfileImpactStrengthMissing", "飞雪攻击所用 HitProfile 不允许 ImpactStrength=None；请按命中表现配置 Light/Medium/Heavy/Burst。"));
+	}
+
 	if (!bAnyError)
 	{
 		AssetPasses(InAsset);
@@ -738,6 +747,24 @@ EDataValidationResult UADAssetValidator_CombatAction::ValidateLoadedAsset_Implem
 				FText::FromString(GetNameSafe(Montage))));
 		}
 
+	}
+
+	// Montage 内音频 Notify 引用的 EventId 必须存在于共享音频 Profile，防止运行时静默丢音。
+	if (ActionData->AttackMontage != nullptr && ActionData->CombatAudioProfile != nullptr)
+	{
+		for (const FAnimNotifyEvent& NotifyEvent : ActionData->AttackMontage->Notifies)
+		{
+			const UADAnimNotify_CombatAudio* AudioNotify = Cast<UADAnimNotify_CombatAudio>(NotifyEvent.Notify);
+			if (AudioNotify != nullptr && !ActionData->CombatAudioProfile->ContainsEvent(AudioNotify->EventId))
+			{
+				bAnyError = true;
+				AssetFails(InAsset, FText::Format(
+					LOCTEXT("UnknownCombatAudioEvent", "攻击 Montage {0} 的音频事件 '{1}' 不在 CombatAudioProfile {2} 中。"),
+					FText::FromString(GetNameSafe(ActionData->AttackMontage)),
+					FText::FromName(AudioNotify->EventId),
+					FText::FromString(GetNameSafe(ActionData->CombatAudioProfile))));
+			}
+		}
 	}
 
 	if (ActionData->CancelRules.IsEmpty())
@@ -1275,6 +1302,97 @@ EDataValidationResult UADAssetValidator_EnemyHitReactionConfig::ValidateLoadedAs
 	{
 		bAnyError = true;
 		AssetFails(InAsset, LOCTEXT("EnemyReactionMontageSkeletonMismatch", "Air/Ground 受击 Montage 必须使用同一 Skeleton。"));
+	}
+
+	if (!bAnyError)
+	{
+		AssetPasses(InAsset);
+	}
+	return bAnyError ? EDataValidationResult::Invalid : EDataValidationResult::Valid;
+}
+
+// ---------------------------------------------------------------------------
+// UADAssetValidator_CombatAudioProfile
+// ---------------------------------------------------------------------------
+
+bool UADAssetValidator_CombatAudioProfile::CanValidateAsset_Implementation(
+	const FAssetData& InAssetData,
+	UObject* InAsset,
+	FDataValidationContext& InContext) const
+{
+	return Cast<UADCombatAudioProfile>(InAsset) != nullptr;
+}
+
+EDataValidationResult UADAssetValidator_CombatAudioProfile::ValidateLoadedAsset_Implementation(
+	const FAssetData& InAssetData,
+	UObject* InAsset,
+	FDataValidationContext& Context)
+{
+	const UADCombatAudioProfile* Profile = CastChecked<UADCombatAudioProfile>(InAsset);
+	bool bAnyError = false;
+	const auto AddError = [this, InAsset, &bAnyError](const FText& Error)
+	{
+		bAnyError = true;
+		AssetFails(InAsset, Error);
+	};
+
+	TSet<FName> SeenEventIds;
+	for (int32 EventIndex = 0; EventIndex < Profile->Events.Num(); ++EventIndex)
+	{
+		const FADCombatAudioEvent& Event = Profile->Events[EventIndex];
+		const FText IndexText = FText::AsNumber(EventIndex);
+		const FText EventNameText = FText::FromName(Event.EventId);
+
+		if (Event.EventId == NAME_None)
+		{
+			AddError(FText::Format(LOCTEXT("AudioEventIdNone", "Events #{0} 的 EventId 不能为 None。"), IndexText));
+			continue;
+		}
+
+		bool bDuplicate = false;
+		SeenEventIds.Add(Event.EventId, &bDuplicate);
+		if (bDuplicate)
+		{
+			AddError(FText::Format(
+				LOCTEXT("AudioEventIdDuplicate", "Events #{0} 的 EventId '{1}' 重复；同一 Profile 内必须唯一。"),
+				IndexText, EventNameText));
+		}
+
+		if (Event.Variants.IsEmpty())
+		{
+			AddError(FText::Format(
+				LOCTEXT("AudioEventVariantsEmpty", "Events #{0} '{1}' 没有配置任何音频变体。"),
+				IndexText, EventNameText));
+		}
+		for (int32 VariantIndex = 0; VariantIndex < Event.Variants.Num(); ++VariantIndex)
+		{
+			if (Event.Variants[VariantIndex] == nullptr)
+			{
+				AddError(FText::Format(
+					LOCTEXT("AudioEventVariantNull", "Events #{0} '{1}' 的变体 #{2} 为空引用。"),
+					IndexText, EventNameText, FText::AsNumber(VariantIndex)));
+			}
+		}
+
+		if (Event.VolumeScale < 0.0f || Event.VolumeRandomDeviation < 0.0f || Event.VolumeRandomDeviation > 1.0f)
+		{
+			AddError(FText::Format(
+				LOCTEXT("AudioEventVolumeInvalid", "Events #{0} '{1}' 的音量数值超出合法范围。"),
+				IndexText, EventNameText));
+		}
+		if (Event.PitchScale <= 0.0f || Event.PitchRandomDeviation < 0.0f || Event.PitchRandomDeviation > 1.0f)
+		{
+			AddError(FText::Format(
+				LOCTEXT("AudioEventPitchInvalid", "Events #{0} '{1}' 的音调数值超出合法范围。"),
+				IndexText, EventNameText));
+		}
+
+		if (Event.PlayMode == EADCombatAudioPlayMode::Sound2D && Event.Attenuation != nullptr)
+		{
+			AssetWarning(InAsset, FText::Format(
+				LOCTEXT("AudioEvent2DAttenuationIgnored", "Events #{0} '{1}' 是 2D 播放却配置了衰减设置；该衰减不会生效。"),
+				IndexText, EventNameText));
+		}
 	}
 
 	if (!bAnyError)

@@ -17,6 +17,7 @@ public class ActionDemoEditor : ModuleRules
 			"GameplayAbilities",
 			"GameplayTags",
 			"InputCore",
+			"Json",
 			"LevelSequence",
 			"MotionWarping",
 			"MovieScene",

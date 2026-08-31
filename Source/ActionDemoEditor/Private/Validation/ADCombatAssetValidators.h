@@ -96,3 +96,17 @@ protected:
 	virtual bool CanValidateAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& InContext) const override;
 	virtual EDataValidationResult ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context) override;
 };
+
+/**
+ * 战斗音频 Profile 校验：EventId 非空且唯一、变体非空且无空引用、音量/音调数值、
+ * 衰减与并发配置合法（2D 模式配置衰减为 Warning）。
+ */
+UCLASS()
+class UADAssetValidator_CombatAudioProfile : public UEditorValidatorBase
+{
+	GENERATED_BODY()
+
+protected:
+	virtual bool CanValidateAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& InContext) const override;
+	virtual EDataValidationResult ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context) override;
+};
