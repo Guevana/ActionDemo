@@ -6,6 +6,21 @@
 
 class AADCharacterBase;
 class UGameplayEffect;
+class UADCombatAudioProfile;
+
+/**
+ * 命中强度等级，由 HitProfile 配置并在命中窗口开启时冻结进来源上下文。
+ * 音频组件用它选择命中音事件；None 表示未配置，命中音安全跳过。
+ */
+UENUM(BlueprintType)
+enum class EADCombatImpactStrength : uint8
+{
+	None UMETA(DisplayName = "None"),
+	Light UMETA(DisplayName = "Light"),
+	Medium UMETA(DisplayName = "Medium"),
+	Heavy UMETA(DisplayName = "Heavy"),
+	Burst UMETA(DisplayName = "Burst")
+};
 
 /** 命中对目标施加的非伤害反应。该数据在命中窗口开启时随动作上下文一起冻结。 */
 USTRUCT(BlueprintType)
@@ -55,6 +70,14 @@ struct FADHitSourceContext
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
 	FADTargetHitReactionSpec TargetReaction;
+
+	/** 命中窗口开启时冻结的战斗音频 Profile；投射物或异步命中不得再读取后来切换的动作。 */
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit|Audio")
+	TObjectPtr<UADCombatAudioProfile> CombatAudioProfile = nullptr;
+
+	/** 命中窗口开启时从 HitProfile 冻结的命中强度；None 表示命中音未配置。 */
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit|Audio")
+	EADCombatImpactStrength ImpactStrength = EADCombatImpactStrength::None;
 
 	bool IsValid() const
 	{
@@ -106,6 +129,13 @@ struct FADCombatHitEventData
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
 	FADTargetHitReactionSpec TargetReaction;
+
+	/** 与来源动作一起冻结的音频 Profile 和强度；表现层只消费这份快照。 */
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit|Audio")
+	TObjectPtr<UADCombatAudioProfile> CombatAudioProfile = nullptr;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit|Audio")
+	EADCombatImpactStrength ImpactStrength = EADCombatImpactStrength::None;
 };
 
 /**

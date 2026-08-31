@@ -420,6 +420,8 @@ bool UADCombatComponent::CaptureHitSourceContext(const FGameplayTag& HitEventTag
 	OutContext.DamageEffectClass = AttackCDO->ActionData->DamageEffectClass;
 	OutContext.DamageScale = FMath::Max(0.0f, AttackCDO->ActionData->DamageScale);
 	OutContext.AttackTargetCharacter = CurrentActionTargetCharacter;
+	// 音频 Profile 随命中窗口一起冻结；投射物或异步命中不得再读取后来切换的动作配置。
+	OutContext.CombatAudioProfile = AttackCDO->ActionData->CombatAudioProfile;
 	return OutContext.IsValid();
 }
 

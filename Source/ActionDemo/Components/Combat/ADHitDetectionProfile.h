@@ -104,6 +104,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|HitReaction")
 	FADTargetHitReactionSpec TargetReaction;
 
+	/** 命中强度；窗口开始时冻结进来源上下文，驱动命中音选择。飞雪攻击所用 Profile 不允许 None。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Hit|Audio")
+	EADCombatImpactStrength ImpactStrength = EADCombatImpactStrength::None;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Hit", meta = (EditCondition = "Mode == EADHitDetectionMode::VolumeSet", EditConditionHides))
 	TArray<FADHitVolumeDefinition> Volumes;
 

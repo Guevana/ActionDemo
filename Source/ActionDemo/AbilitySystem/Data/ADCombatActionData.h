@@ -7,6 +7,7 @@
 
 class UAnimMontage;
 class UGameplayEffect;
+class UADCombatAudioProfile;
 
 /**
  * 动作配置数据资产。
@@ -43,6 +44,10 @@ public:
 	/** 当前动作允许被哪些输入或 Ability 取消。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Cancel")
 	TArray<FADCombatCancelRule> CancelRules;
+
+	/** 本动作与命中共享的战斗音频 Profile；Montage 音频 Notify 的 EventId 必须存在于该 Profile。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Audio")
+	TObjectPtr<UADCombatAudioProfile> CombatAudioProfile;
 
 	/** 命中后由目标侧受击 Ability 应用的伤害 GameplayEffect。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Damage")

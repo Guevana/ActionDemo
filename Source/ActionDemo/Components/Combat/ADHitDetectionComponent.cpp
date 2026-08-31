@@ -67,6 +67,8 @@ void UADHitDetectionComponent::BeginHitWindow(
 		return;
 	}
 	SourceContext.TargetReaction = Profile->TargetReaction;
+	// 命中强度与音频 Profile 一样在窗口开始时冻结，迟到的投射物命中只会消费快照。
+	SourceContext.ImpactStrength = Profile->ImpactStrength;
 
 	EndHitWindowInternal(NotifyInstanceID);
 	FActiveHitWindow& Window = ActiveWindows.Add(NotifyInstanceID);
@@ -627,6 +629,8 @@ bool UADHitDetectionComponent::ProcessHitResult(
 	HitData.DamageEffectClass = SourceContext.DamageEffectClass;
 	HitData.DamageScale = SourceContext.DamageScale;
 	HitData.TargetReaction = SourceContext.TargetReaction;
+	HitData.CombatAudioProfile = SourceContext.CombatAudioProfile;
+	HitData.ImpactStrength = SourceContext.ImpactStrength;
 	HitData.HitResult = HitResult;
 	HitData.HitLocation = HitResult.bStartPenetrating
 		? TargetCharacter->GetActorLocation()
