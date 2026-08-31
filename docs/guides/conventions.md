@@ -13,9 +13,11 @@
 
 ## 资产命名
 
-前缀集合：`BP_ ABP_ AM_ AS_ BS_ SK_ SM_ PA_ M_ MI_ T_ NS_ GA_ GE_ DA_ ST_ IA_ IMC_ WBP_`。
+前缀集合：`BP_ ABP_ AM_ AS_ BS_ SK_ SM_ PA_ M_ MI_ T_ NS_ GA_ GE_ DA_ ST_ IA_ IMC_ WBP_ SC_ CN_ ATN_`。
 
 格式：`<前缀>_<角色|Shared|Enemy>_<用途>[_<序号>]`。角色代号使用唯一拼写 `Feixue`、`BaseMan`；禁止供应商 SKU、DCC 默认名和大小写混乱的拼音进入项目命名。
+
+音频混音资产：SoundClass 用 `SC_`，SoundConcurrency 用 `CN_`，SoundAttenuation 用 `ATN_`（例如 `SC_Shared_Combat`、`CN_Shared_CombatHit`、`ATN_Shared_CombatHit`）。已导入的 SoundWave 保持导入时命名，不再移动或重命名。
 
 ## 提交纪律
 

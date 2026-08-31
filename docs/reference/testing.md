@@ -30,6 +30,13 @@
 | `ActionDemo.Combat.Aerial.StateTransition` | 三种 EntryPolicy、StartOrContinue 双入口、同族 Handoff、跨族/下降拒绝、落地与显式重置、过期双 Serial |
 | `ActionDemo.Input.AbilityQueueBuffer` | 缓冲、覆盖、按意图原子消费、DirectAbility 与高优先级标记 |
 | `ActionDemo.Validation.DeliberateMisconfiguration` | ActionData、InputConfig、Ability 与 Definition 校验器的 Error/Warning 故意注错样例 |
+| `ActionDemo.Audio.CombatAudioProfile.VariantSelection` | 零/单/多变体的变体选择：零变体失败、多变体不连续重复且下标在界内 |
+| `ActionDemo.Audio.CombatAudioProfile.EventLookup` | EventId 查找命中、未配置与 None 安全返回 nullptr |
+| `ActionDemo.Audio.CombatAudioProfile.MissingConfigurationSafeFailure` | 空 Profile 与空变体列表的缺失配置安全失败 |
+| `ActionDemo.Audio.CombatAudioComponent.ImpactStrengthMapping` | 命中强度 Light/Medium/Heavy/Burst 到 Hit_* 事件名映射，None 返回 None |
+| `ActionDemo.Audio.CombatAudioComponent.VolumePitchResolve` | 零随机幅度返回中心值、满幅度音量采样不越界 |
+| `ActionDemo.Audio.CombatAudioChain` | 瞬态世界端到端链路：Montage 通知放置与事件解析、当前动作/来源动画/Montage 活跃校验、多变体不连续重复、挥空无命中音、旧动作迟到通知拒绝、极限闪避无普通命中音、命中音强度映射（Hit_Light） |
+| `ActionDemo.Audio.CombatAudioCoverage` | 爆发攻击/技能/形态切换（起手音+挥击音）瞬态音事件、死亡目标无命中音、命中事件 AtLocation+衰减+并发与攻击事件 2D 配置 |
 <!-- contract:automation-tests:end -->
 
 改动动作上下文、窗口计数、取消规则或输入缓冲语义时，必须同步修改对应测试。当前覆盖缺口由 [roadmap](../plans/roadmap.md) 维护。
@@ -42,8 +49,9 @@
 
 | 资产 | Error | Warning |
 |---|---|---|
-| `UADHitDetectionProfile` | 事件标签/采样预算无效；体积模式为空、形状尺寸或锚点无效；投射物模式缺正确派生类；挑飞速度非有限值或 Z 非正 | — |
-| `UADCombatActionData` | 自动播放 Montage 缺 `AD Attack Finished`；`AD Hit Detection` 缺 Profile；取消规则无匹配字段；启用自动选敌但半径无效 | 没有取消规则 |
+| `UADHitDetectionProfile` | 事件标签/采样预算无效；体积模式为空、形状尺寸或锚点无效；投射物模式缺正确派生类；挑飞速度非有限值或 Z 非正；飞雪目录下 `ImpactStrength=None` | — |
+| `UADCombatActionData` | 自动播放 Montage 缺 `AD Attack Finished`；`AD Hit Detection` 缺 Profile；取消规则无匹配字段；启用自动选敌但半径无效；Montage 音频事件不在共享 CombatAudioProfile 中 | 没有取消规则 |
+| `UADCombatAudioProfile` | EventId 为 None 或重复；变体列表为空或含空引用；音量/音调数值越界 | 2D 模式配置了不生效的衰减 |
 | `/Game` 动画（`UAnimSequenceBase`） | 残留原生 `MotionWarping`；`AD MotionWarping` 缺 Modifier 或 Warp Target 无效；Combat Sequence 为空、播放范围无效、缺 Camera Cut、通知与 Sequence 时长相差超过一个显示帧、Slow Motion 非正、Combat Sequence 相互重叠或与 Camera Frame 重叠 | — |
 | `UADInputConfigData` | 绑定缺 InputAction/InputTag；MappingContext 为空 | InputTag 重复 |
 | GameplayAbility Blueprint | `ActivationConditions` 含空 Attribute/GE 类；`SuccessfulCommitRules` / `SuccessfulEndRules` / 攻击 `SuccessfulHitRules` 条件无效、没有应用/移除结果或含空 GE 类；Dodge 缺四类 Montage、`AD Dodge Finished`、可播放序列或 Root Motion；JumpHeight 非正数、Jump 缺两类 Montage；空攻缺连段族/自动 Montage/`AD Aerial Descent`/Root Motion；下落攻击 Section 名为空或重名、缺已配置 Section、循环拓扑错误、Start 内下降通知不是恰好一个，或完成通知不在所配 End；疾跑缺 SprintEffectClass 或 SprintSpeedBonus 非正 | — |

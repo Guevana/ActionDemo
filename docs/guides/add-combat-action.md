@@ -14,6 +14,7 @@
 - `DamageEffectClass`（默认 `UADGameplayEffect_Damage`）与 `DamageScale`
 - 攻击目标选择：需要自由镜头吸附时保留 `bAcquireNearbyTargetForWarping`，并配置正数 `NearbyTargetWarpingRadius`。它只冻结本次攻击目标，不会进入锁敌镜头；Target 名与落点偏移在第 4 步的每个 `AD MotionWarping` 通知配置。
 - **`CancelRules`：显式声明谁能取消本动作**——连段要配"下一段输入 + `Window.Combo`"，闪避要配"`Input.Dodge` + `Window.Cancel.Action`"（可开高优先级绕过）。不配规则 = 该动作期间一切取消输入被拒绝。
+- `CombatAudioProfile`：指向角色共享的 `UADCombatAudioProfile`（如飞雪的 `DA_Feixue_CombatAudio`）；Montage 内 `AD Combat Audio` 通知的 EventId 必须存在于该 Profile，缺失会在资产校验时报 Error。
 
 ## 3. 攻击 Ability（GA）
 
@@ -46,12 +47,14 @@
 - 突进攻击让体积跟随角色/骨骼，由连续 Sweep 覆盖大位移，不通过扩大盒体补漏。
 - 范围技选择角色根跟随、角色世界快照或攻击目标快照；攻击目标可来自镜头锁敌或自由镜头自动选敌。窗口投射物选择 `WindowBoundProjectile` 并配置 `AADCombatProjectile` 派生类和生成锚点。
 - 保持默认 `ActionHit` 通道；需要穿墙的明确设计才关闭 `bRequireLineOfSight`。
+- 配置 `ImpactStrength`（Light/Medium/Heavy/Burst）：驱动命中音在命中位置的强度分层；飞雪目录下不允许 `None`，校验器会拦截。
 
 - `AD Attack Finished` 单帧通知放在释放动作所有权的时点（收刀段之前）——**必配**，漏配时资产校验器会在保存时报 Error。
 - 按需添加 `AD Combo Window`、`AD Action Cancel Window`、`AD Hit Detection`（引用上面的 Profile）、`AD MotionWarping`。每个 Warp 窗口在 Root Motion Modifier 配置自己的 `WarpTargetName`，并在通知配置自己的 `WarpTargetForwardOffset`、`WarpTargetRightOffset`、`WarpTargetUpOffset`；负 Forward Offset 可落在敌人身后。重叠窗口需要不同落点时必须使用不同的 Target 名。不得添加原生 `MotionWarping`：一般攻击保持 `bIgnoreEnemyCollision=false`；只有需要越过目标/人群的攻击才开启它。该开关只影响敌人角色的移动碰撞，不会检查场景落点；窗口结束碰撞立即恢复。
 - 普通空攻必须在攻击段与下坠尾段分界添加 `AD Aerial Descent`，并确保 Montage 引用序列启用 Root Motion。
 - 下落攻击在 GA 上配置 `StartSectionName`、`LoopSectionName`、`EndSectionName`，Montage 按所配名称建立 Start→Loop、Loop→Loop、End 不回环。Start 内在升空最高点或开始下砸处放且只放一个 `AD Aerial Descent`；通知前的 Z 位移来自完整根运动，通知后的 Z 位移由 Falling 重力驱动。`AD Attack Finished` 只能位于所配 End。
 - 需要动作运镜时添加 `AD Camera Frame`，选择 Camera Rig；若参数需要按距离、目标或时间动态计算，配置一个 `UADCameraParameterProvider` 派生类。在其 `UpdateCameraParameters` 中读取 Context，并对 `CameraData` 调用该 Rig 的 `Set Camera Rig Parameters` 节点。Provider 每个 NotifyTick 更新，不能把计算结果预填成通知默认值。
+- 添加 `AD Combat Audio` 声明出招瞬态音：在出招帧（命中窗口起点前约 0.12s）或蓄力起点放置，只填 `EventId`；多段动作用分段独立事件（如 `FeixueBurst_Attack3_1` / `_3_2`）。播放时机仍归 Montage；旧 Montage 的迟到通知运行时会被自动拒绝。
 
 ## 5. 授予与接线
 

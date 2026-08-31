@@ -48,3 +48,4 @@
 | [0030](0030-enemy-hit-reaction-montage-sections.md) | 统一 Montage Section 持有敌人受击 Pose | 已被 ADR-0031 取代 |
 | [0031](0031-enemy-hit-reaction-dual-montage-component-flow.md) | 双 Montage 与组件内受击流程 | 已接受 |
 | [0032](0032-level-sequence-liberation-cinematics.md) | 大招特写使用 Level Sequence | 已接受（部分取代 ADR-0017） |
+| [0033](0033-combat-audio-profile-driven-dual-entry.md) | 战斗音效采用 Profile 数据驱动双入口 | 已接受 |

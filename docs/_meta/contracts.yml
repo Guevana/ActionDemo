@@ -7,6 +7,7 @@ documents:
       - Source/ActionDemo/AbilitySystem
       - Source/ActionDemo/Animation/Notifies/ADAnimNotifyState_CameraFrame.cpp
       - Source/ActionDemo/Animation/Notifies/ADAnimNotifyState_CombatSequence.cpp
+      - Source/ActionDemo/Components/Audio
       - Source/ActionDemo/Components/Camera
       - Source/ActionDemo/Components/Combat
       - Source/ActionDemo/Character/Enemy
@@ -49,6 +50,7 @@ documents:
     kind: reference
     sources:
       - Source/ActionDemo/Tests/ADAbilitySetTests.cpp
+      - Source/ActionDemo/Tests/ADCombatAudioTests.cpp
       - Source/ActionDemo/Tests/ADCombatRulesTests.cpp
       - Source/ActionDemoEditor/Private/Tests/ADCombatAssetValidatorTests.cpp
       - Source/ActionDemoEditor/Private/Validation/ADCombatAssetValidators.cpp

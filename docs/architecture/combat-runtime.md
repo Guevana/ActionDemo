@@ -126,6 +126,14 @@ Sequence 使用唯一的 Actor Root 坐标契约：制作原点对应玩家 Char
 
 Slow Motion Track 改变世界 EffectiveTimeDilation 后，组件以进入特写前基线反向补偿玩家 `CustomTimeDilation`，因此世界和敌人慢放而 Feixue Montage 与 Montage 驱动的镜头保持正常速度；退出时恢复进入前数值。当前 Common Liberation 原型使用 `LS_Feixue_Liberation_Common` 的 0–151 帧（30 fps），慢动作关键帧为 0:1.0、6:0.1、135:0.1、151:1.0，且同一 Montage 禁止与 `AD Camera Frame` 或其他 Combat Sequence 窗口重叠。
 
+## 战斗音效
+
+战斗音效是纯表现层，遵循 [ADR-0033](../decisions/0033-combat-audio-profile-driven-dual-entry.md)：`UADCombatAudioProfile` 用 `EventId` 把战斗事件映射到原生 `SoundBase` 随机变体、播放模式（2D/Attached/AtLocation）、音量/音调随机幅度、衰减与并发。`AADCharacterBase` 默认持有 `UADCombatAudioComponent`，专用服务器不播放。
+
+攻击瞬态音由 `AD Combat Audio` 单帧通知驱动：通知只声明 `EventId`，播放前校验当前动作存在、来源动画等于当前动作 Montage 且该 Montage 仍活跃，被取消或切换的旧 Montage 迟到通知被静默拒绝；组件再按当前动作 `ActionData.CombatAudioProfile` 解析事件。多变体事件不连续重复同一变体；缺失 Profile 或事件安全跳过并写 `LogActionDemo` 警告。
+
+命中音由真实命中驱动：`UADHitDetectionProfile` 声明 `EADCombatImpactStrength`（飞雪目录下不允许 None），窗口开始时与音频 Profile 一起冻结进 `FADHitSourceContext`，随 `FADCombatHitEventData` 传递；音频组件监听 `OnCombatHitConfirmed`，按强度解析 `Hit_Light/Medium/Heavy/Burst` 事件在命中位置 3D 播放。极限闪避在 `HandleHitConfirmed` 早退不广播，因此不播放普通命中音；挥空没有命中事件。同帧多目标命中由 `CN_Shared_CombatHit` 并发限流。
+
 ## 敌人 AI
 
 `AADEnemyAIController` 持有感知与 `CombatTarget`（同步到 Pawn 的 TargetingComponent），敌人 StateTree 用 `EnemyCombatSnapshot`（目标/距离/攻击范围/受击 Mode/冻结/死亡）及角色 `FADCombatSnapshot` 驱动 HitReaction、Chase（`MoveToEnemyTarget`）与 Attack（`PlayCombatAbility`）。StateTree 对受击组件只读；组件进入模式时已取消攻击并停止移动，模式结束后树恢复常规决策。目标死亡清空。

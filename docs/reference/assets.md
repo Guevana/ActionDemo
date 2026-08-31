@@ -41,6 +41,12 @@ Feixue 的攻击资产按动作族分布在 `Characters/Feixue/GAS/`，由 `DA_F
 
 Niagara 命名遵循 `NS_Feixue_*`（角色挂载类：双拖尾、HitSpark、PetalBurst/Ambient、ShardBurst、SlashMark）与 `NS_Shared_*`（世界空间类：RedArc、SnowAmbient、IceSpikeEruption、GroundRing、FrostSpread）前缀；`NS_Feixue_LandImpact` 是 GroundRing+FrostSpread+Sparks 的三合一组合件。地面环与霜蔓延使用 Niagara Decal 渲染器，其材质参数 `Progress` / `Reveal` 需在渲染器 Material Parameters 中绑定 `Emitter.NormalizedAge` 实现激活时序播放（当前为静态默认值，属已知待办）；`NS_Shared_IceSpikeEruption` 的 Mesh 渲染器需手动指定 `IceMagicSkill_v01/Resource/Mesh/SM_Ice_01` 与 `M_FXv2_IceSpike`（MCP 无法写 Mesh 渲染器的 meshes 数组）。贴图统一为黑底亮度提取 alpha 的约定（`T_FXv2_*_D`），材质暴露 `Tint` / `Intensity` 参数。制作过程与工具坑位记录在仓库根 `UE_MCP_Notes.md`。
 
+### 战斗音频
+
+飞雪战斗音频遵循 [ADR-0033](../decisions/0033-combat-audio-profile-driven-dual-entry.md)。已导入的 SoundWave 位于 `audio/Feixue/`（254 个，保持导入命名，不再移动或重命名）；混音资产位于 `audio/Mix/`：`SC_Shared_Combat`（战斗 SoundClass）、`CN_Shared_CombatAttack` / `CN_Shared_CombatHit`（攻击/命中并发限流）、`ATN_Shared_CombatHit`（命中衰减）。
+
+`Characters/Feixue/GAS/DA_Feixue_CombatAudio` 是飞雪音频 Profile 的事实源：EventId 按音频资产命名机械派生（`role_FeixueBurst_bat_attack01_01__SFX_` → `FeixueBurst_Attack1`），攻击/释放/蓄力起止音为 2D 播放，命中事件 `Hit_Light/Medium/Heavy/Burst` 按 `role_Fuluoluo_hit_sword_L2/L3/L4` 与 `role_Fuluoluo_hit_Burst_sword_L3` 的强度分层在命中点 3D 播放。排除非飞雪攻击素材（`role_Chisa/Fuluoluo/Katixiya/Linnai/Younuo` 的攻击音）、UI（`ui_*`、gacha）、循环/持续音（`*_amb_*`、`*_hold_*`）、长 Foley（`*_foley_*`）与防御音（`sp_parry`）；命中打击乐库与其他角色的攻击音是两类用途，只有后者被排除。各攻击 Montage 的出招事件由 `AD Combat Audio` 通知声明，飞雪全部攻击 Montage 已放置（`AM_Feixue_Attack_1..3` 等出招音、蓄力/切换起手音、多段动作分段事件）。
+
 ## Montage 通知约定
 
 | 通知 | 用途 | 要求 |
@@ -50,7 +56,8 @@ Niagara 命名遵循 `NS_Feixue_*`（角色挂载类：双拖尾、HitSpark、Pe
 | `AD Aerial Descent` | 标记空中攻击进入实际下坠 | 普通 `AerialAttackBase` 放在攻击段与根运动下坠尾段分界；`LandingAttack` 在所配 Start 内只放一个，位于升空最高点或开始下砸处 |
 | `AD Combo Window` | 连段衔接时机 | 只提供窗口，取消权限由 CancelRules 决定 |
 | `AD Action Cancel Window` | 技能和闪避取消时机 | 只提供窗口，取消权限由 CancelRules 决定 |
-| `AD Hit Detection` | 命中窗口 | 必须引用 `UADHitDetectionProfile`；通知只决定有效期，形状、锚点、采样和投射物由 Profile 配置 |
+| `AD Hit Detection` | 命中窗口 | 必须引用 `UADHitDetectionProfile`；通知只决定有效期，形状、锚点、采样和投射物由 Profile 配置；飞雪目录 Profile 必须配置 `ImpactStrength` |
+| `AD Combat Audio` | 攻击瞬态音事件 | 只声明 `EventId`，事件必须存在于当前动作 ActionData 的 CombatAudioProfile；播放前自动校验当前动作、来源动画与 Montage 活跃状态，旧 Montage 迟到通知被拒绝 |
 | `AD Camera Frame` | 动作镜头窗口 | 配置 Camera Rig、可选 Parameter Provider Class、`OrderKey` 与视角输入冻结；Provider 在 NotifyTick 中动态写 Rig 参数 |
 | `AD Combat Sequence` | 大招 Level Sequence 特写窗口 | 配置 Level Sequence，默认 `FollowLocation`、隐藏 Combat HUD、冻结 Look、忽略移动并补偿角色时间；镜头按 [Character Actor Root 坐标契约](../guides/author-combat-sequence.md)制作；窗口时长必须与 Sequence 相差不超过一个显示帧，且不得和 Camera Frame/其他 Combat Sequence 重叠 |
 | `AD MotionWarping` | 攻击位移修正 | 项目动画不得使用原生 `MotionWarping`；保留全部 Root Motion Modifier 配置。Root Motion Modifier 的 `WarpTargetName`、通知的 `WarpTargetForwardOffset` / `RightOffset` / `UpOffset` 都属于单个窗口；激活时据当前攻击冻结目标生成 Target。自由镜头下的目标仍由 ActionData 自动选敌半径临时提供，不改变镜头锁定。普通攻击保持 `bIgnoreEnemyCollision=false`；需要穿过全部敌人的攻击显式开启它。该开关仅让攻击者和 `AADEnemyCharacter` 在本通知窗口内相互忽略移动碰撞；不进行落点 Sweep 或 Target 回退，窗口结束即恢复碰撞。 |
@@ -76,6 +83,7 @@ UE 5.8 的 Shared Camera Data 属于整个 Evaluation Context：同一 Rig 的�
 - 范围攻击按语义选择角色根节点跟随、出招世界位置快照或攻击目标位置快照。攻击目标来自本动作冻结的攻击目标，可能是镜头锁敌或自由镜头自动选敌；没有攻击目标时目标快照体积禁用，不回退到攻击者位置。
 - `MeshSegmentFollow` 只用于迁移或确实需要双锚点的 Box；不得把它重新当成所有攻击的默认方案。
 - Profile 的目标反应随命中窗口开始冻结。`bLaunchTarget` 开启时，`LaunchVelocity` 使用攻击者局部空间 `(Forward, Right, Up)`，运行时只按攻击者 Yaw 转到世界空间；启用挑飞时 Z 必须为正值。
+- `ImpactStrength`（None/Light/Medium/Heavy/Burst）驱动命中音事件选择，随命中窗口冻结；`Characters/Feixue/HitProfiles/` 下不允许 `None`，由 DataValidation 强制。
 - Feixue 地面 BurstSkill 使用 `Characters/Feixue/HitProfiles/HP_Feixue_BurstSkill_Ground`：`OwnerRootFollow` Sphere 半径 250cm、保持视线检查、局部挑飞速度 `(150, 0, 1200) cm/s`。其命中窗口配置在 `AM_Feixue_SkillBurst01` 的有效攻击帧。
 - Feixue 空中 BurstAttack 首段使用 `Characters/Feixue/HitProfiles/HP_Feixue_BurstAttack_Air_1`：`OwnerWorldSnapshot` Box 半尺寸 `(400, 400, 400) cm`、局部前移 300cm、保持视线检查且不重复挑飞。其命中窗口配置在 `AM_Feixue_AirAttack_Burst01`。
 - 投射物 Profile 在 Notify Begin 生成 `AADCombatProjectile` 派生类，Notify End 或 Action Serial 失效时销毁；首期只支持首击/场景碰撞销毁。
@@ -96,3 +104,4 @@ UE 5.8 的 Shared Camera Data 属于整个 Evaluation Context：同一 Rig 的�
 - 项目运行所需的精选副本必须进入 `Content/ActionDemo/`，项目资产不得依赖被忽略的源目录。
 - `.uasset/.umap` 必须由 Git LFS 跟踪。
 - 资产移动与改名只在编辑器或 AssetTools 中执行，完成后 Fix Up Redirectors。
+- `NiagaraMagicalSlashes` 的两个历史遗留缺失包软引用已于 2026-08 修复：`Mat/M_CutSlash_01` 的 `CachedExpressionData` 残留 `NiagaraMagicalSlahes/Tex/T_Slash1`（目录拼写错误且资产不存在），重编译材质后随缓存刷新消失；`Mat/Mat_IN/MI_Rock` 的 `TextureStreamingData` 残留指向不存在 `Demo/Tex/T_Fire_Tiled_D` 的条目，由编辑器工具 `UADAssetRepairLibrary.StripMissingTextureStreamingData` 移除。两者均不改变材质表现。
