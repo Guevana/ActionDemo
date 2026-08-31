@@ -104,4 +104,4 @@ UE 5.8 的 Shared Camera Data 属于整个 Evaluation Context：同一 Rig 的�
 - 项目运行所需的精选副本必须进入 `Content/ActionDemo/`，项目资产不得依赖被忽略的源目录。
 - `.uasset/.umap` 必须由 Git LFS 跟踪。
 - 资产移动与改名只在编辑器或 AssetTools 中执行，完成后 Fix Up Redirectors。
-- `NiagaraMagicalSlashes` 的两个历史遗留缺失包软引用已于 2026-08 修复：`Mat/M_CutSlash_01` 的 `CachedExpressionData` 残留 `NiagaraMagicalSlahes/Tex/T_Slash1`（目录拼写错误且资产不存在），重编译材质后随缓存刷新消失；`Mat/Mat_IN/MI_Rock` 的 `TextureStreamingData` 残留指向不存在 `Demo/Tex/T_Fire_Tiled_D` 的条目，由编辑器工具 `UADAssetRepairLibrary.StripMissingTextureStreamingData` 移除。两者均不改变材质表现。
+- `NiagaraMagicalSlashes` 的两个历史遗留失效软引用已于 2026-08 修复：`Mat/M_CutSlash_01` 的 `CachedExpressionData` 曾残留 `/Game/NiagaraMagicalSlahes/Tex/T_Slash1`（目录拼写错误且资产不存在），在 Unreal Editor 中重编译材质后随缓存刷新消失；`Mat/Mat_IN/MI_Rock` 的 `TextureStreamingData` 曾残留指向 `/Game/Demo/Tex/T_Fire_Tiled_D` 的条目，由编辑器工具 `UADAssetRepairLibrary.StripMissingTextureStreamingData` 仅移除不存在纹理的条目。两者均不改变材质表现。
