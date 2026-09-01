@@ -86,6 +86,9 @@ critical_asset_paths:
   - Content/ActionDemo/Characters/Feixue/GAS/DA_FeixueConfig.uasset
   - Content/ActionDemo/Characters/Feixue/GAS/GA_Feixue_Dodge.uasset
   - Content/ActionDemo/Characters/Feixue/GAS/DA_Feixue_CommonSkill.uasset
+  - Content/ActionDemo/Characters/Feixue/Animations/Montages/AM_Feixue_Attack04Pro.uasset
+  - Content/ActionDemo/Characters/Feixue/Blueprints/Projectiles/BP_Feixue_Attack04ProProjectile.uasset
+  - Content/ActionDemo/Characters/Feixue/HitProfiles/HP_Feixue_CommonAttack_4_Projectile.uasset
   - Content/ActionDemo/Characters/Feixue/UI/DA_Feixue_CombatUI.uasset
   - Content/ActionDemo/UI/WBP_MainCombatWidget.uasset
   - Content/ActionDemo/Characters/Feixue/GAS/GA_CommonSkill.uasset

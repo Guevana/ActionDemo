@@ -45,7 +45,7 @@
 
 - 高速近战使用贴骨 Sphere/Capsule/Box 组合；只有迁移旧判定或确有双锚点语义时使用 `MeshSegmentFollow`。
 - 突进攻击让体积跟随角色/骨骼，由连续 Sweep 覆盖大位移，不通过扩大盒体补漏。
-- 范围技选择角色根跟随、角色世界快照或攻击目标快照；攻击目标可来自镜头锁敌或自由镜头自动选敌。窗口投射物选择 `WindowBoundProjectile` 并配置 `AADCombatProjectile` 派生类和生成锚点。
+- 范围技选择角色根跟随、角色世界快照或攻击目标快照；攻击目标可来自镜头锁敌或自由镜头自动选敌。窗口投射物选择 `WindowBoundProjectile` 并配置 `AADCombatProjectile` 派生类和生成锚点；投射物会追踪本动作冻结的攻击目标，无目标时保持直线飞行，飞行中不会重新索敌。
 - 保持默认 `ActionHit` 通道；需要穿墙的明确设计才关闭 `bRequireLineOfSight`。
 - 配置 `ImpactStrength`（Light/Medium/Heavy/Burst）：驱动命中音在命中位置的强度分层；飞雪目录下不允许 `None`，校验器会拦截。
 

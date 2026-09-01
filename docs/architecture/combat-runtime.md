@@ -87,7 +87,7 @@ Burst 形态首期机制同样由 Feixue AttributeSet 与即时 GE 驱动：
 
 ## 命中到伤害
 
-`AD Hit Detection` 仍是命中有效期的唯一来源，但通知只引用 `UADHitDetectionProfile`。窗口 Begin 时，`UADHitDetectionComponent` 按 Notify Instance ID 冻结当前 `(ActionTag, Serial)`、`DamageEffectClass/DamageScale`、目标反应配置和攻击目标；攻击目标来自当前动作上下文，可能来自镜头锁敌，也可能来自自由镜头自动选敌。Profile 可选择多 Sphere/Capsule/Box 体积或窗口绑定投射物。体积可跟随 Mesh 骨骼/插槽或角色根节点，也可冻结在出招位置或攻击目标位置；组件对上一帧到当前帧的完整 Transform 按路径误差分段 Sweep，并在同一窗口内按 Actor 去重。投射物由窗口 Begin 生成，命中首个角色/场景、窗口 End、动作失效或死亡时销毁。
+`AD Hit Detection` 仍是命中有效期的唯一来源，但通知只引用 `UADHitDetectionProfile`。窗口 Begin 时，`UADHitDetectionComponent` 按 Notify Instance ID 冻结当前 `(ActionTag, Serial)`、`DamageEffectClass/DamageScale`、目标反应配置和攻击目标；攻击目标来自当前动作上下文，可能来自镜头锁敌，也可能来自自由镜头自动选敌。Profile 可选择多 Sphere/Capsule/Box 体积或窗口绑定投射物。体积可跟随 Mesh 骨骼/插槽或角色根节点，也可冻结在出招位置或攻击目标位置；组件对上一帧到当前帧的完整 Transform 按路径误差分段 Sweep，并在同一窗口内按 Actor 去重。投射物由窗口 Begin 生成；存在冻结攻击目标时先朝向该目标并使用引擎原生 Homing 持续追踪，不在飞行中重新查询后来切换的锁敌目标，没有有效目标时保持直线飞行。命中首个角色/场景、窗口 End、动作失效或死亡时销毁。
 
 所有候选统一构造 `FADCombatHitEventData`（包含 `SourceActionSerial`）→ `CombatComponent::HandleHitConfirmed()`；命中发生时不再读取可能已经切换的当前动作：
 

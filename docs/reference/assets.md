@@ -88,7 +88,8 @@ UE 5.8 的 Shared Camera Data 属于整个 Evaluation Context：同一 Rig 的�
 - `ImpactStrength`（None/Light/Medium/Heavy/Burst）驱动命中音事件选择，随命中窗口冻结；`Characters/Feixue/HitProfiles/` 下不允许 `None`，由 DataValidation 强制。
 - Feixue 地面 BurstSkill 使用 `Characters/Feixue/HitProfiles/HP_Feixue_BurstSkill_Ground`：`OwnerRootFollow` Sphere 半径 250cm、保持视线检查、局部挑飞速度 `(150, 0, 1200) cm/s`。其命中窗口配置在 `AM_Feixue_SkillBurst01` 的有效攻击帧。
 - Feixue 空中 BurstAttack 首段使用 `Characters/Feixue/HitProfiles/HP_Feixue_BurstAttack_Air_1`：`OwnerWorldSnapshot` Box 半尺寸 `(400, 400, 400) cm`、局部前移 300cm、保持视线检查且不重复挑飞。其命中窗口配置在 `AM_Feixue_AirAttack_Burst01`。
-- 投射物 Profile 在 Notify Begin 生成 `AADCombatProjectile` 派生类，Notify End 或 Action Serial 失效时销毁；首期只支持首击/场景碰撞销毁。
+- Feixue `CommonAttack_4` 使用 `Characters/Feixue/HitProfiles/HP_Feixue_CommonAttack_4_Projectile`：从 `Weapon_r` 生成 `BP_Feixue_Attack04ProProjectile`，命中强度 Heavy；`AM_Feixue_Attack04Pro` 在 `2.60s–3.90s` 配置窗口绑定投射物命中窗口。
+- 投射物 Profile 在 Notify Begin 生成 `AADCombatProjectile` 派生类；存在本动作冻结攻击目标时投射物使用原生 Homing 追踪该目标，无目标时保持直线飞行。Notify End 或 Action Serial 失效时销毁；首期只支持首击/场景碰撞销毁，不在飞行中重新索敌。
 - `ad.HitDetection.Debug 1` 绘制当前判定体，`2` 额外绘制采样轨迹和命中点；该状态不写入资产。
 
 ## 输入与敌人配置

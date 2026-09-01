@@ -31,6 +31,8 @@ public:
 		const FHitResult& Hit) override;
 
 protected:
+	virtual void BeginPlay() override;
+
 	UFUNCTION()
 	void HandleBeginOverlap(
 		UPrimitiveComponent* OverlappedComponent,
@@ -50,6 +52,9 @@ protected:
 	FADHitSourceContext SourceContext;
 
 private:
+	/** 使用本次攻击冻结的目标初始化直线速度与原生 Homing。无有效目标时保留直线弹道。 */
+	void InitializeHomingFromSourceContext();
+
 	TWeakObjectPtr<UADHitDetectionComponent> HitDetectionComponent;
 	int32 NotifyInstanceID = INDEX_NONE;
 };

@@ -51,7 +51,7 @@
 | `Components/Combat/ADAerialCombatComponent.*` | 一次离地空连机会、入口解析、连段族、阶段与周期 Serial；Handoff、普通空攻 Flying 落地，以及下落攻击 Flying 起手到 Falling 的切换 | 具体段数、动作跳转、特殊动画协议 |
 | `Components/Combat/ADHitDetectionProfile.*` | 独立命中资产：体积/投射物模式、形状、锚点、采样、遮挡及目标挑飞配置 | 窗口时机、伤害数值 |
 | `Components/Combat/ADCombatHitTypes.h`、`ADCombatHitReceiverInterface.h` | 冻结的命中上下文、标准命中数据、事件 Payload、`FADResolvedCombatHit` 与同步目标接收协议 | 伤害公式和具体敌人反应规则 |
-| `Components/Combat/ADHitDetectionComponent.*`、`ADCombatProjectile.*` | 按 Notify Instance ID 持有窗口；冻结 Action Serial、连续多体积 Sweep、窗口投射物、同窗口去重与标准命中数据构造 | 伤害计算与命中后广播语义 |
+| `Components/Combat/ADHitDetectionComponent.*`、`ADCombatProjectile.*` | 按 Notify Instance ID 持有窗口；冻结 Action Serial、连续多体积 Sweep、窗口投射物对冻结攻击目标的 Homing、同窗口去重与标准命中数据构造 | 伤害计算与命中后广播语义、飞行中重新选敌 |
 | `Components/Combat/ADCombatCancelTypes.*` | 取消规则/请求/决策、战斗快照与无状态 `FADCombatCancelResolver` | 运行时组件写入 |
 | `Components/Audio/ADCombatAudioProfile.*` | 战斗音频事件映射：EventId → SoundBase 随机变体、播放模式、音量/音调随机与衰减/并发配置；多变体不连续重选择 | Montage 时机、播放触发与运行时状态 |
 | `Components/Input/ADAbilityQueueComponent.*` | 输入缓冲（有效期、DirectAbility/高优先级标记、按意图原子消费） | 分发决策 |
@@ -76,3 +76,4 @@
 | `RuntimeData/*` | `Window > ActionDemo > Runtime Data Panel`：PIE/SIE 中反射查看任意 ASC Actor 的 Attribute/Tag/Ability/GameplayEffect，10Hz 刷新；按 Actor 名称与类恢复跨 PIE 会话的上次选择 |
 | `Validation/ADCombatAssetValidators.*` | 资产校验器（HitProfile/ActionData/CombatAudioProfile/InputConfig/GameplayAbility Blueprint/CharacterDefinition），规则见 [testing.md](testing.md) |
 | `Audio/ADAudioWiringLibrary.*` | 编辑器接线工具：导出 Montage 通知数据 JSON、放置/清理 `AD Combat Audio` 通知、接线 ActionData 音频 Profile 与 HitProfile 命中强度（供 Editor Python/Commandlet 调用；不内置事件映射决策与时机选择） |
+| `Hit/ADHitWiringCommands.cpp` | 编辑器命令 `ad.Editor.AddHitDetectionWindow`：按 Montage、Profile、起点和时长幂等放置 `AD Hit Detection` 窗口 |

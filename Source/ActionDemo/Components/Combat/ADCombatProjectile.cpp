@@ -30,6 +30,7 @@ AADCombatProjectile::AADCombatProjectile()
 	ProjectileMovement->ProjectileGravityScale = 0.0f;
 	ProjectileMovement->bRotationFollowsVelocity = true;
 	ProjectileMovement->bSweepCollision = true;
+	ProjectileMovement->HomingAccelerationMagnitude = 12000.0f;
 }
 
 void AADCombatProjectile::InitializeProjectile(
@@ -45,6 +46,33 @@ void AADCombatProjectile::InitializeProjectile(
 	{
 		CollisionComponent->IgnoreActorWhenMoving(SourceContext.InstigatorCharacter, true);
 	}
+}
+
+void AADCombatProjectile::BeginPlay()
+{
+	Super::BeginPlay();
+	InitializeHomingFromSourceContext();
+}
+
+void AADCombatProjectile::InitializeHomingFromSourceContext()
+{
+	AADCharacterBase* TargetCharacter = SourceContext.AttackTargetCharacter;
+	USceneComponent* TargetComponent = TargetCharacter != nullptr ? TargetCharacter->GetRootComponent() : nullptr;
+	if (ProjectileMovement == nullptr || TargetCharacter == nullptr || TargetCharacter->IsDead() || TargetComponent == nullptr)
+	{
+		return;
+	}
+
+	const FVector TargetDirection = (TargetComponent->GetComponentLocation() - GetActorLocation()).GetSafeNormal();
+	if (!TargetDirection.IsNearlyZero())
+	{
+		SetActorRotation(TargetDirection.Rotation());
+		ProjectileMovement->Velocity = TargetDirection * ProjectileMovement->InitialSpeed;
+	}
+
+	// 目标来自当前动作冻结上下文；投射物不得在飞行中重新查询后来切换的锁敌目标。
+	ProjectileMovement->HomingTargetComponent = TargetComponent;
+	ProjectileMovement->bIsHomingProjectile = true;
 }
 
 void AADCombatProjectile::NotifyHit(
