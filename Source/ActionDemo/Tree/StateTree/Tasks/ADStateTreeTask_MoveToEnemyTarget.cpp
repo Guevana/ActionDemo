@@ -53,10 +53,12 @@ EStateTreeRunStatus UADStateTreeTask_MoveToEnemyTarget::EnterState(FStateTreeExe
 	}
 
 	const float MoveAcceptanceRadius = bUseAttackRangeAsAcceptanceRadius ? EnemyController->GetAttackRange() : AcceptanceRadius;
+	// 攻击范围按两名 Actor 的中心距离判断；StopOnOverlap 会再叠加代理胶囊半径，
+	// 导致寻路提前约 50 cm 停止并永远无法满足攻击条件。
 	const EPathFollowingRequestResult::Type MoveResult = EnemyController->MoveToActor(
 		EnemyController->GetCombatTarget(),
 		MoveAcceptanceRadius,
-		true,
+		false,
 		true,
 		true,
 		nullptr,
@@ -94,10 +96,11 @@ EStateTreeRunStatus UADStateTreeTask_MoveToEnemyTarget::Tick(FStateTreeExecution
 	}
 
 	const float MoveAcceptanceRadius = bUseAttackRangeAsAcceptanceRadius ? EnemyController->GetAttackRange() : AcceptanceRadius;
+	// 与 EnterState 保持完全相同的接受半径语义，避免 Tick 重发请求后再次提前停步。
 	EnemyController->MoveToActor(
 		EnemyController->GetCombatTarget(),
 		MoveAcceptanceRadius,
-		true,
+		false,
 		true,
 		true,
 		nullptr,

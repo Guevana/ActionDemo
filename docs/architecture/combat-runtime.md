@@ -98,7 +98,7 @@ Burst 形态首期机制同样由 Feixue AttributeSet 与即时 GE 驱动：
 
 CommonMelee 的 `UADEnemyHitReactionComponent` 是受击流程唯一运行时所有者：快照对外只暴露 `None/Ground/Air` 模式、内部诊断步骤、Reaction Serial、地面累计次数和冻结事实。普通地面命中在 1.5 秒窗口内累计并从 GroundHit 起点重播，第 3 次完整播放后进入 LandingDown→DownHold，等待配置时长再进入 GetUp；倒地和起身期间只结算伤害。初次上挑只读取 HitProfile 的 Z 速度，以 Flying 做定时恒速竖直上升，随后速度归零并按配置时长原地滞空；后续空中命中也会重播 AirHit、归零速度并刷新滞空。滞空超时后从零速度切 Falling，因此轨迹保持直上直下。落地后进入 LandingDown→DownHold，等待配置时长再进入 GetUp。组件用 Landed 事实与自身未冻结 Tick 推进倒计时，死亡清空全部流程。
 
-敌人 StateTree 保持 `Dead > HitReaction > NoTarget/Combat`，HitReaction 下只保留 Ground 与 Air 两个子状态。条件按组件 ActiveMode 选择，唯一等待 Task 只检查该 Mode 是否仍活动，不持有 Montage、Section 或计时。CommonMelee 分别使用关闭 Auto Blend Out 的 `AM_EnemyHit_Ground` 和 `AM_EnemyHit_Air`；空中 Montage 同时包含 AirHold 与落地后的 DownHold，持续姿势由对应 Hold Section 自循环保持，共享 AnimBP 不读取反应状态，也没有受击完成通知协议。Montage 被外部停止、Section 缺失或播放失败时组件记录一次 Error，并按逻辑步骤降级完成，保证 `State.Hit.React` 最终移除。冻结作为覆盖层暂停 Montage、移动、寻路、StateTree 和组件倒计时，死亡不恢复旧动作。
+敌人 StateTree 保持 `Dead > HitReaction > NoTarget/Combat`，HitReaction 下只保留 Ground 与 Air 两个子状态。条件按组件 ActiveMode 选择，唯一受击等待 Task 只检查该 Mode 是否仍活动，不持有 Montage、Section 或计时。Combat 分支优先于无条件的 NoTarget 兜底；目标事实变化会触发 StateTree 重选。追击的寻路接受半径与中心距离攻击判定保持同一语义，不叠加代理胶囊半径。敌人攻击任务在动作正常完成后继续等待资产配置的时长再返回成功，CommonMelee 当前为 5 秒、正负 1 秒随机偏差；玩家攻击任务保持 0。CommonMelee 分别使用关闭 Auto Blend Out 的 `AM_EnemyHit_Ground` 和 `AM_EnemyHit_Air`；空中 Montage 同时包含 AirHold 与落地后的 DownHold，持续姿势由对应 Hold Section 自循环保持，共享 AnimBP 不读取反应状态，也没有受击完成通知协议。Montage 被外部停止、Section 缺失或播放失败时组件记录一次 Error，并按逻辑步骤降级完成，保证 `State.Hit.React` 最终移除。冻结作为覆盖层暂停 Montage、移动、寻路、StateTree 和组件倒计时，死亡不恢复旧动作。
 
 ## 闪避
 

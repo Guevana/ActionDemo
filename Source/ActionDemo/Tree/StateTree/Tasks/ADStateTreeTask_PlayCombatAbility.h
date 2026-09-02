@@ -33,6 +33,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|StateTree")
 	FGameplayTag ConsumedInputTag;
 
+	/** 动作正常完成后继续保持任务 Running 的等待时间；用于 AI 攻击节奏，玩家动作保持为 0。 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|StateTree", meta = (ClampMin = "0.0", Units = "s"))
+	float PostCompletionWaitDuration = 0.0f;
+
+	/** 完成等待的正负随机偏差。 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|StateTree", meta = (ClampMin = "0.0", Units = "s"))
+	float PostCompletionWaitRandomVariance = 0.0f;
+
 	/** 本 StateTree 任务正在跟踪的动作实例编号。 */
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|StateTree")
 	int32 TrackedActionSerial = INDEX_NONE;
@@ -48,4 +56,7 @@ protected:
 	/** 当前攻击异步运行阶段最近一次诊断（例如 Montage 缺少完成通知）。 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|StateTree|Debug")
 	FString RuntimeDiagnostic;
+
+	float RemainingPostCompletionWait = 0.0f;
+	bool bWaitingAfterCompletion = false;
 };

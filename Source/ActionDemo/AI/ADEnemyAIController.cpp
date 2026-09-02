@@ -194,6 +194,13 @@ void AADEnemyAIController::SetCombatTarget(AActor* NewTarget)
 	}
 
 	SyncCombatTargetToPawn();
+
+	// 目标事实变化后立即让 StateTree 从 Root 重新选择；否则无任务的 NoTarget
+	// 会一直保持激活，后续感知到目标也无法进入追击/攻击分支。
+	if (CombatStateTreeComponent != nullptr && CombatStateTreeComponent->IsRunning() && !bCombatLogicStoppedForDeath)
+	{
+		CombatStateTreeComponent->RestartLogic();
+	}
 }
 
 void AADEnemyAIController::ClearCombatTarget()

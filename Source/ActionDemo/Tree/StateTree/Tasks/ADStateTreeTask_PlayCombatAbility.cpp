@@ -21,6 +21,8 @@ EStateTreeRunStatus UADStateTreeTask_PlayCombatAbility::EnterState(FStateTreeExe
 	TrackedActionTag = FGameplayTag();
 	FailureReason.Reset();
 	RuntimeDiagnostic.Reset();
+	RemainingPostCompletionWait = 0.0f;
+	bWaitingAfterCompletion = false;
 
 	AADCharacterBase* Character = ADStateTreeContextHelpers::ResolveCharacter(GetOwnerActor(Context));
 	if (Character == nullptr || Character->GetCombatComponent() == nullptr)
@@ -96,7 +98,19 @@ EStateTreeRunStatus UADStateTreeTask_PlayCombatAbility::Tick(FStateTreeExecution
 
 	if (CombatSnapshot.MatchesLastCompletedAction(TrackedActionTag, TrackedActionSerial))
 	{
-		return EStateTreeRunStatus::Succeeded;
+		if (!bWaitingAfterCompletion)
+		{
+			const float WaitVariance = FMath::Max(0.0f, PostCompletionWaitRandomVariance);
+			RemainingPostCompletionWait = FMath::Max(
+				0.0f,
+				PostCompletionWaitDuration + FMath::FRandRange(-WaitVariance, WaitVariance));
+			bWaitingAfterCompletion = true;
+		}
+
+		RemainingPostCompletionWait -= DeltaTime;
+		return RemainingPostCompletionWait > 0.0f
+			? EStateTreeRunStatus::Running
+			: EStateTreeRunStatus::Succeeded;
 	}
 
 	if (CombatSnapshot.bHasActiveAction)
@@ -154,4 +168,6 @@ void UADStateTreeTask_PlayCombatAbility::ExitState(FStateTreeExecutionContext& C
 	
 	TrackedActionSerial = INDEX_NONE;
 	TrackedActionTag = FGameplayTag();
+	RemainingPostCompletionWait = 0.0f;
+	bWaitingAfterCompletion = false;
 }

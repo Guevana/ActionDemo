@@ -63,7 +63,7 @@
 | `Components/Target/ADTargetingComponent.*` | 候选搜索/评分/切换、镜头锁定 `CurrentTarget` 唯一事实、目标死亡自动解锁（EndPlay 解绑）；提供不写锁定状态的附近攻击选敌查询 | 镜头/移动控制 |
 | `Components/Target/ADLockOnControlComponent.*` | 无 Montage 的 Walk Locomotion 锁定朝向、Montage 完整播放期朝向让渡、Sprint 输入朝向、锁敌安全区 Global Modifier Rig 启停、目标中心 Camera Variable 写入、独立 Look 输入锁与移动模式切换协调 | 目标事实、Rig 内构图算法 |
 | `Components/State/ADCharacterStateTagComponent.*` | 稳定事实标签（`State.Dead/InAir/OnGround`）随 MovementMode 同步；有效空战 Flying 也映射为 InAir | Ability 临时标签、空连机会 |
-| `Tree/StateTree/*` | 玩家/敌人条件、快照 Evaluator、`PlayCombatAbility`、敌人 HitReact Air/Ground 等待状态、空战条件、移动/通用 Montage Task | 伤害结算、输入缓冲所有权、敌人受击内部步骤与 Montage |
+| `Tree/StateTree/*` | 玩家/敌人条件、快照 Evaluator、支持可选完成后等待的 `PlayCombatAbility`、敌人 HitReact Air/Ground 等待状态、空战条件、移动/通用 Montage Task | 伤害结算、输入缓冲所有权、敌人受击内部步骤与 Montage |
 | `Animation/Notifies/*` | 动画时机通知：Combo / Cancel / Hit / Attack Finished / Dodge Finished / Aerial Descent / Camera Frame / Combat Sequence / AD MotionWarping / Combat Audio；Combat Sequence 由 Montage Position 驱动 Level Sequence，Camera Frame 的 Tick 驱动动态参数 Provider | 业务规则与运行时实例所有权 |
 | `Tests/ADCombatRulesTests.cpp` | 纯逻辑自动化测试（Serial/窗口隔离/取消矩阵/输入缓冲/命中轨迹采样/敌人双模式受击/相机相对锁敌移动/锁敌构图/Combat Sequence 上下文、原点和时间补偿） | — |
 | `Tests/ADAbilitySetTests.cpp` | AbilitySet/Definition 装配与角色机制条件测试，包括比较运算、资源边界、Active GE 条件、失败标签、Commit/正常结束规则，以及命中来源 Tag/Serial 隔离 | 资产接线与 PIE 表现验收 |
