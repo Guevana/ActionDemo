@@ -38,5 +38,10 @@ public class ActionDemo : ModuleRules
 			"MovieScene",
 			"MovieSceneTracks"
 		});
+
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.Add("AssetRegistry");
+		}
 	}
 }

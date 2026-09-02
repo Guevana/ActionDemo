@@ -1,5 +1,7 @@
-#if WITH_DEV_AUTOMATION_TESTS
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 #include "Misc/AutomationTest.h"
+#include "Animation/Notifies/ADAnimNotify_CombatVFX.h"
+#include "Animation/Notifies/ADAnimNotifyState_CombatVFX.h"
 #include "Components/VFX/ADCombatVFXProfile.h"
 #include "Misc/DataValidation.h"
 #include "Misc/ScopeExit.h"
@@ -21,6 +23,10 @@ bool FADCombatVFXProfileLookupTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("ContainsEvent 应识别已配置事件"),Profile->ContainsEvent(Event.EventId));
 	TestNull(TEXT("未知事件应安全返回空"),Profile->FindEvent(TEXT("Missing")));
 	TestFalse(TEXT("ContainsEvent 应拒绝未知事件"),Profile->ContainsEvent(TEXT("Missing")));
+#if WITH_EDITOR
+	TestTrue(TEXT("瞬态 VFX Notify 必须在动画编辑器触发"), NewObject<UADAnimNotify_CombatVFX>()->ShouldFireInEditor());
+	TestTrue(TEXT("窗口 VFX Notify 必须在动画编辑器触发"), NewObject<UADAnimNotifyState_CombatVFX>()->ShouldFireInEditor());
+#endif
 	return true;
 }
 
