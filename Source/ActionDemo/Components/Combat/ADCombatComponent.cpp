@@ -141,20 +141,21 @@ FADCombatAbilityExecutionResult UADCombatComponent::TryExecuteCombatAbilityDetai
 	FGameplayTag ResolvedInputTag = SourceInputTag;
 	bool bResolvedHighPriority = bHighPriorityCancelInput;
 	UADAbilityQueueComponent* AbilityQueue = nullptr;
+	FADBufferedInputSnapshot BufferedInputSnapshot;
 	if (SourceInputTag.IsValid())
 	{
 		AbilityQueue = Character->GetAbilityQueueComponent();
-		if (AbilityQueue == nullptr || !AbilityQueue->HasBufferedInput() ||
-			!AbilityQueue->GetBufferedInputTag().MatchesTagExact(SourceInputTag))
+		if (AbilityQueue == nullptr || !AbilityQueue->PeekFreshBufferedInput(BufferedInputSnapshot) ||
+			!BufferedInputSnapshot.InputTag.MatchesTagExact(SourceInputTag))
 		{
 			return FADCombatAbilityExecutionResult::Failure(
 				EADCombatAbilityFailureReason::BufferedInputUnavailable,
-				FString::Printf(TEXT("RequestedInput=%s Queue=%s HasBufferedInput=%s BufferedInput=%s"),
+				FString::Printf(TEXT("RequestedInput=%s Queue=%s HasFreshInput=%s BufferedInput=%s"),
 					*SourceInputTag.ToString(), AbilityQueue != nullptr ? TEXT("valid") : TEXT("null"),
-					AbilityQueue != nullptr && AbilityQueue->HasBufferedInput() ? TEXT("true") : TEXT("false"),
-					AbilityQueue != nullptr ? *AbilityQueue->GetBufferedInputTag().ToString() : TEXT("None")));
+					BufferedInputSnapshot.IsValid() ? TEXT("true") : TEXT("false"),
+					*BufferedInputSnapshot.InputTag.ToString()));
 		}
-		bResolvedHighPriority = AbilityQueue->IsBufferedInputHighPriority();
+		bResolvedHighPriority = BufferedInputSnapshot.bHighPriority;
 	}
 
 	FADCombatAbilityExecutionResult ActivationResult = Character->GetADAbilitySystemComponent()->TryActivateGrantedAbilityByActionTagDetailed(
@@ -166,97 +167,131 @@ FADCombatAbilityExecutionResult UADCombatComponent::TryExecuteCombatAbilityDetai
 
 	if (AbilityQueue != nullptr)
 	{
-		FGameplayTag ConsumedInputTag;
-		bool bConsumedHighPriority = false;
-		if (!AbilityQueue->ConsumeBufferedInputIfMatches(SourceInputTag, ConsumedInputTag, bConsumedHighPriority))
+		if (!AbilityQueue->ConsumeBufferedInputIfRevisionMatches(BufferedInputSnapshot))
 		{
-			return FADCombatAbilityExecutionResult::Failure(
-				EADCombatAbilityFailureReason::BufferedInputConsumeFailed,
-				FString::Printf(TEXT("Ability activated but buffered input changed before consumption. RequestedInput=%s"), *SourceInputTag.ToString()));
+			// 激活期间的重入输入属于下一次意图，不能因本次动作成功而被误清。
+			UE_LOG(LogActionDemo, Verbose,
+				TEXT("[ActionDemo] Ability activated while buffered input advanced. Preserve newer input. RequestedInput=%s Revision=%llu"),
+				*SourceInputTag.ToString(), BufferedInputSnapshot.Revision);
 		}
 	}
 
 	return FADCombatAbilityExecutionResult::Success();
 }
 
-void UADCombatComponent::BeginComboWindowFromNotify(UAnimSequenceBase* SourceAnimation)
+void UADCombatComponent::BeginComboWindowFromNotify(UAnimSequenceBase* SourceAnimation, const int32 NotifyInstanceId)
 {
-	BeginCancelWindowInternal(ADGameplayTags::Window_Combo, SourceAnimation);
+	BeginCancelWindowFromNotifyInternal(ADGameplayTags::Window_Combo, SourceAnimation, NotifyInstanceId);
 }
 
-void UADCombatComponent::EndComboWindowFromNotify(UAnimSequenceBase* SourceAnimation)
+void UADCombatComponent::EndComboWindowFromNotify(UAnimSequenceBase* SourceAnimation, const int32 NotifyInstanceId)
 {
-	EndCancelWindowInternal(ADGameplayTags::Window_Combo, SourceAnimation);
+	EndCancelWindowFromNotifyInternal(ADGameplayTags::Window_Combo, SourceAnimation, NotifyInstanceId);
 }
 
-void UADCombatComponent::BeginActionCancelWindowFromNotify(UAnimSequenceBase* SourceAnimation)
+void UADCombatComponent::BeginActionCancelWindowFromNotify(UAnimSequenceBase* SourceAnimation, const int32 NotifyInstanceId)
 {
-	BeginCancelWindowInternal(ADGameplayTags::Window_Cancel_Action, SourceAnimation);
+	BeginCancelWindowFromNotifyInternal(ADGameplayTags::Window_Cancel_Action, SourceAnimation, NotifyInstanceId);
 }
 
-void UADCombatComponent::EndActionCancelWindowFromNotify(UAnimSequenceBase* SourceAnimation)
+void UADCombatComponent::EndActionCancelWindowFromNotify(UAnimSequenceBase* SourceAnimation, const int32 NotifyInstanceId)
 {
-	EndCancelWindowInternal(ADGameplayTags::Window_Cancel_Action, SourceAnimation);
+	EndCancelWindowFromNotifyInternal(ADGameplayTags::Window_Cancel_Action, SourceAnimation, NotifyInstanceId);
 }
 
 void UADCombatComponent::BeginCancelWindowByTag(FGameplayTag WindowTag)
-{
-	BeginCancelWindowInternal(WindowTag, nullptr);
-}
-
-void UADCombatComponent::EndCancelWindowByTag(FGameplayTag WindowTag)
-{
-	EndCancelWindowInternal(WindowTag, nullptr);
-}
-
-void UADCombatComponent::BeginCancelWindowInternal(FGameplayTag WindowTag, UAnimSequenceBase* SourceAnimation)
 {
 	if (!WindowTag.IsValid())
 	{
 		return;
 	}
-
 	const bool bWasWindowActive = IsCancelWindowActive(WindowTag);
-	TMap<TObjectKey<UAnimSequenceBase>, int32>& CountsByAnim = CancelWindowNotifyCounts.FindOrAdd(WindowTag);
-	++CountsByAnim.FindOrAdd(TObjectKey<UAnimSequenceBase>(SourceAnimation));
+	++ManualCancelWindowCounts.FindOrAdd(WindowTag);
 	ActiveCancelWindowTags.AddTag(WindowTag);
 	RefreshWindowBooleans();
 	SyncCancelWindowTag();
 	BroadcastCancelWindowOpenedIfNeeded(WindowTag, bWasWindowActive);
 }
 
-void UADCombatComponent::EndCancelWindowInternal(FGameplayTag WindowTag, UAnimSequenceBase* SourceAnimation)
+void UADCombatComponent::EndCancelWindowByTag(FGameplayTag WindowTag)
 {
-	if (!WindowTag.IsValid())
+	int32* Count = ManualCancelWindowCounts.Find(WindowTag);
+	if (Count == nullptr)
 	{
 		return;
 	}
-
-	TMap<TObjectKey<UAnimSequenceBase>, int32>* CountsByAnim = CancelWindowNotifyCounts.Find(WindowTag);
-	if (CountsByAnim == nullptr)
+	if (--(*Count) <= 0)
 	{
-		return;
+		ManualCancelWindowCounts.Remove(WindowTag);
 	}
-
-	// 迟到的 NotifyEnd 若来自未在本窗口登记过的动画（例如被打断的旧 Montage），直接忽略，
-	// 不允许它递减当前动作动画的窗口计数。
-	const TObjectKey<UAnimSequenceBase> AnimKey(SourceAnimation);
-	int32* WindowCount = CountsByAnim->Find(AnimKey);
-	if (WindowCount == nullptr)
+	if (!ManualCancelWindowCounts.Contains(WindowTag) && !CancelWindowNotifyInstances.Contains(WindowTag))
 	{
-		return;
-	}
-
-	*WindowCount = FMath::Max(0, *WindowCount - 1);
-	if (*WindowCount <= 0)
-	{
-		CountsByAnim->Remove(AnimKey);
-	}
-
-	if (CountsByAnim->Num() == 0)
-	{
-		CancelWindowNotifyCounts.Remove(WindowTag);
 		ActiveCancelWindowTags.RemoveTag(WindowTag);
+	}
+	RefreshWindowBooleans();
+	SyncCancelWindowTag();
+}
+
+void UADCombatComponent::BeginCancelWindowFromNotifyInternal(
+	FGameplayTag WindowTag,
+	UAnimSequenceBase* SourceAnimation,
+	const int32 NotifyInstanceId)
+{
+	if (!WindowTag.IsValid() || NotifyInstanceId == INDEX_NONE)
+	{
+		return;
+	}
+
+	const bool bWasWindowActive = IsCancelWindowActive(WindowTag);
+	FCancelWindowNotifyInstance& Instance = CancelWindowNotifyInstances.FindOrAdd(WindowTag).FindOrAdd(NotifyInstanceId);
+	if (Instance.RefCount == 0)
+	{
+		Instance.ActionSerial = CurrentActionSerial;
+		Instance.SourceAnimation = TObjectKey<UAnimSequenceBase>(SourceAnimation);
+	}
+	++Instance.RefCount;
+	ActiveCancelWindowTags.AddTag(WindowTag);
+	RefreshWindowBooleans();
+	SyncCancelWindowTag();
+	BroadcastCancelWindowOpenedIfNeeded(WindowTag, bWasWindowActive);
+}
+
+void UADCombatComponent::EndCancelWindowFromNotifyInternal(
+	FGameplayTag WindowTag,
+	UAnimSequenceBase* SourceAnimation,
+	const int32 NotifyInstanceId)
+{
+	if (!WindowTag.IsValid() || NotifyInstanceId == INDEX_NONE)
+	{
+		return;
+	}
+
+	TMap<int32, FCancelWindowNotifyInstance>* Instances = CancelWindowNotifyInstances.Find(WindowTag);
+	if (Instances == nullptr)
+	{
+		return;
+	}
+
+	FCancelWindowNotifyInstance* Instance = Instances->Find(NotifyInstanceId);
+	if (Instance == nullptr || Instance->ActionSerial != CurrentActionSerial
+		|| Instance->SourceAnimation != TObjectKey<UAnimSequenceBase>(SourceAnimation))
+	{
+		return;
+	}
+
+	Instance->RefCount = FMath::Max(0, Instance->RefCount - 1);
+	if (Instance->RefCount <= 0)
+	{
+		Instances->Remove(NotifyInstanceId);
+	}
+
+	if (Instances->Num() == 0)
+	{
+		CancelWindowNotifyInstances.Remove(WindowTag);
+		if (!ManualCancelWindowCounts.Contains(WindowTag))
+		{
+			ActiveCancelWindowTags.RemoveTag(WindowTag);
+		}
 	}
 
 	RefreshWindowBooleans();
@@ -270,7 +305,8 @@ bool UADCombatComponent::IsCancelWindowActive(FGameplayTag WindowTag) const
 
 void UADCombatComponent::ResetCancelWindowState()
 {
-	CancelWindowNotifyCounts.Reset();
+	CancelWindowNotifyInstances.Reset();
+	ManualCancelWindowCounts.Reset();
 	ActiveCancelWindowTags.Reset();
 	RefreshWindowBooleans();
 	SyncCancelWindowTag();
@@ -319,7 +355,21 @@ FADCombatCancelDecision UADCombatComponent::EvaluateCancelRequest(const FADComba
 	if (AttackCDO != nullptr && AttackCDO->ActionData != nullptr)
 	{
 		EvaluationSnapshot.bHasCurrentActionData = true;
-		EvaluationSnapshot.CancelRules = AttackCDO->ActionData->CancelRules;
+		const AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner());
+		const UADAbilitySystemComponent* ASC = Character != nullptr ? Character->GetADAbilitySystemComponent() : nullptr;
+		for (const FADCombatCancelRule& Rule : AttackCDO->ActionData->CancelRules)
+		{
+			FADCombatCancelRuleEvaluation& RuleEvaluation = EvaluationSnapshot.CancelRules.AddDefaulted_GetRef();
+			RuleEvaluation.Rule = Rule;
+			FString FailureDetail;
+			RuleEvaluation.bOwnerConditionsSatisfied = Rule.OwnerConditions.Evaluate(ASC, nullptr, &FailureDetail);
+			if (!RuleEvaluation.bOwnerConditionsSatisfied)
+			{
+				UE_LOG(LogActionDemo, Verbose,
+					TEXT("[ActionDemo] Cancel rule owner conditions rejected. Action=%s Detail=%s"),
+					*CurrentActionTag.ToString(), *FailureDetail);
+			}
+		}
 	}
 
 	return FADCombatCancelResolver::Evaluate(EvaluationSnapshot, Request);
@@ -488,7 +538,6 @@ void UADCombatComponent::BroadcastCancelWindowOpenedIfNeeded(FGameplayTag Window
 {
 	if (!bWasWindowActive && IsCancelWindowActive(WindowTag))
 	{
-		OnTaggedCancelWindowOpened.Broadcast(WindowTag);
 		if (WindowTag.MatchesTagExact(ADGameplayTags::Window_Combo))
 		{
 			OnComboWindowOpened.Broadcast();

@@ -17,6 +17,9 @@ class ACTIONDEMO_API UADStateTreeTask_PlayCombatAbility : public UStateTreeTaskB
 public:
 	UADStateTreeTask_PlayCombatAbility(const FObjectInitializer& ObjectInitializer);
 
+	FGameplayTag GetActionTag() const { return ActionTag; }
+	FGameplayTag GetConsumedInputTag() const { return ConsumedInputTag; }
+
 protected:
 	virtual EStateTreeRunStatus EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) override;
 	virtual EStateTreeRunStatus Tick(FStateTreeExecutionContext& Context, const float DeltaTime) override;

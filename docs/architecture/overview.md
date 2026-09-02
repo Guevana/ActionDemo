@@ -57,7 +57,7 @@ flowchart LR
 | 动作时机 | `AD Combo Window` / `AD Action Cancel Window` / `AD Hit Detection` / `AD Attack Finished` 四种动画通知 | [ADR-0003](../decisions/0003-notify-driven-timing.md) |
 | 命中检测 | `AD Hit Detection` 引用 Profile；多体积连续 Sweep 与窗口投射物共享冻结的 Action Serial 上下文 | [ADR-0019](../decisions/0019-profile-driven-continuous-hit-detection.md) |
 | 取消与连段 | 当前动作的 `ActionData.CancelRules` 声明谁能取消它；连段跳转由 StateTree 选择下一段 ActionTag | [ADR-0004](../decisions/0004-cancel-rules-in-action-data.md) |
-| StateTree→Ability | 任务只发 ActionTag，ASC 在已授予 Ability 中按 `AbilityTag` 解析 | [ADR-0007](../decisions/0007-statetree-activates-by-actiontag.md) |
+| StateTree→Ability | 任务发送 `ActionTag`，输入驱动任务同时声明 `ConsumedInputTag`；CombatComponent 按输入 Revision 事务化消费，ASC 在已授予 Ability 中按 `AbilityTag` 解析 | [ADR-0007](../decisions/0007-statetree-activates-by-actiontag.md)、[ADR-0035](../decisions/0035-transactional-player-input-buffer.md) |
 | 伤害 | `FADDamageRequest` 冻结攻防与倍率，统一公式产出 `FADDamageResult`；GE 消费明确数值，`OnDamageResolved` 回传攻击方 | [ADR-0005](../decisions/0005-attribute-split-and-damage-formula.md) |
 | 双角色内容 | BaseMan（Mannequin 验证用）与 Feixue（主验证角色）各一套蓝图/GAS/StateTree 资产 | [ADR-0008](../decisions/0008-dual-character-content.md) |
 

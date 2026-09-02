@@ -55,7 +55,6 @@ const TCHAR* LexToString(const EADCombatAbilityFailureReason Reason)
 	case EADCombatAbilityFailureReason::AerialHandoffRejected: return TEXT("AerialHandoffRejected");
 	case EADCombatAbilityFailureReason::EngineActivationRejected: return TEXT("EngineActivationRejected");
 	case EADCombatAbilityFailureReason::AttackActivationFailed: return TEXT("AttackActivationFailed");
-	case EADCombatAbilityFailureReason::BufferedInputConsumeFailed: return TEXT("BufferedInputConsumeFailed");
 	default: return TEXT("Unknown");
 	}
 }

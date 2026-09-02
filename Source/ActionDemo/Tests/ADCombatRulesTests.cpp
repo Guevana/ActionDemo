@@ -428,24 +428,34 @@ bool FADCancelWindowAnimIsolationTest::RunTest(const FString& Parameters)
 	const FGameplayTag ActionCancelWindow = ADGameplayTags::Window_Cancel_Action;
 
 	// 被打断旧 Montage 的迟到 NotifyEnd 不得关闭当前动画开启的窗口
-	Combat->BeginComboWindowFromNotify(MontageA);
+	Combat->BeginComboWindowFromNotify(MontageA, 100);
 	TestTrue(TEXT("窗口开启后应为激活状态"), Combat->IsCancelWindowActive(ComboWindow));
-	Combat->EndComboWindowFromNotify(MontageB);
+	Combat->EndComboWindowFromNotify(MontageB, 100);
 	TestTrue(TEXT("来自其他动画的 NotifyEnd 不得关闭窗口"), Combat->IsCancelWindowActive(ComboWindow));
-	Combat->EndComboWindowFromNotify(MontageA);
+	Combat->EndComboWindowFromNotify(MontageA, 100);
 	TestFalse(TEXT("来源动画自己的 NotifyEnd 应关闭窗口"), Combat->IsCancelWindowActive(ComboWindow));
 
-	// 同一动画的重叠通知按计数关闭
-	Combat->BeginComboWindowFromNotify(MontageA);
-	Combat->BeginComboWindowFromNotify(MontageA);
-	Combat->EndComboWindowFromNotify(MontageA);
+	// 同一动画的重叠 NotifyInstance 必须独立关闭。
+	Combat->BeginComboWindowFromNotify(MontageA, 101);
+	Combat->BeginComboWindowFromNotify(MontageA, 102);
+	Combat->EndComboWindowFromNotify(MontageA, 101);
 	TestTrue(TEXT("重叠窗口只结束一层时应保持激活"), Combat->IsCancelWindowActive(ComboWindow));
-	Combat->EndComboWindowFromNotify(MontageA);
+	Combat->EndComboWindowFromNotify(MontageA, 102);
 	TestFalse(TEXT("重叠窗口全部结束后应关闭"), Combat->IsCancelWindowActive(ComboWindow));
+
+	// 同 Montage 连续动作必须按 ActionSerial + NotifyInstance 隔离，旧 End 不得关闭新窗口。
+	Combat->NotifyActionStartedWithContext(ADGameplayTags::Ability_CommonAttack_1, UADGameplayAbility_AttackBase::StaticClass());
+	Combat->BeginComboWindowFromNotify(MontageA, 200);
+	Combat->NotifyActionStartedWithContext(ADGameplayTags::Ability_CommonAttack_2, UADGameplayAbility_AttackBase::StaticClass());
+	Combat->BeginComboWindowFromNotify(MontageA, 201);
+	Combat->EndComboWindowFromNotify(MontageA, 200);
+	TestTrue(TEXT("旧动作迟到 NotifyEnd 不得关闭新动作窗口"), Combat->IsCancelWindowActive(ComboWindow));
+	Combat->EndComboWindowFromNotify(MontageA, 201);
+	TestFalse(TEXT("新动作自己的 NotifyEnd 应关闭窗口"), Combat->IsCancelWindowActive(ComboWindow));
 
 	// 蓝图通用入口（无动画来源）与动画来源互不干扰
 	Combat->BeginCancelWindowByTag(ActionCancelWindow);
-	Combat->EndActionCancelWindowFromNotify(MontageA);
+	Combat->EndActionCancelWindowFromNotify(MontageA, 300);
 	TestTrue(TEXT("动画来源的 End 不得关闭无来源开启的窗口"), Combat->IsCancelWindowActive(ActionCancelWindow));
 	Combat->EndCancelWindowByTag(ActionCancelWindow);
 	TestFalse(TEXT("无来源 End 应关闭无来源开启的窗口"), Combat->IsCancelWindowActive(ActionCancelWindow));
@@ -569,12 +579,34 @@ bool FADCancelRuleMatrixTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("硬中断应取消当前动作"), Decision.bShouldCancelCurrentAction);
 	}
 
+	// 机制条件不满足时必须给出独立原因，不能伪装成窗口未开。
+	{
+		FADCombatCancelEvaluationSnapshot EvaluationSnapshot;
+		EvaluationSnapshot.CombatSnapshot = Combat->GetCombatSnapshot();
+		EvaluationSnapshot.bHasCurrentActionData = true;
+		FADCombatCancelRuleEvaluation& RuleEvaluation = EvaluationSnapshot.CancelRules.AddDefaulted_GetRef();
+		RuleEvaluation.Rule = DodgeRule;
+		RuleEvaluation.Rule.bRequiresWindow = false;
+		RuleEvaluation.bOwnerConditionsSatisfied = false;
+
+		FADCombatCancelRequest Request;
+		Request.InputTag = ADGameplayTags::Input_Dodge;
+		const FADCombatCancelDecision Decision = FADCombatCancelResolver::Evaluate(EvaluationSnapshot, Request);
+		TestFalse(TEXT("机制条件不满足时应拒绝取消"), Decision.bCanActivateTarget);
+		TestEqual(TEXT("失败原因应为 MechanicConditionsNotMet"), Decision.FailureReason,
+			EADCancelFailureReason::MechanicConditionsNotMet);
+	}
+
 	// R7 解析器直接接受不可变快照；组件入口必须与同一解析器给出相同结果。
 	{
 		FADCombatCancelEvaluationSnapshot EvaluationSnapshot;
 		EvaluationSnapshot.CombatSnapshot = Combat->GetCombatSnapshot();
 		EvaluationSnapshot.bHasCurrentActionData = true;
-		EvaluationSnapshot.CancelRules = TestActionData->CancelRules;
+		for (const FADCombatCancelRule& Rule : TestActionData->CancelRules)
+		{
+			FADCombatCancelRuleEvaluation& RuleEvaluation = EvaluationSnapshot.CancelRules.AddDefaulted_GetRef();
+			RuleEvaluation.Rule = Rule;
+		}
 
 		FADCombatCancelRequest Request;
 		Request.InputTag = ADGameplayTags::Input_Dodge;
@@ -596,46 +628,29 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 bool FADAbilityQueueBufferTest::RunTest(const FString& Parameters)
 {
 	UADAbilityQueueComponent* Queue = NewObject<UADAbilityQueueComponent>();
-	// Lifetime 为 0 表示不启用过期（测试环境无世界时钟）；过期行为由编辑器功能测试覆盖
-	Queue->BufferedInputLifetime = 0.0f;
+	Queue->BufferedInputLifetime = 0.35;
 
-	// 缓存 + 分发标记
-	Queue->BufferInputTagWithDispatch(ADGameplayTags::Input_Dodge, true, true);
-	TestTrue(TEXT("缓存后应存在可消费输入"), Queue->HasBufferedInput());
-	TestTrue(TEXT("应记录 DirectAbility 来源"), Queue->IsBufferedInputForDirectAbility());
-	TestTrue(TEXT("应记录高优先级标记"), Queue->IsBufferedInputHighPriority());
-	TestTrue(TEXT("读取应返回缓存标签"), Queue->GetBufferedInputTag().MatchesTagExact(ADGameplayTags::Input_Dodge));
+	const FADBufferedInputSnapshot First = Queue->BufferInputTag(ADGameplayTags::Input_Dodge, true, 10.0);
+	FADBufferedInputSnapshot Peeked;
+	TestTrue(TEXT("有效期内应能读取快照"), Queue->PeekFreshBufferedInput(Peeked, 10.35));
+	TestTrue(TEXT("快照应记录高优先级"), Peeked.bHighPriority);
+	TestEqual(TEXT("读取 Revision 应与写入一致"), Peeked.Revision, First.Revision);
+	TestFalse(TEXT("超过真实时间有效期后不得读取"), Queue->PeekFreshBufferedInput(Peeked, 10.3501));
 
-	// 覆盖语义：后写覆盖前写
-	Queue->BufferInputTagWithDispatch(ADGameplayTags::Input_Attack_Light, false, false);
-	TestTrue(TEXT("新输入应覆盖旧缓存"), Queue->GetBufferedInputTag().MatchesTagExact(ADGameplayTags::Input_Attack_Light));
-	TestFalse(TEXT("覆盖后 DirectAbility 标记应更新"), Queue->IsBufferedInputForDirectAbility());
-
-	// 执行边界必须只消费与当前意图匹配的输入；不匹配时保留缓存给其他 StateTree 分支。
-	FGameplayTag ConditionallyConsumed;
-	bool bConditionallyConsumedHighPriority = true;
-	TestFalse(
-		TEXT("不匹配的执行意图不得消费缓存"),
-		Queue->ConsumeBufferedInputIfMatches(ADGameplayTags::Input_Dodge, ConditionallyConsumed, bConditionallyConsumedHighPriority));
-	TestTrue(TEXT("不匹配后应保留原始缓存"), Queue->GetBufferedInputTag().MatchesTagExact(ADGameplayTags::Input_Attack_Light));
-	TestTrue(
-		TEXT("匹配的执行意图应消费缓存"),
-		Queue->ConsumeBufferedInputIfMatches(ADGameplayTags::Input_Attack_Light, ConditionallyConsumed, bConditionallyConsumedHighPriority));
-	TestTrue(TEXT("条件消费应返回缓存标签"), ConditionallyConsumed.MatchesTagExact(ADGameplayTags::Input_Attack_Light));
-	TestFalse(TEXT("条件消费后不应再有缓存"), Queue->HasBufferedInput());
-
-	// 普通消费仍保留给非 StateTree 调用方。
-	Queue->BufferInputTagWithDispatch(ADGameplayTags::Input_Attack_Light, false, false);
-	FGameplayTag Consumed;
-	TestTrue(TEXT("消费应成功"), Queue->ConsumeBufferedInput(Consumed));
-	TestTrue(TEXT("消费返回的标签应为缓存值"), Consumed.MatchesTagExact(ADGameplayTags::Input_Attack_Light));
+	// 后写覆盖前写，旧 Revision 不得清除新意图。
+	const FADBufferedInputSnapshot Second = Queue->BufferInputTag(ADGameplayTags::Input_Attack_Light, false, 11.0);
+	TestTrue(TEXT("覆盖应生成更大的 Revision"), Second.Revision > First.Revision);
+	TestFalse(TEXT("旧 Revision 不得消费新意图"), Queue->ConsumeBufferedInputIfRevisionMatches(First));
+	TestTrue(TEXT("旧 Revision 消费失败后新意图仍存在"), Queue->PeekFreshBufferedInput(Peeked, 11.1));
+	TestTrue(TEXT("保留的应为新输入"), Peeked.InputTag.MatchesTagExact(ADGameplayTags::Input_Attack_Light));
+	TestTrue(TEXT("匹配 Revision 应消费成功"), Queue->ConsumeBufferedInputIfRevisionMatches(Second));
 	TestFalse(TEXT("消费后不应再有缓存"), Queue->HasBufferedInput());
-	TestFalse(TEXT("消费后二次消费应失败"), Queue->ConsumeBufferedInput(Consumed));
 
-	// 无世界且启用过期时间时，缓存视为过期（记录当前保守行为）
-	UADAbilityQueueComponent* TimedQueue = NewObject<UADAbilityQueueComponent>();
-	TimedQueue->BufferInputTagWithDispatch(ADGameplayTags::Input_Dodge, false, false);
-	TestFalse(TEXT("无世界时钟且启用过期的缓存应视为不新鲜"), TimedQueue->HasBufferedInput());
+	// Lifetime=0 保持兼容语义：不过期。
+	Queue->BufferedInputLifetime = 0.0;
+	const FADBufferedInputSnapshot Infinite = Queue->BufferInputTag(ADGameplayTags::Input_Attack_Light, false, 20.0);
+	TestTrue(TEXT("零有效期配置应表示不过期"), Queue->PeekFreshBufferedInput(Peeked, 2000.0));
+	TestTrue(TEXT("不过期快照仍可精确消费"), Queue->ConsumeBufferedInputIfRevisionMatches(Infinite));
 
 	return true;
 }

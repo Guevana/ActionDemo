@@ -19,8 +19,7 @@ enum class EADCombatAbilityFailureReason : uint8
 	CancelRuleRejected,
 	AerialHandoffRejected,
 	EngineActivationRejected,
-	AttackActivationFailed,
-	BufferedInputConsumeFailed
+	AttackActivationFailed
 };
 
 struct ACTIONDEMO_API FADCombatAbilityExecutionResult

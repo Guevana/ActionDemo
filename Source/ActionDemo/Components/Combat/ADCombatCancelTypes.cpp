@@ -51,8 +51,10 @@ FADCombatCancelDecision FADCombatCancelResolver::Evaluate(
 
 	bool bFoundMatchingRule = false;
 	bool bFoundRuleInTimeRange = false;
-	for (const FADCombatCancelRule& Rule : Snapshot.CancelRules)
+	bool bFoundRuleWithSatisfiedMechanicConditions = false;
+	for (const FADCombatCancelRuleEvaluation& RuleEvaluation : Snapshot.CancelRules)
 	{
+		const FADCombatCancelRule& Rule = RuleEvaluation.Rule;
 		if (!DoesCancelRuleMatchRequest(Rule, Request))
 		{
 			continue;
@@ -66,6 +68,12 @@ FADCombatCancelDecision FADCombatCancelResolver::Evaluate(
 		}
 
 		bFoundRuleInTimeRange = true;
+		if (!RuleEvaluation.bOwnerConditionsSatisfied)
+		{
+			continue;
+		}
+
+		bFoundRuleWithSatisfiedMechanicConditions = true;
 		const bool bWindowSatisfied = !Rule.bRequiresWindow ||
 			(Rule.RequiredWindowTag.IsValid()
 				? Snapshot.CombatSnapshot.IsCancelWindowActive(Rule.RequiredWindowTag)
@@ -82,9 +90,22 @@ FADCombatCancelDecision FADCombatCancelResolver::Evaluate(
 		return Decision;
 	}
 
-	Decision.FailureReason = bFoundMatchingRule
-		? (bFoundRuleInTimeRange ? EADCancelFailureReason::WindowNotOpen : EADCancelFailureReason::OutsideActionTimeRange)
-		: EADCancelFailureReason::NoMatchingRule;
+	if (!bFoundMatchingRule)
+	{
+		Decision.FailureReason = EADCancelFailureReason::NoMatchingRule;
+	}
+	else if (!bFoundRuleInTimeRange)
+	{
+		Decision.FailureReason = EADCancelFailureReason::OutsideActionTimeRange;
+	}
+	else if (!bFoundRuleWithSatisfiedMechanicConditions)
+	{
+		Decision.FailureReason = EADCancelFailureReason::MechanicConditionsNotMet;
+	}
+	else
+	{
+		Decision.FailureReason = EADCancelFailureReason::WindowNotOpen;
+	}
 	return Decision;
 }
 

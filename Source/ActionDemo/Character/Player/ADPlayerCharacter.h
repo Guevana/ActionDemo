@@ -64,10 +64,6 @@ protected:
 	UFUNCTION()
 	void HandleComboWindowOpened();
 
-	/** 任意取消窗口开启时，重试仍然有效的 DirectAbility 预输入。 */
-	UFUNCTION()
-	void HandleTaggedCancelWindowOpened(FGameplayTag WindowTag);
-
 	/** Gameplay Camera System 相机组件，替代 SpringArm + Camera。 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ActionDemo|Camera")
 	TObjectPtr<UGameplayCameraComponent> CameraComponent;

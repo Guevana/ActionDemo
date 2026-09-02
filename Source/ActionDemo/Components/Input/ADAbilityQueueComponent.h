@@ -5,11 +5,29 @@
 #include "GameplayTagContainer.h"
 #include "ADAbilityQueueComponent.generated.h"
 
-/**
- * 输入缓冲与 Ability 排队组件。
- * 当前先提供最小化缓存能力，后续补充时间窗与优先级策略。
- */
-UCLASS(ClassGroup=(ActionDemo), BlueprintType, Blueprintable, meta=(BlueprintSpawnableComponent))
+/** 一次可被精确校验和消费的 StateTree 预输入快照。 */
+USTRUCT(BlueprintType)
+struct ACTIONDEMO_API FADBufferedInputSnapshot
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Input")
+	FGameplayTag InputTag;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Input")
+	bool bHighPriority = false;
+
+	uint64 Revision = 0;
+
+	/** 写入时的单调真实时间，不受 World Time Dilation 影响。 */
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Input")
+	double BufferedAtSeconds = 0.0;
+
+	bool IsValid() const { return InputTag.IsValid() && Revision != 0; }
+};
+
+/** StateTree 预输入事实源：只保存最新意图，DirectAbility 不进入此组件。 */
+UCLASS(ClassGroup=(ActionDemo), meta=(BlueprintSpawnableComponent))
 class ACTIONDEMO_API UADAbilityQueueComponent : public UActorComponent
 {
 	GENERATED_BODY()
@@ -17,63 +35,34 @@ class ACTIONDEMO_API UADAbilityQueueComponent : public UActorComponent
 public:
 	UADAbilityQueueComponent();
 
-	/** 最近一次缓存的输入标签。 */
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Input")
-	FGameplayTag BufferedInputTag;
+	/** 有效期小于等于零表示不过期。 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ActionDemo|Input", meta = (ClampMin = "0.0"))
+	double BufferedInputLifetime = 0.35;
 
-	/** 输入缓冲有效时间，超过该时间的预输入不会继续触发连段。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input", meta = (ClampMin = "0.0"))
-	float BufferedInputLifetime = 0.35f;
+	/** 覆盖旧意图并返回新快照。负时间表示使用当前单调时间。 */
+	FADBufferedInputSnapshot BufferInputTag(
+		const FGameplayTag& InputTag,
+		bool bHighPriorityCancelInput = false,
+		double CurrentTimeSeconds = -1.0);
 
-	/** 缓存当前输入，并记录是否应作为 DirectAbility 重试。 */
-	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Input")
-	void BufferInputTagWithDispatch(const FGameplayTag& InputTag, bool bDirectAbility, bool bHighPriorityCancelInput);
+	/** 读取仍在有效期内的最新意图。 */
+	bool PeekFreshBufferedInput(
+		FADBufferedInputSnapshot& OutSnapshot,
+		double CurrentTimeSeconds = -1.0) const;
 
-	/** 清空当前输入缓存。 */
+	/** 仅当 Tag 与 Revision 均匹配时消费，绝不清除激活期间写入的新意图。 */
+	bool ConsumeBufferedInputIfRevisionMatches(const FADBufferedInputSnapshot& ExpectedSnapshot);
+
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Input")
 	void ClearBufferedInput();
 
-	/** 读取当前缓存输入。 */
-	UFUNCTION(BlueprintPure, Category = "ActionDemo|Input")
-	FGameplayTag GetBufferedInputTag() const;
-
-	/** 当前缓存是否应通过 DirectAbility 入口重试。 */
-	UFUNCTION(BlueprintPure, Category = "ActionDemo|Input")
-	bool IsBufferedInputForDirectAbility() const;
-
-	/** 当前缓存是否以高优先级取消输入重试。 */
-	UFUNCTION(BlueprintPure, Category = "ActionDemo|Input")
-	bool IsBufferedInputHighPriority() const;
-
-	/** 是否存在可消费的输入缓存。 */
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Input")
 	bool HasBufferedInput() const;
 
-	/** 当前缓存是否仍在有效时间内。 */
-	UFUNCTION(BlueprintPure, Category = "ActionDemo|Input")
-	bool IsBufferedInputFresh() const;
+private:
+	static double ResolveMonotonicTime(double CurrentTimeSeconds);
+	bool IsSnapshotFresh(const FADBufferedInputSnapshot& Snapshot, double CurrentTimeSeconds) const;
 
-	/** 读取并消费当前输入缓存。 */
-	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Input")
-	bool ConsumeBufferedInput(FGameplayTag& OutInputTag);
-
-	/**
-	 * 在执行边界原子地校验并消费预输入。
-	 * 标签不匹配时保留缓存，避免 StateTree 分支竞争时误丢其他动作输入。
-	 */
-	bool ConsumeBufferedInputIfMatches(
-		const FGameplayTag& ExpectedInputTag,
-		FGameplayTag& OutInputTag,
-		bool& bOutHighPriorityCancelInput);
-
-protected:
-	/** 最近一次写入输入缓存的世界时间。 */
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Input")
-	float BufferedInputTime = -1.0f;
-
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Input")
-	bool bBufferedInputDirectAbility = false;
-
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Input")
-	bool bBufferedInputHighPriority = false;
+	FADBufferedInputSnapshot BufferedInput;
+	uint64 NextRevision = 0;
 };

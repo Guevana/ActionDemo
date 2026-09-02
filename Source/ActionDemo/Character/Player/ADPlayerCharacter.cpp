@@ -33,7 +33,6 @@ void AADPlayerCharacter::BeginPlay()
 	if (GetCombatComponent() != nullptr)
 	{
 		GetCombatComponent()->OnComboWindowOpened.AddDynamic(this, &AADPlayerCharacter::HandleComboWindowOpened);
-		GetCombatComponent()->OnTaggedCancelWindowOpened.AddDynamic(this, &AADPlayerCharacter::HandleTaggedCancelWindowOpened);
 	}
 }
 
@@ -49,6 +48,10 @@ void AADPlayerCharacter::PossessedBy(AController* NewController)
 
 void AADPlayerCharacter::UnPossessed()
 {
+	if (GetAbilityQueueComponent() != nullptr)
+	{
+		GetAbilityQueueComponent()->ClearBufferedInput();
+	}
 	if (CombatSequenceComponent != nullptr)
 	{
 		CombatSequenceComponent->ResetCombatSequence(false);
@@ -130,13 +133,5 @@ void AADPlayerCharacter::HandleComboWindowOpened()
 	if (AADPlayerController* PlayerController = Cast<AADPlayerController>(GetController()))
 	{
 		PlayerController->TryResendBufferedStateTreeInput();
-	}
-}
-
-void AADPlayerCharacter::HandleTaggedCancelWindowOpened(FGameplayTag WindowTag)
-{
-	if (AADPlayerController* PlayerController = Cast<AADPlayerController>(GetController()))
-	{
-		PlayerController->TryRetryBufferedDirectAbilityInput();
 	}
 }

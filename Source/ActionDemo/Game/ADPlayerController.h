@@ -138,11 +138,8 @@ protected:
 	bool IsValidLockOnMovementTarget(const AActor* TargetActor) const;
 
 public:
-	/** 连段窗口开启时重发仍有效的非 DirectAbility 缓冲输入到 StateTree；输入分发语义统一归 Controller。 */
+	/** 连段窗口开启时重发仍有效的 StateTree 预输入；输入分发语义统一归 Controller。 */
 	bool TryResendBufferedStateTreeInput();
-
-	/** 取消窗口开启时按缓冲配置重试 DirectAbility 输入。 */
-	bool TryRetryBufferedDirectAbilityInput();
 
 protected:
 	UADInputConfigData* GetResolvedInputConfig() const;

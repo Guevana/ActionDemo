@@ -10,9 +10,15 @@ documents:
       - Source/ActionDemo/Components/Audio
       - Source/ActionDemo/Components/Camera
       - Source/ActionDemo/Components/Combat
+      - Source/ActionDemo/Components/Input
       - Source/ActionDemo/Components/VFX
+      - Source/ActionDemo/Character/Player
       - Source/ActionDemo/Character/Enemy
+      - Source/ActionDemo/Input/Data
+      - Source/ActionDemo/Tree/StateTree/Conditions/ADStateTreeCondition_BufferedInputMatchesTag.cpp
+      - Source/ActionDemo/Tree/StateTree/Evaluators/ADStateTreeEvaluator_CombatSnapshot.cpp
       - Source/ActionDemo/Tree/StateTree/Evaluators/ADStateTreeEvaluator_EnemyCombatSnapshot.cpp
+      - Source/ActionDemo/Tree/StateTree/Tasks/ADStateTreeTask_PlayCombatAbility.cpp
       - Source/ActionDemo/Tree/StateTree/Tasks/ADStateTreeTask_WaitEnemyHitReactionMode.cpp
       - Source/ActionDemo/Tree/StateTree/Conditions/ADStateTreeCondition_EnemyHitReactionMode.cpp
       - Source/ActionDemo/Game/ADPlayerController.cpp
@@ -83,7 +89,7 @@ critical_asset_paths:
   - Content/ActionDemo/Characters/Shared/Blueprints/BP_PlayerCharacterBase.uasset
   - Content/ActionDemo/Characters/Feixue/Blueprints/BP_Feixue.uasset
   - Content/ActionDemo/Characters/Feixue/Blueprints/ABP_Feixue.uasset
-  - Content/ActionDemo/Characters/Feixue/GAS/DA_FeixueConfig.uasset
+  - Content/ActionDemo/Characters/Feixue/DA_FeixueConfig.uasset
   - Content/ActionDemo/Characters/Feixue/GAS/GA_Feixue_Dodge.uasset
   - Content/ActionDemo/Characters/Feixue/GAS/DA_Feixue_CommonSkill.uasset
   - Content/ActionDemo/Characters/Feixue/Animations/Montages/AM_Feixue_Attack04Pro.uasset

@@ -13,6 +13,9 @@ class ACTIONDEMO_API UADStateTreeCondition_BufferedInputMatchesTag : public USta
 {
 	GENERATED_BODY()
 
+public:
+	FGameplayTag GetExpectedInputTag() const { return ExpectedInputTag; }
+
 protected:
 	virtual bool TestCondition(FStateTreeExecutionContext& Context) const override;
 

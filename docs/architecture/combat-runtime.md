@@ -6,14 +6,14 @@
 
 `AADPlayerController` 从当前玩家 `CharacterDefinition` 读取 `UADInputConfigData` 并注入 MappingContext；换 Pawn 时只移除自身上一个 Definition 注入的映射和战斗绑定，再写入新配置。Move/Look 由 Controller 自身属性绑定，战斗输入统一经 `Ability_HandleConfiguredCombatInput` 按绑定的 `DispatchMode` 分发：
 
-- **BufferedStateTree**（连段类输入，如轻攻击）：写入 `AbilityQueueComponent`（默认 0.35s 有效期）并发送 StateTree 事件。
-- **DirectAbility**（即时输入，如闪避/锁敌）：ASC 先做取消规则判定再激活；失败且绑定配置了 `bBufferIfCancelRejected` 时缓冲，等窗口开启后由 Controller 的 `TryRetryBufferedDirectAbilityInput()` 重试。
+- **BufferedStateTree**（连段类输入，如轻攻击）：写入 `AbilityQueueComponent` 的单槽最新意图（默认按单调真实时间保留 0.35s）并发送 StateTree 事件；新输入覆盖旧输入并生成新 Revision。
+- **DirectAbility**（即时输入，如 Dodge、Jump、Sprint）：立即交给 ASC；激活失败直接丢弃，不进入缓冲或窗口重试。Dodge、Jump 在按下时激活，Sprint 在按住时激活、松开时取消。
 
-连段窗口开启时，`AADPlayerCharacter` 只把时机转发给 Controller 的 `TryResendBufferedStateTreeInput()` 重发缓冲输入——分发语义全部集中在 Controller。
+连段窗口开启时，`AADPlayerCharacter` 只把时机转发给 Controller 的 `TryResendBufferedStateTreeInput()`；事件只负责唤醒 StateTree，真实意图始终以组件的 Fresh Snapshot 为准。死亡后 Controller 拒绝新缓冲，死亡、UnPossess、换 Pawn 与 EndPlay 都会清空旧意图。
 
 ## 轻攻击连段
 
-`Input.Attack.Light` 进缓冲 → StateTree 用 `BufferedInputMatchesTag` + `CombatCurrentAction(In Combo Window)` 条件选择下一段 → `UADStateTreeTask_PlayCombatAbility` 仅提出 `(ActionTag, InputTag)` 意图 → `CombatComponent` 的执行边界校验并在激活成功后消费匹配输入。前提：当前动作的 `ActionData.CancelRules` 显式配置了"轻攻击 + `Window.Combo`"规则。
+`Input.Attack.Light` 进缓冲 → StateTree 用 `BufferedInputMatchesTag` + `CombatCurrentAction(In Combo Window)` 条件选择下一段 → `UADStateTreeTask_PlayCombatAbility` 提出 `(ActionTag, ConsumedInputTag)` 意图 → `CombatComponent` 在执行前捕获 Fresh Snapshot，并仅在激活成功后按 Revision 精确消费。若激活期间产生了新输入，旧 Revision 消费失败但本次激活仍返回成功，新意图保留给下一次路由。前提：当前动作的 `ActionData.CancelRules` 显式配置了"轻攻击 + `Window.Combo`"规则。
 
 调试时，该任务通过结构化执行结果保留从输入缓冲、ASC 预检、取消规则、空战入口到 `UADGameplayAbility_AttackBase` 启动阶段的拒绝原因。`FailureReason` 与 `RuntimeDiagnostic` 是任务实例属性，会由 StateTree 自身的 Task Trace 序列化进 Rewind Debugger 的 `OnTaskCompleted` / `OnTicked` 事件；任务同时用 `SET_NODE_CUSTOM_TRACE_TEXT` 把变化原因追加为节点调试文本，因此可直接在 StateTree 事件栈展开查看。后者也用于暴露 Montage 已播完但缺少 `AD Attack Finished` 等异步故障。普通 Output Log 同时使用 `LogActionDemo` 输出相同上下文。
 
@@ -81,9 +81,9 @@ Burst 形态首期机制同样由 Feixue AttributeSet 与即时 GE 驱动：
 
 ## 取消判定
 
-输入或 StateTree 要激活声明了 `bRequiresActionCancelRule` 的 Ability 时，ASC 构造取消请求交给 `CombatComponent::EvaluateCancelRequest()`。组件将当前动作、窗口与经过时间复制为 `FADCombatSnapshot`，再由无状态 `FADCombatCancelResolver` 按当前动作 `CancelRules` 匹配【输入/目标 Ability】→【动作时间范围】→【窗口开启或高优先级绕过】。通过则先取消旧攻击（可带淡出覆盖）再激活目标。取消旧攻击前，ASC 会先对目标做一次 `CanCommitAbility` 只读预检（冷却/消耗，与引擎 `CommitCheck` 同源），预检不通过即拒绝且不取消旧动作，避免"先取消、随后 Commit 失败"导致旧动作被白白取消。锁敌等不占动作所有权的 Ability 不受阻塞；受击/死亡走 `bForceCancel` 硬中断。
+输入或 StateTree 要激活声明了 `bRequiresActionCancelRule` 的 Ability 时，ASC 构造取消请求交给 `CombatComponent::EvaluateCancelRequest()`。组件将当前动作、窗口与经过时间复制为 `FADCombatSnapshot`，并由当前动作所有者 ASC 预先评估每条规则的 `OwnerConditions`；无效或不满足的条件都拒绝并返回 `MechanicConditionsNotMet`。随后无状态 `FADCombatCancelResolver` 按当前动作 `CancelRules` 匹配【输入/目标 Ability】→【动作时间范围】→【OwnerConditions】→【窗口开启或高优先级绕过】。通过则先取消旧攻击（可带淡出覆盖）再激活目标。取消旧攻击前，ASC 会先对目标做一次 `CanCommitAbility` 只读预检（冷却/消耗，与引擎 `CommitCheck` 同源），预检不通过即拒绝且不取消旧动作，避免"先取消、随后 Commit 失败"导致旧动作被白白取消。锁敌等不占动作所有权的 Ability 不受阻塞；受击/死亡走 `bForceCancel` 硬中断。
 
-窗口计数按"窗口标签 + 来源动画"隔离：被打断旧 Montage 的迟到 NotifyEnd 不会关掉新动作的窗口。
+通知窗口按"窗口标签 + 当前 Action Serial + Notify Instance ID"隔离，并校验来源动画；同一 Montage 的连续动作、同动作内重叠通知和 Reset 后迟到 NotifyEnd 都不能关闭新窗口。手工 `Begin/EndCancelWindowByTag` 使用独立引用计数，不与通知实例混用。
 
 ## 命中到伤害
 
@@ -102,7 +102,7 @@ CommonMelee 的 `UADEnemyHitReactionComponent` 是受击流程唯一运行时所
 
 ## 闪避
 
-`Input.Dodge` 直接激活 `UADGameplayAbility_Dodge`；能否打断当前攻击由当前攻击的 `CancelRules` 决定。激活时优先从 `PendingMovementInputVector` 捕获方向；若该输入已在本帧被 CharacterMovement 消费，则回退到 `LastMovementInputVector`。有输入则转向输入方向并选普通前向 Montage，两者都为空才保持朝向并选普通后向 Montage。Ability 维护 `Status.Invincible` 与 `State.Dodge.Perfect` 两个独立计时窗口；实际命中候选在伤害请求前命中 Perfect 窗口时，`CombatComponent` 改发 `Event.Defense.PerfectDodge` 并停止普通命中链，Dodge 校验事件标签、当前 Avatar、来源动作与仍有效的窗口后，按激活时冻结的方向把当前 Montage 提升为完美前向或后向类型。提升不重新 Commit、不改变朝向，也不重启两个窗口；同一次 Dodge 只切换和回调一次，后续命中仍按窗口规则免伤。
+`Input.Dodge` 直接激活 `UADGameplayAbility_Dodge`；能否打断当前攻击由当前攻击的 `CancelRules` 决定。Feixue 的 BurstAttack 1–5 不依赖动画窗口，其 Dodge 规则要求当前动作所有者 `Chill < 100`；`Chill >= 100` 时该规则返回 `MechanicConditionsNotMet`，现有 BurstAttack→SpAttack1 规则与 SpAttack1 的 `BurstStyle + Chill >= 100` 激活条件继续生效。该限制只作用于已有攻击动作，空闲态不增加 Shift 仲裁。激活时优先从 `PendingMovementInputVector` 捕获方向；若该输入已在本帧被 CharacterMovement 消费，则回退到 `LastMovementInputVector`。有输入则转向输入方向并选普通前向 Montage，两者都为空才保持朝向并选普通后向 Montage。Ability 维护 `Status.Invincible` 与 `State.Dodge.Perfect` 两个独立计时窗口；实际命中候选在伤害请求前命中 Perfect 窗口时，`CombatComponent` 改发 `Event.Defense.PerfectDodge` 并停止普通命中链，Dodge 校验事件标签、当前 Avatar、来源动作与仍有效的窗口后，按激活时冻结的方向把当前 Montage 提升为完美前向或后向类型。提升不重新 Commit、不改变朝向，也不重启两个窗口；同一次 Dodge 只切换和回调一次，后续命中仍按窗口规则免伤。
 
 四类闪避 Montage 都以 `AD Dodge Finished` 标记闪避段与站定段的分界。运行中提升时先终止旧 Montage Task 的委托，再由完美 Montage 重新持有完成生命周期；旧 Montage 的迟到通知会因来源不匹配被忽略。通知时有移动输入则淡出并衔接移动，无输入则继续播放站定段；站定期间首次出现移动输入也会立即退出，完整播放则在 Montage 自然结束时结束 Ability。Montage 未经过该通知便播完时记 Error 并保持 Ability 活跃，避免错误时机被静默接受。
 

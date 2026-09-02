@@ -57,10 +57,6 @@ struct FADAbilityInputBinding
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input|Cancel")
 	bool bHighPriorityCancelInput = false;
 
-	/** 取消规则暂时拒绝时，是否把该输入缓冲到下一次相关窗口开启。 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input|Cancel")
-	bool bBufferIfCancelRejected = false;
-
 	/** 按住式动作：松开输入时取消由同一 InputTag 激活的 Ability（如疾跑）。仅 DirectAbility 生效。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input|Hold")
 	bool bCancelAbilityOnRelease = false;

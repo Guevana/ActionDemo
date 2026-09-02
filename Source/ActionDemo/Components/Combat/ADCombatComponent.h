@@ -15,7 +15,6 @@ class AADCharacterBase;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADCombatHitConfirmedSignature, const FADCombatHitEventData&, HitData);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FADComboWindowOpenedSignature);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADTaggedCancelWindowOpenedSignature, FGameplayTag, WindowTag);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FADCombatActionEndedNativeSignature, FGameplayTag, int32);
 
 /**
@@ -40,10 +39,6 @@ public:
 	/** 连段窗口从关闭切换到开启时广播，用于驱动连段预输入消费。 */
 	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Combat")
 	FADComboWindowOpenedSignature OnComboWindowOpened;
-
-	/** 任意窗口从关闭切换到开启时广播，用于驱动 DirectAbility 预输入重试。 */
-	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Combat")
-	FADTaggedCancelWindowOpenedSignature OnTaggedCancelWindowOpened;
 
 	/** 标记一个动作开始执行，并返回本次动作实例编号。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
@@ -76,21 +71,21 @@ public:
 		const FGameplayTag& SourceInputTag = FGameplayTag(),
 		bool bHighPriorityCancelInput = false);
 
-	/** 由 AD Combo Window 动画通知状态驱动连段窗口开启；SourceAnimation 用于隔离不同 Montage 的窗口计数。 */
+	/** 由 AD Combo Window 动画通知状态驱动连段窗口开启。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
-	void BeginComboWindowFromNotify(UAnimSequenceBase* SourceAnimation = nullptr);
+	void BeginComboWindowFromNotify(UAnimSequenceBase* SourceAnimation, int32 NotifyInstanceId);
 
 	/** 由 AD Combo Window 动画通知状态驱动连段窗口关闭。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
-	void EndComboWindowFromNotify(UAnimSequenceBase* SourceAnimation = nullptr);
+	void EndComboWindowFromNotify(UAnimSequenceBase* SourceAnimation, int32 NotifyInstanceId);
 
 	/** 由 AD Action Cancel Window 动画通知状态驱动动作取消窗口开启。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
-	void BeginActionCancelWindowFromNotify(UAnimSequenceBase* SourceAnimation = nullptr);
+	void BeginActionCancelWindowFromNotify(UAnimSequenceBase* SourceAnimation, int32 NotifyInstanceId);
 
 	/** 由 AD Action Cancel Window 动画通知状态驱动动作取消窗口关闭。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
-	void EndActionCancelWindowFromNotify(UAnimSequenceBase* SourceAnimation = nullptr);
+	void EndActionCancelWindowFromNotify(UAnimSequenceBase* SourceAnimation, int32 NotifyInstanceId);
 
 	/** 开启指定窗口。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
@@ -141,9 +136,9 @@ public:
 	void FillHitDataFromCurrentAction(FADCombatHitEventData& HitData) const;
 
 protected:
-	void BeginCancelWindowInternal(FGameplayTag WindowTag, UAnimSequenceBase* SourceAnimation);
+	void BeginCancelWindowFromNotifyInternal(FGameplayTag WindowTag, UAnimSequenceBase* SourceAnimation, int32 NotifyInstanceId);
 
-	void EndCancelWindowInternal(FGameplayTag WindowTag, UAnimSequenceBase* SourceAnimation);
+	void EndCancelWindowFromNotifyInternal(FGameplayTag WindowTag, UAnimSequenceBase* SourceAnimation, int32 NotifyInstanceId);
 
 	bool IsAnyCancelWindowActive() const;
 
@@ -164,8 +159,18 @@ protected:
 
 	void SendPerfectDodgeGameplayEvent(const FADCombatHitEventData& HitData) const;
 
-	/** 当前通知状态层级计数：按窗口标签 + 来源动画分别计数，重叠通知不会误关窗口，被打断旧 Montage 的迟到 NotifyEnd 也不会误减当前动作的窗口计数。 */
-	TMap<FGameplayTag, TMap<TObjectKey<UAnimSequenceBase>, int32>> CancelWindowNotifyCounts;
+	struct FCancelWindowNotifyInstance
+	{
+		int32 ActionSerial = INDEX_NONE;
+		TObjectKey<UAnimSequenceBase> SourceAnimation;
+		int32 RefCount = 0;
+	};
+
+	/** NotifyInstanceId 是运行时唯一身份；ActionSerial 与动画只用于来源校验和诊断。 */
+	TMap<FGameplayTag, TMap<int32, FCancelWindowNotifyInstance>> CancelWindowNotifyInstances;
+
+	/** 非动画调用方的窗口引用计数，与 Notify 实例完全隔离。 */
+	TMap<FGameplayTag, int32> ManualCancelWindowCounts;
 
 	/** 下一次取消当前动作时使用的 Montage 淡出覆盖值。 */
 	float PendingCancelBlendOutOverride = -1.0f;

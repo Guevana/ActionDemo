@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AbilitySystem/Abilities/ADAbilityMechanicTypes.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
 #include "GameplayTagContainer.h"
 #include "Templates/SubclassOf.h"
@@ -13,6 +14,7 @@ enum class EADCancelFailureReason : uint8
 	NoActiveAction,
 	NoCurrentActionData,
 	NoMatchingRule,
+	MechanicConditionsNotMet,
 	WindowNotOpen,
 	OutsideActionTimeRange
 };
@@ -27,7 +29,7 @@ struct FADCombatCancelRule
 {
 	GENERATED_BODY()
 
-	FADCombatCancelRule();
+	ACTIONDEMO_API FADCombatCancelRule();
 
 	/** 匹配的输入标签；为空时不按输入匹配。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Cancel")
@@ -40,6 +42,10 @@ struct FADCombatCancelRule
 	/** 匹配的目标 Ability 类；为空时不按类匹配。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Cancel")
 	TSubclassOf<UADGameplayAbility> TargetAbilityClass;
+
+	/** 当前动作所有者必须满足的机制条件；为空时不增加限制。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Cancel")
+	FADAbilityConditionSet OwnerConditions;
 
 	/** 是否需要指定窗口开启。关闭后表示只要匹配规则即可取消。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Cancel")
@@ -160,10 +166,16 @@ struct FADCombatSnapshot
 /**
  * 取消解析所需的不可变输入。规则从当前 ActionData 复制进来，解析器不接触 World、组件或资产 UObject。
  */
+struct FADCombatCancelRuleEvaluation
+{
+	FADCombatCancelRule Rule;
+	bool bOwnerConditionsSatisfied = true;
+};
+
 struct FADCombatCancelEvaluationSnapshot
 {
 	FADCombatSnapshot CombatSnapshot;
-	TArray<FADCombatCancelRule> CancelRules;
+	TArray<FADCombatCancelRuleEvaluation> CancelRules;
 	bool bHasCurrentActionData = false;
 };
 

@@ -24,6 +24,8 @@ public class ActionDemoEditor : ModuleRules
 			"MovieSceneTracks",
 			"Slate",
 			"SlateCore",
+			"StateTreeModule",
+			"StateTreeEditorModule",
 			"ToolMenus",
 			"UnrealEd"
 		});

@@ -43,6 +43,14 @@ void AADPlayerController::BeginPlay()
 
 void AADPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (AADPlayerCharacter* PlayerCharacter = GetControlledPlayerCharacter())
+	{
+		if (UADAbilityQueueComponent* Queue = PlayerCharacter->GetAbilityQueueComponent())
+		{
+			Queue->ClearBufferedInput();
+		}
+	}
+	ResetConfiguredInputMappings();
 	ShutdownCombatUI();
 	Super::EndPlay(EndPlayReason);
 }
@@ -50,6 +58,13 @@ void AADPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AADPlayerController::SetPawn(APawn* InPawn)
 {
 	APawn* PreviousPawn = GetPawn();
+	if (AADPlayerCharacter* PreviousPlayerCharacter = Cast<AADPlayerCharacter>(PreviousPawn))
+	{
+		if (UADAbilityQueueComponent* Queue = PreviousPlayerCharacter->GetAbilityQueueComponent())
+		{
+			Queue->ClearBufferedInput();
+		}
+	}
 	Super::SetPawn(InPawn);
 
 	// 输入绑定与 MappingContext 属于 Controller 生命周期，换 Pawn 不需要重绑。
@@ -281,7 +296,7 @@ void AADPlayerController::Ability_HandleConfiguredCombatInput(
 
 	const FADAbilityInputBinding* Binding = FindInputBindingByAction(SourceAction);
 	AADPlayerCharacter* PlayerCharacter = GetControlledPlayerCharacter();
-	if (Binding == nullptr || !Binding->InputTag.IsValid() || PlayerCharacter == nullptr)
+	if (Binding == nullptr || !Binding->InputTag.IsValid() || PlayerCharacter == nullptr || PlayerCharacter->IsDead())
 	{
 		return;
 	}
@@ -291,7 +306,7 @@ void AADPlayerController::Ability_HandleConfiguredCombatInput(
 	case EADInputDispatchMode::BufferedStateTree:
 		if (PlayerCharacter->GetAbilityQueueComponent() != nullptr)
 		{
-			PlayerCharacter->GetAbilityQueueComponent()->BufferInputTagWithDispatch(Binding->InputTag, false, Binding->bHighPriorityCancelInput);
+			PlayerCharacter->GetAbilityQueueComponent()->BufferInputTag(Binding->InputTag, Binding->bHighPriorityCancelInput);
 		}
 
 		if (UStateTreeComponent* CombatStateTreeComponent = PlayerCharacter->GetCombatStateTreeComponent())
@@ -307,16 +322,9 @@ void AADPlayerController::Ability_HandleConfiguredCombatInput(
 	default:
 		if (PlayerCharacter->GetADAbilitySystemComponent() != nullptr)
 		{
-			const bool bActivated = PlayerCharacter->GetADAbilitySystemComponent()->TryActivateAbilityByInputTag(
+			PlayerCharacter->GetADAbilitySystemComponent()->TryActivateAbilityByInputTag(
 				Binding->InputTag,
 				Binding->bHighPriorityCancelInput);
-			if (!bActivated && Binding->bBufferIfCancelRejected && PlayerCharacter->GetAbilityQueueComponent() != nullptr)
-			{
-				PlayerCharacter->GetAbilityQueueComponent()->BufferInputTagWithDispatch(
-					Binding->InputTag,
-					true,
-					Binding->bHighPriorityCancelInput);
-			}
 		}
 		break;
 	}
@@ -335,7 +343,8 @@ void AADPlayerController::Ability_HandleConfiguredCombatInputReleased(
 
 	const FADAbilityInputBinding* Binding = FindInputBindingByAction(SourceAction);
 	AADPlayerCharacter* PlayerCharacter = GetControlledPlayerCharacter();
-	if (Binding == nullptr || !Binding->bCancelAbilityOnRelease || !Binding->InputTag.IsValid() || PlayerCharacter == nullptr)
+	if (Binding == nullptr || !Binding->bCancelAbilityOnRelease || !Binding->InputTag.IsValid()
+		|| PlayerCharacter == nullptr || PlayerCharacter->IsDead())
 	{
 		return;
 	}
@@ -361,45 +370,10 @@ bool AADPlayerController::TryResendBufferedStateTreeInput()
 		return false;
 	}
 
-	if (QueueComponent->IsBufferedInputForDirectAbility())
+	FADBufferedInputSnapshot Snapshot;
+	if (QueueComponent->PeekFreshBufferedInput(Snapshot))
 	{
-		return false;
-	}
-
-	const FGameplayTag BufferedInputTag = QueueComponent->GetBufferedInputTag();
-	if (QueueComponent->HasBufferedInput() && BufferedInputTag.IsValid())
-	{
-		CombatStateTreeComponent->SendStateTreeEvent(BufferedInputTag);
-		return true;
-	}
-
-	return false;
-}
-
-bool AADPlayerController::TryRetryBufferedDirectAbilityInput()
-{
-	AADPlayerCharacter* PlayerCharacter = GetControlledPlayerCharacter();
-	if (PlayerCharacter == nullptr)
-	{
-		return false;
-	}
-
-	UADAbilityQueueComponent* QueueComponent = PlayerCharacter->GetAbilityQueueComponent();
-	UADAbilitySystemComponent* ASC = PlayerCharacter->GetADAbilitySystemComponent();
-	if (QueueComponent == nullptr || ASC == nullptr || !QueueComponent->IsBufferedInputForDirectAbility())
-	{
-		return false;
-	}
-
-	const FGameplayTag BufferedInputTag = QueueComponent->GetBufferedInputTag();
-	if (!BufferedInputTag.IsValid())
-	{
-		return false;
-	}
-
-	if (ASC->TryActivateAbilityByInputTag(BufferedInputTag, QueueComponent->IsBufferedInputHighPriority()))
-	{
-		QueueComponent->ClearBufferedInput();
+		CombatStateTreeComponent->SendStateTreeEvent(Snapshot.InputTag);
 		return true;
 	}
 

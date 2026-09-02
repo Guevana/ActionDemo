@@ -20,5 +20,7 @@ bool UADStateTreeCondition_BufferedInputMatchesTag::TestCondition(FStateTreeExec
 		return false;
 	}
 
-	return Character->GetAbilityQueueComponent()->GetBufferedInputTag().MatchesTagExact(ExpectedInputTag);
+	FADBufferedInputSnapshot InputSnapshot;
+	return Character->GetAbilityQueueComponent()->PeekFreshBufferedInput(InputSnapshot)
+		&& InputSnapshot.InputTag.MatchesTagExact(ExpectedInputTag);
 }

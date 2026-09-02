@@ -43,8 +43,8 @@
 | `AbilitySystem/Effects/ADGameplayEffect_Sprint.*` | 无限时长 MoveSpeed 加法加速 GE，数值经 `Data.SprintSpeedBonus` SetByCaller 注入 | 速度数值配置 |
 | `AbilitySystem/Effects/ADGameplayEffect_CombatStyle.*` | 常规/爆发形态 GE：无限时长授予 `State.Combat.CommonStyle` / `State.Combat.BurstStyle` | 属性数值修正 |
 | `AbilitySystem/Effects/ADGameplayEffect_FeixueMechanics.*` | Feixue 心念、寒意、预备重击/重击能量的即时增减 GE，以及最大一层的普攻三段加成/Liberation 解锁无限时长窗口 GE | 哪个 Ability 在何时应用或消费资源与窗口 |
-| `AbilitySystem/Data/ADCombatActionData.*` | 动作主数据：Montage/时长/伤害/攻击目标选择/CancelRules/共享战斗音频 Profile | 单个 MotionWarping 窗口的 Target 名与落点偏移、空战身份与连段跳转 |
-| `Components/Combat/ADCombatComponent.*` | 动作上下文与 Serial、命名窗口（按标签+来源动画计数）、`FADCombatSnapshot`、取消执行边界、命中确认入口与伤害上下文补全、完整命中 Payload、残留 Montage 清理 | 扣血、StateTree 规则解析 |
+| `AbilitySystem/Data/ADCombatActionData.*`、`Components/Combat/ADCombatCancelTypes.*` | 动作主数据：Montage/时长/伤害/攻击目标选择/CancelRules（含 OwnerConditions）/共享战斗音频 Profile；无状态取消规则解析 | 单个 MotionWarping 窗口的 Target 名与落点偏移、空战身份与连段跳转 |
+| `Components/Combat/ADCombatComponent.*` | 动作上下文与 Serial、命名窗口（通知按标签+Action Serial+Notify Instance ID，手工窗口独立计数）、`FADCombatSnapshot`、条件化取消执行边界、命中确认入口与伤害上下文补全、完整命中 Payload、残留 Montage 清理 | 扣血、StateTree 规则解析 |
 | `Components/Combat/ADEnemyHitReactionComponent.*` | 敌人 Ground/Air 流程、地面计数、Reaction Serial、双 Montage Section、倒计时、落地/移动切换与动作冻结恢复 | 伤害结算、宏观 AI 分支选择 |
 | `Components/Combat/ADActionFreezableInterface.h` | 可复用的当前动作定时冻结入口 | 具体冻结恢复状态 |
 | `Components/Combat/ADMotionWarpingCollisionScopeComponent.*` | 以 Root Motion Modifier 为键的敌人 MoveIgnore 双向引用计数、动态敌人加入与异常路径回收 | Root Motion Warp 算法、场景落点校验、镜头锁定或攻击目标选择 |
@@ -54,7 +54,7 @@
 | `Components/Combat/ADHitDetectionComponent.*`、`ADCombatProjectile.*` | 按 Notify Instance ID 持有窗口；冻结 Action Serial、连续多体积 Sweep、窗口投射物对冻结攻击目标的 Homing、同窗口去重与标准命中数据构造 | 伤害计算与命中后广播语义、飞行中重新选敌 |
 | `Components/Combat/ADCombatCancelTypes.*` | 取消规则/请求/决策、战斗快照与无状态 `FADCombatCancelResolver` | 运行时组件写入 |
 | `Components/Audio/ADCombatAudioProfile.*` | 战斗音频事件映射：EventId → SoundBase 随机变体、播放模式、音量/音调随机与衰减/并发配置；多变体不连续重选择 | Montage 时机、播放触发与运行时状态 |
-| `Components/Input/ADAbilityQueueComponent.*` | 输入缓冲（有效期、DirectAbility/高优先级标记、按意图原子消费） | 分发决策 |
+| `Components/Input/ADAbilityQueueComponent.*` | StateTree 单槽最新意图：单调真实时间有效期、高优先级与 Revision 精确消费 | DirectAbility 分发与失败重试 |
 | `Components/Audio/ADCombatAudioComponent.*` | 播放攻击瞬态音（AnimNotify 驱动）与命中音（消费冻结的 Profile/强度，在命中位置 3D 播放）；专用服务器不播放 | Montage 时机校验（归 AnimNotify）、音频资产内容 |
 | `Components/Camera/ADCombatCameraComponent.*`、`ADCameraParameterProvider.*` | 动作相机运行态：按 Notify Instance ID 持有 Global Modifier Rig、逐帧参数 Provider 与重叠视角锁；向 Provider 提供 Evaluation Data 并隔离迟到 NotifyEnd | Montage 时机、Rig 图内容、具体参数算法 |
 | `Components/Camera/ADCombatSequenceComponent.*` | 大招 Level Sequence 运行态：Montage 时钟驱动、Spawnable Camera 挂接 Character Actor Root 原点、可选 Hero/Target 绑定、世界慢放下角色时间补偿、Camera/HUD/输入恢复及四项实例上下文隔离 | Montage/Sequence 资产内容、GAS 结算、伤害与特效 |
@@ -63,7 +63,7 @@
 | `Components/Target/ADTargetingComponent.*` | 候选搜索/评分/切换、镜头锁定 `CurrentTarget` 唯一事实、目标死亡自动解锁（EndPlay 解绑）；提供不写锁定状态的附近攻击选敌查询 | 镜头/移动控制 |
 | `Components/Target/ADLockOnControlComponent.*` | 无 Montage 的 Walk Locomotion 锁定朝向、Montage 完整播放期朝向让渡、Sprint 输入朝向、锁敌安全区 Global Modifier Rig 启停、目标中心 Camera Variable 写入、独立 Look 输入锁与移动模式切换协调 | 目标事实、Rig 内构图算法 |
 | `Components/State/ADCharacterStateTagComponent.*` | 稳定事实标签（`State.Dead/InAir/OnGround`）随 MovementMode 同步；有效空战 Flying 也映射为 InAir | Ability 临时标签、空连机会 |
-| `Tree/StateTree/*` | 玩家/敌人条件、快照 Evaluator、支持可选完成后等待的 `PlayCombatAbility`、敌人 HitReact Air/Ground 等待状态、空战条件、移动/通用 Montage Task | 伤害结算、输入缓冲所有权、敌人受击内部步骤与 Montage |
+| `Tree/StateTree/*` | 玩家/敌人条件、Fresh 输入快照 Evaluator、声明 `ActionTag` 与输入驱动时 `ConsumedInputTag` 的 `PlayCombatAbility`、敌人 HitReact Air/Ground 等待状态、空战条件、移动/通用 Montage Task | 伤害结算、输入缓冲所有权、敌人受击内部步骤与 Montage |
 | `Animation/Notifies/*` | 动画时机通知：Combo / Cancel / Hit / Attack Finished / Dodge Finished / Aerial Descent / Camera Frame / Combat Sequence / AD MotionWarping / Combat Audio；Combat Sequence 由 Montage Position 驱动 Level Sequence，Camera Frame 的 Tick 驱动动态参数 Provider | 业务规则与运行时实例所有权 |
 | `Tests/ADCombatRulesTests.cpp` | 纯逻辑自动化测试（Serial/窗口隔离/取消矩阵/输入缓冲/命中轨迹采样/敌人双模式受击/相机相对锁敌移动/锁敌构图/Combat Sequence 上下文、原点和时间补偿） | — |
 | `Tests/ADAbilitySetTests.cpp` | AbilitySet/Definition 装配与角色机制条件测试，包括比较运算、资源边界、Active GE 条件、失败标签、Commit/正常结束规则，以及命中来源 Tag/Serial 隔离 | 资产接线与 PIE 表现验收 |

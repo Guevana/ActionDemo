@@ -24,6 +24,7 @@
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Input/Data/ADInputConfigData.h"
 #include "InputAction.h"
+#include "InputTriggers.h"
 #include "LevelSequence.h"
 #include "Misc/DataValidation.h"
 #include "Misc/ScopeExit.h"
@@ -35,6 +36,10 @@
 #include "Sections/MovieSceneSlomoSection.h"
 #include "Tracks/MovieSceneCameraCutTrack.h"
 #include "Tracks/MovieSceneSlomoTrack.h"
+#include "StateTree.h"
+#include "StateTreeEditorData.h"
+#include "StateTreeState.h"
+#include "Tree/StateTree/Tasks/ADStateTreeTask_PlayCombatAbility.h"
 
 namespace
 {
@@ -291,6 +296,19 @@ bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 	}
 
 	{
+		UADCombatActionData* ActionData = NewObject<UADCombatActionData>();
+		FADCombatCancelRule& Rule = ActionData->CancelRules.AddDefaulted_GetRef();
+		Rule.InputTag = FGameplayTag::RequestGameplayTag(TEXT("Input.Dodge"));
+		Rule.RequiredWindowTag = FGameplayTag::RequestGameplayTag(TEXT("Input.Jump"));
+		Rule.MinActionElapsedTime = 2.0f;
+		Rule.MaxActionElapsedTime = 1.0f;
+		Rule.OwnerConditions.AttributeConditions.AddDefaulted();
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CombatAction>(), ActionData);
+		TestEqual(TEXT("错误窗口、时间和 OwnerConditions 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("三类取消规则错误应分别报告"), Result.Errors >= 3);
+	}
+
+	{
 		UADGameplayAbility_AerialAttackBase* AerialCDO = GetMutableDefault<UADGameplayAbility_AerialAttackBase>();
 		UADCombatActionData* SavedActionData = AerialCDO->ActionData;
 		FGameplayTag& MutableFamily = const_cast<FGameplayTag&>(AerialCDO->GetComboFamilyTag());
@@ -388,10 +406,99 @@ bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 		Binding.InputAction = NewObject<UInputAction>(InputConfig);
 		Binding.InputTag = FGameplayTag::RequestGameplayTag(TEXT("Input.Dodge"));
 		InputConfig->AbilityInputBindings.Add(Binding);
+		Binding.InputAction = NewObject<UInputAction>(InputConfig);
 		InputConfig->AbilityInputBindings.Add(Binding);
 		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_InputConfig>(), InputConfig);
 		TestEqual(TEXT("重复 InputTag 只产生 Warning"), Result.Result, EDataValidationResult::Valid);
 		TestTrue(TEXT("重复 InputTag 应产生 Warning"), Result.Warnings >= 1);
+	}
+
+	{
+		UADInputConfigData* InputConfig = NewObject<UADInputConfigData>();
+		FADAbilityInputBinding Binding;
+		Binding.InputAction = NewObject<UInputAction>(InputConfig);
+		Binding.InputTag = FGameplayTag::RequestGameplayTag(TEXT("Input.Dodge"));
+		InputConfig->AbilityInputBindings.Add(Binding);
+		Binding.InputTag = FGameplayTag::RequestGameplayTag(TEXT("Input.Jump"));
+		InputConfig->AbilityInputBindings.Add(Binding);
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_InputConfig>(), InputConfig);
+		TestEqual(TEXT("重复 InputAction 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+		TestTrue(TEXT("重复 InputAction 应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
+		UADInputConfigData* InputConfig = NewObject<UADInputConfigData>();
+		FADAbilityInputBinding Binding;
+		Binding.InputAction = NewObject<UInputAction>(InputConfig);
+		Binding.InputTag = FGameplayTag::RequestGameplayTag(TEXT("Input.Attack.Trigger"));
+		Binding.DispatchMode = EADInputDispatchMode::BufferedStateTree;
+		Binding.TriggerEvent = ETriggerEvent::Triggered;
+		InputConfig->AbilityInputBindings.Add(Binding);
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_InputConfig>(), InputConfig);
+		TestEqual(TEXT("持续 Triggered 缓冲输入应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+	}
+
+	{
+		UADInputConfigData* InputConfig = NewObject<UADInputConfigData>();
+		FADAbilityInputBinding Binding;
+		Binding.InputAction = NewObject<UInputAction>(InputConfig);
+		UInputTriggerHold* Hold = NewObject<UInputTriggerHold>(Binding.InputAction);
+		Hold->bIsOneShot = true;
+		Binding.InputAction->Triggers.Add(Hold);
+		Binding.InputTag = FGameplayTag::RequestGameplayTag(TEXT("Input.Attack.Trigger"));
+		Binding.DispatchMode = EADInputDispatchMode::BufferedStateTree;
+		Binding.TriggerEvent = ETriggerEvent::Triggered;
+		InputConfig->AbilityInputBindings.Add(Binding);
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_InputConfig>(), InputConfig);
+		TestEqual(TEXT("OneShot Hold 缓冲输入应通过"), Result.Result, EDataValidationResult::Valid);
+	}
+
+	{
+		UPackage* Package = CreatePackage(TEXT("/Game/ActionDemo/Characters/Feixue/Tests/ST_MissingConsumedInput"));
+		UStateTree* StateTree = NewObject<UStateTree>(Package, TEXT("ST_MissingConsumedInput"));
+		UADStateTreeTask_PlayCombatAbility* Task = NewObject<UADStateTreeTask_PlayCombatAbility>(StateTree);
+		FStructProperty* ActionTagProperty = FindFProperty<FStructProperty>(
+			UADStateTreeTask_PlayCombatAbility::StaticClass(), TEXT("ActionTag"));
+		if (TestNotNull(TEXT("应能反射 StateTree Task ActionTag"), ActionTagProperty))
+		{
+			*ActionTagProperty->ContainerPtrToValuePtr<FGameplayTag>(Task) =
+				FGameplayTag::RequestGameplayTag(TEXT("Ability.CommonAttack.1"));
+		}
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_PlayerCombatStateTree>(), StateTree);
+		TestEqual(TEXT("玩家任务缺 ConsumedInputTag 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+	}
+
+	{
+		UPackage* Package = CreatePackage(TEXT("/Game/ActionDemo/Characters/Feixue/Tests/ST_MismatchedConsumedInput"));
+		UStateTree* StateTree = NewObject<UStateTree>(Package, TEXT("ST_MismatchedConsumedInput"));
+		UStateTreeEditorData* EditorData = NewObject<UStateTreeEditorData>(StateTree);
+		StateTree->EditorData = EditorData;
+		UStateTreeState* State = NewObject<UStateTreeState>(EditorData);
+		EditorData->SubTrees.Add(State);
+		State->bHasRequiredEventToEnter = true;
+		State->RequiredEventToEnter.Tag = FGameplayTag::RequestGameplayTag(TEXT("Input.Attack.Light"));
+
+		UADStateTreeTask_PlayCombatAbility* Task = NewObject<UADStateTreeTask_PlayCombatAbility>(StateTree);
+		FStructProperty* ActionTagProperty = FindFProperty<FStructProperty>(
+			UADStateTreeTask_PlayCombatAbility::StaticClass(), TEXT("ActionTag"));
+		FStructProperty* ConsumedInputTagProperty = FindFProperty<FStructProperty>(
+			UADStateTreeTask_PlayCombatAbility::StaticClass(), TEXT("ConsumedInputTag"));
+		if (TestNotNull(TEXT("应能反射 ActionTag"), ActionTagProperty)
+			&& TestNotNull(TEXT("应能反射 ConsumedInputTag"), ConsumedInputTagProperty))
+		{
+			*ActionTagProperty->ContainerPtrToValuePtr<FGameplayTag>(Task) =
+				FGameplayTag::RequestGameplayTag(TEXT("Ability.CommonAttack.1"));
+			*ConsumedInputTagProperty->ContainerPtrToValuePtr<FGameplayTag>(Task) =
+				FGameplayTag::RequestGameplayTag(TEXT("Input.Dodge"));
+		}
+		FStateTreeEditorNode& TaskNode = State->Tasks.AddDefaulted_GetRef();
+		TaskNode.InstanceObject = Task;
+		const FADValidationResult MismatchResult = RunValidator(NewObject<UADAssetValidator_PlayerCombatStateTree>(), StateTree);
+		TestEqual(TEXT("ConsumedInputTag 与事件不匹配应判定 Invalid"), MismatchResult.Result, EDataValidationResult::Invalid);
+
+		*ConsumedInputTagProperty->ContainerPtrToValuePtr<FGameplayTag>(Task) = State->RequiredEventToEnter.Tag;
+		const FADValidationResult MatchResult = RunValidator(NewObject<UADAssetValidator_PlayerCombatStateTree>(), StateTree);
+		TestEqual(TEXT("ConsumedInputTag 与事件匹配应通过"), MatchResult.Result, EDataValidationResult::Valid);
 	}
 
 	{

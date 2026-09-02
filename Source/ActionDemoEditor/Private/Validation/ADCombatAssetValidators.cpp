@@ -33,12 +33,19 @@
 #include "Character/Enemy/ADEnemyHitReactionConfigData.h"
 #include "Engine/Blueprint.h"
 #include "Input/Data/ADInputConfigData.h"
+#include "InputAction.h"
+#include "InputTriggers.h"
 #include "LevelSequence.h"
 #include "MovieScene.h"
 #include "Sections/MovieSceneSlomoSection.h"
 #include "Tracks/MovieSceneCameraCutTrack.h"
 #include "Tracks/MovieSceneSlomoTrack.h"
 #include "RootMotionModifier.h"
+#include "StateTree.h"
+#include "StateTreeEditorData.h"
+#include "StateTreeState.h"
+#include "Tree/StateTree/Conditions/ADStateTreeCondition_BufferedInputMatchesTag.h"
+#include "Tree/StateTree/Tasks/ADStateTreeTask_PlayCombatAbility.h"
 #include "UI/Data/ADCombatUIConfigData.h"
 
 #define LOCTEXT_NAMESPACE "ADCombatAssetValidators"
@@ -804,6 +811,49 @@ EDataValidationResult UADAssetValidator_CombatAction::ValidateLoadedAsset_Implem
 				LOCTEXT("EmptyCancelRule", "取消规则 #{0} 没有任何匹配字段（InputTag/TargetAbilityTag/TargetAbilityClass），运行时会静默不匹配。"),
 				FText::AsNumber(RuleIndex)));
 		}
+
+		FString ConditionError;
+		if (!Rule.OwnerConditions.HasValidConfiguration(&ConditionError))
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("InvalidCancelRuleOwnerConditions", "取消规则 #{0} 的 OwnerConditions 无效：{1}"),
+				FText::AsNumber(RuleIndex), FText::FromString(ConditionError)));
+		}
+
+		if (Rule.MaxActionElapsedTime >= 0.0f && Rule.MaxActionElapsedTime < Rule.MinActionElapsedTime)
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("InvalidCancelRuleTimeRange", "取消规则 #{0} 的 MaxActionElapsedTime 小于 MinActionElapsedTime。"),
+				FText::AsNumber(RuleIndex)));
+		}
+
+		const FGameplayTag InputRoot = FGameplayTag::RequestGameplayTag(TEXT("Input"), false);
+		const FGameplayTag AbilityRoot = FGameplayTag::RequestGameplayTag(TEXT("Ability"), false);
+		const FGameplayTag WindowRoot = FGameplayTag::RequestGameplayTag(TEXT("Window"), false);
+		if (Rule.InputTag.IsValid() && (!InputRoot.IsValid() || !Rule.InputTag.MatchesTag(InputRoot)))
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("InvalidCancelRuleInputNamespace", "取消规则 #{0} 的 InputTag 必须属于 Input.*。"),
+				FText::AsNumber(RuleIndex)));
+		}
+		if (Rule.TargetAbilityTag.IsValid() && (!AbilityRoot.IsValid() || !Rule.TargetAbilityTag.MatchesTag(AbilityRoot)))
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("InvalidCancelRuleAbilityNamespace", "取消规则 #{0} 的 TargetAbilityTag 必须属于 Ability.*。"),
+				FText::AsNumber(RuleIndex)));
+		}
+		if (Rule.bRequiresWindow && (!Rule.RequiredWindowTag.IsValid()
+			|| !WindowRoot.IsValid() || !Rule.RequiredWindowTag.MatchesTag(WindowRoot)))
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("InvalidCancelRuleWindowNamespace", "取消规则 #{0} 启用了窗口要求，但 RequiredWindowTag 不属于 Window.*。"),
+				FText::AsNumber(RuleIndex)));
+		}
 	}
 
 	if (!bAnyError)
@@ -840,6 +890,7 @@ EDataValidationResult UADAssetValidator_InputConfig::ValidateLoadedAsset_Impleme
 	}
 
 	TSet<FGameplayTag> SeenInputTags;
+	TSet<const UInputAction*> SeenInputActions;
 	for (int32 BindingIndex = 0; BindingIndex < InputConfig->AbilityInputBindings.Num(); ++BindingIndex)
 	{
 		const FADAbilityInputBinding& Binding = InputConfig->AbilityInputBindings[BindingIndex];
@@ -860,6 +911,41 @@ EDataValidationResult UADAssetValidator_InputConfig::ValidateLoadedAsset_Impleme
 				LOCTEXT("DuplicateInputTag", "InputTag {0} 被多个绑定使用，分发时只有第一个匹配生效。"),
 				FText::FromName(Binding.InputTag.GetTagName())));
 		}
+
+		if (SeenInputActions.Contains(Binding.InputAction))
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("DuplicateInputAction", "InputAction {0} 被重复绑定；Controller 按资产查找时只能确定一条配置。"),
+				FText::FromString(GetNameSafe(Binding.InputAction.Get()))));
+		}
+		SeenInputActions.Add(Binding.InputAction);
+
+		if (Binding.bCancelAbilityOnRelease && Binding.DispatchMode != EADInputDispatchMode::DirectAbility)
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("BufferedReleaseCancelInvalid", "输入绑定 #{0} 仅 DirectAbility 可以启用 bCancelAbilityOnRelease。"),
+				FText::AsNumber(BindingIndex)));
+		}
+
+		if (Binding.DispatchMode == EADInputDispatchMode::BufferedStateTree
+			&& Binding.TriggerEvent == ETriggerEvent::Triggered)
+		{
+			const bool bHasOneShotHold = Binding.InputAction->Triggers.ContainsByPredicate(
+				[](const UInputTrigger* Trigger)
+				{
+					const UInputTriggerHold* Hold = Cast<UInputTriggerHold>(Trigger);
+					return Hold != nullptr && Hold->bIsOneShot;
+				});
+			if (!bHasOneShotHold)
+			{
+				bAnyError = true;
+				AssetFails(InAsset, FText::Format(
+					LOCTEXT("ContinuousBufferedTriggered", "输入绑定 #{0} 使用 BufferedStateTree + Triggered，但 InputAction 没有 OneShot Hold，会每帧刷新预输入。"),
+					FText::AsNumber(BindingIndex)));
+			}
+		}
 	}
 
 	if (!bAnyError)
@@ -867,6 +953,106 @@ EDataValidationResult UADAssetValidator_InputConfig::ValidateLoadedAsset_Impleme
 		AssetPasses(InAsset);
 	}
 
+	return bAnyError ? EDataValidationResult::Invalid : EDataValidationResult::Valid;
+}
+
+// ---------------------------------------------------------------------------
+// UADAssetValidator_GameplayAbilityBlueprint
+// ---------------------------------------------------------------------------
+
+bool UADAssetValidator_PlayerCombatStateTree::CanValidateAsset_Implementation(
+	const FAssetData& InAssetData,
+	UObject* InAsset,
+	FDataValidationContext& InContext) const
+{
+	return Cast<UStateTree>(InAsset) != nullptr && InAsset->GetPathName().Contains(TEXT("/Characters/Feixue/"));
+}
+
+EDataValidationResult UADAssetValidator_PlayerCombatStateTree::ValidateLoadedAsset_Implementation(
+	const FAssetData& InAssetData,
+	UObject* InAsset,
+	FDataValidationContext& Context)
+{
+	UStateTree* StateTree = CastChecked<UStateTree>(InAsset);
+	const FGameplayTag InputRoot = FGameplayTag::RequestGameplayTag(TEXT("Input"), false);
+	TSet<const UADStateTreeTask_PlayCombatAbility*> ValidatedTasks;
+	bool bAnyError = false;
+
+	auto ValidateTask = [this, InAsset, &bAnyError, &ValidatedTasks](
+		const UADStateTreeTask_PlayCombatAbility* Task,
+		const TSet<FGameplayTag>& RoutedInputTags)
+	{
+		if (Task == nullptr || ValidatedTasks.Contains(Task))
+		{
+			return;
+		}
+		ValidatedTasks.Add(Task);
+		if (Task->GetActionTag().IsValid() && !Task->GetConsumedInputTag().IsValid())
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("PlayerCombatTaskMissingConsumedInput", "玩家战斗任务 {0} 配置了 ActionTag {1}，但缺少 ConsumedInputTag，无法事务化消费预输入。"),
+				FText::FromString(Task->GetName()), FText::FromName(Task->GetActionTag().GetTagName())));
+			return;
+		}
+
+		if (Task->GetConsumedInputTag().IsValid() && RoutedInputTags.Num() > 0
+			&& !RoutedInputTags.Contains(Task->GetConsumedInputTag()))
+		{
+			TArray<FString> RoutedNames;
+			for (const FGameplayTag& RoutedTag : RoutedInputTags)
+			{
+				RoutedNames.Add(RoutedTag.ToString());
+			}
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("PlayerCombatTaskConsumedInputMismatch", "玩家战斗任务 {0} 的 ConsumedInputTag={1} 与同状态缓冲事件/条件 [{2}] 不匹配。"),
+				FText::FromString(Task->GetName()), FText::FromName(Task->GetConsumedInputTag().GetTagName()),
+				FText::FromString(FString::Join(RoutedNames, TEXT(", ")))));
+		}
+	};
+
+	if (const UStateTreeEditorData* EditorData = Cast<UStateTreeEditorData>(StateTree->EditorData))
+	{
+		EditorData->VisitHierarchy([&](UStateTreeState& State, UStateTreeState* ParentState)
+		{
+			TSet<FGameplayTag> RoutedInputTags;
+			if (State.bHasRequiredEventToEnter && State.RequiredEventToEnter.Tag.IsValid()
+				&& InputRoot.IsValid() && State.RequiredEventToEnter.Tag.MatchesTag(InputRoot))
+			{
+				RoutedInputTags.Add(State.RequiredEventToEnter.Tag);
+			}
+			for (const FStateTreeEditorNode& ConditionNode : State.EnterConditions)
+			{
+				const UADStateTreeCondition_BufferedInputMatchesTag* Condition =
+					Cast<UADStateTreeCondition_BufferedInputMatchesTag>(ConditionNode.InstanceObject);
+				if (Condition != nullptr && Condition->GetExpectedInputTag().IsValid())
+				{
+					RoutedInputTags.Add(Condition->GetExpectedInputTag());
+				}
+			}
+			for (const FStateTreeEditorNode& TaskNode : State.Tasks)
+			{
+				ValidateTask(Cast<UADStateTreeTask_PlayCombatAbility>(TaskNode.InstanceObject), RoutedInputTags);
+			}
+			ValidateTask(Cast<UADStateTreeTask_PlayCombatAbility>(State.SingleTask.InstanceObject), RoutedInputTags);
+			return EStateTreeVisitor::Continue;
+		});
+	}
+
+	// 兼容瞬态测试对象，也兜底检查未被编辑器层级访问到的 Blueprint Task 实例。
+	TArray<UObject*> Subobjects;
+	GetObjectsWithOuter(StateTree, Subobjects, EGetObjectsFlags::IncludeNestedObjects);
+	for (const UObject* Subobject : Subobjects)
+	{
+		const UADStateTreeTask_PlayCombatAbility* Task = Cast<UADStateTreeTask_PlayCombatAbility>(Subobject);
+		ValidateTask(Task, TSet<FGameplayTag>());
+	}
+
+	if (!bAnyError)
+	{
+		AssetPasses(InAsset);
+	}
 	return bAnyError ? EDataValidationResult::Invalid : EDataValidationResult::Valid;
 }
 

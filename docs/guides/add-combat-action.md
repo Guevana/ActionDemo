@@ -13,7 +13,7 @@
 - `AttackMontage`、`DefaultAttackDuration`（兜底时长应长于 Montage）
 - `DamageEffectClass`（默认 `UADGameplayEffect_Damage`）与 `DamageScale`
 - 攻击目标选择：需要自由镜头吸附时保留 `bAcquireNearbyTargetForWarping`，并配置正数 `NearbyTargetWarpingRadius`。它只冻结本次攻击目标，不会进入锁敌镜头；Target 名与落点偏移在第 4 步的每个 `AD MotionWarping` 通知配置。
-- **`CancelRules`：显式声明谁能取消本动作**——连段要配"下一段输入 + `Window.Combo`"，闪避要配"`Input.Dodge` + `Window.Cancel.Action`"（可开高优先级绕过）。不配规则 = 该动作期间一切取消输入被拒绝。
+- **`CancelRules`：显式声明谁能取消本动作**——连段要配"下一段输入 + `Window.Combo`"；仅受动画时机约束的取消才配置 `Window.*`；受资源、形态或临时资格约束时配置 `OwnerConditions`。不配规则 = 该动作期间一切取消输入被拒绝。
 - `CombatAudioProfile`：指向角色共享的 `UADCombatAudioProfile`（如飞雪的 `DA_Feixue_CombatAudio`）；Montage 内 `AD Combat Audio` 通知的 EventId 必须存在于该 Profile，缺失会在资产校验时报 Error。
 
 ## 3. 攻击 Ability（GA）
@@ -60,8 +60,8 @@
 ## 5. 授予与接线
 
 - 把 GA 加进角色 `CharacterDefinition` 引用的 `UADAbilitySet.Abilities`；若 GA 配置了 `AbilityTag`，同一 AbilitySet 必须添加同标签、同 GA 的 `ActionBindings`。所有动作都只能从 CharacterDefinition 的 AbilitySet 进入。
-- 连段动作：在角色的 Combat StateTree 中加状态，用 `BufferedInputMatchesTag` + `CombatCurrentAction(In Combo Window)` 条件进入，任务 `PlayCombatAbility` 填动作标签。
-- 即时动作：在 `DA_<角色>Config` 输入绑定中加一行（DispatchMode 按需选 DirectAbility / BufferedStateTree）。
+- 连段动作：在角色的 Combat StateTree 中加状态，用 `BufferedInputMatchesTag` + `CombatCurrentAction(In Combo Window)` 条件进入，任务 `PlayCombatAbility` 同时填写动作标签和与路由输入匹配的 `ConsumedInputTag`。
+- 即时动作：在 `DA_<角色>Config` 输入绑定中加一行（DispatchMode 按需选 DirectAbility / BufferedStateTree）。DirectAbility 激活失败不会进入缓冲；`BufferedStateTree + Triggered` 只允许使用 OneShot Trigger，避免一次按住持续覆盖意图。
 
 若动作未能启动或在 Montage/通知阶段异常结束，优先查看 `PlayCombatAbility` Task Trace 的 `FailureReason` / `RuntimeDiagnostic`，以及 `LogActionDemo` 中同一 ActionTag 与 Serial 的诊断；不要用 StateTree 状态转移结果反推 GAS 拒绝原因。
 

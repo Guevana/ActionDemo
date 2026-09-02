@@ -42,9 +42,20 @@ protected:
 	virtual EDataValidationResult ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context) override;
 };
 
-/** 输入配置资产校验：绑定缺 InputAction/InputTag 为 Error，重复 InputTag 为 Warning。 */
+/** 输入配置资产校验：覆盖必填项、重复资产、分发/释放组合与持续缓冲触发器。 */
 UCLASS()
 class UADAssetValidator_InputConfig : public UEditorValidatorBase
+{
+	GENERATED_BODY()
+
+protected:
+	virtual bool CanValidateAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& InContext) const override;
+	virtual EDataValidationResult ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context) override;
+};
+
+/** Feixue 玩家 StateTree 校验：执行任务必须声明与缓冲事件对应的 ConsumedInputTag。 */
+UCLASS()
+class UADAssetValidator_PlayerCombatStateTree : public UEditorValidatorBase
 {
 	GENERATED_BODY()
 

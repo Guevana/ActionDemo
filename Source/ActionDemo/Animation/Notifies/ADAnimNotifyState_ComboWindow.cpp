@@ -25,7 +25,7 @@ void UADAnimNotifyState_ComboWindow::NotifyBegin(
 	AADCharacterBase* Character = Cast<AADCharacterBase>(MeshComp->GetOwner());
 	if (Character != nullptr && Character->GetCombatComponent() != nullptr)
 	{
-		Character->GetCombatComponent()->BeginComboWindowFromNotify(Animation);
+		Character->GetCombatComponent()->BeginComboWindowFromNotify(Animation, EventReference.GetNotifyInstanceID());
 	}
 }
 
@@ -44,6 +44,6 @@ void UADAnimNotifyState_ComboWindow::NotifyEnd(
 	AADCharacterBase* Character = Cast<AADCharacterBase>(MeshComp->GetOwner());
 	if (Character != nullptr && Character->GetCombatComponent() != nullptr)
 	{
-		Character->GetCombatComponent()->EndComboWindowFromNotify(Animation);
+		Character->GetCombatComponent()->EndComboWindowFromNotify(Animation, EventReference.GetNotifyInstanceID());
 	}
 }

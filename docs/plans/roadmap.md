@@ -6,6 +6,7 @@
 
 | 事项 | 状态 | 完成条件 |
 |---|---|---|
+| `AM_Feixue_Burst02` Combat Sequence 时长校验 | 待验证 | 调整 `AD Combat Sequence` 通知窗口或 `LS_Feixue_Burst` 播放范围，使时长差不超过一个显示帧；当前 DataValidation 因该既有 Error 返回 1 |
 | Feixue 完美闪避判定与表现 | C++ 首版 | 已接入受击前判定信号和前/后完美闪避 Montage；待完美闪避事件、免伤与动画表现 PIE 回归 |
 | Feixue 普攻 1–3 正式刀光资产与最终接线 | 资产待配 | Niagara 播放系统已验收；待新建正式刀光 Niagara、配置三段 Montage/Profile 并完成视觉与 DataValidation 验收 |
 | 动作 Camera Frame 动态参数、连段/大招镜头资产与回归 | C++ 首版 | `ADAnimNotifyState_CameraFrame.NotifyTick` 驱动 `UADCameraParameterProvider`，通过 Camera Evaluation Data 动态写 Rig 参数；`ADCombatCameraComponent` 管理实例与重叠视角锁；待具体 Provider 资产、编辑器回归与自动化覆盖 |

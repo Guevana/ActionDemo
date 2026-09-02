@@ -32,7 +32,10 @@ void UADStateTreeEvaluator_CombatSnapshot::RefreshSnapshot(FStateTreeExecutionCo
 
 	if (Character->GetAbilityQueueComponent() != nullptr)
 	{
-		BufferedInputTag = Character->GetAbilityQueueComponent()->GetBufferedInputTag();
+		FADBufferedInputSnapshot InputSnapshot;
+		BufferedInputTag = Character->GetAbilityQueueComponent()->PeekFreshBufferedInput(InputSnapshot)
+			? InputSnapshot.InputTag
+			: FGameplayTag();
 	}
 	else
 	{
