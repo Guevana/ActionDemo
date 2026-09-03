@@ -11,7 +11,7 @@ class UADCombatVFXProfile;
 
 /**
  * 命中强度等级，由 HitProfile 配置并在命中窗口开启时冻结进来源上下文。
- * 音频组件用它选择命中音事件；None 表示未配置，命中音安全跳过。
+ * 音频与 VFX 组件用它选择命中表现事件；None 表示未配置，表现安全跳过。
  */
 UENUM(BlueprintType)
 enum class EADCombatImpactStrength : uint8
@@ -76,12 +76,12 @@ struct FADHitSourceContext
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit|Audio")
 	TObjectPtr<UADCombatAudioProfile> CombatAudioProfile = nullptr;
 
-	/** 随命中窗口冻结的 VFX Profile；为后续真实命中特效预留。 */
+	/** 随命中窗口冻结的 VFX Profile；真实命中特效不得读取后来切换的动作配置。 */
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit|VFX")
 	TObjectPtr<UADCombatVFXProfile> CombatVFXProfile = nullptr;
 
-	/** 命中窗口开启时从 HitProfile 冻结的命中强度；None 表示命中音未配置。 */
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit|Audio")
+	/** 命中窗口开启时从 HitProfile 冻结的命中强度；同时驱动命中音与命中特效。 */
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit|Impact")
 	EADCombatImpactStrength ImpactStrength = EADCombatImpactStrength::None;
 
 	bool IsValid() const
@@ -135,14 +135,16 @@ struct FADCombatHitEventData
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
 	FADTargetHitReactionSpec TargetReaction;
 
-	/** 与来源动作一起冻结的音频 Profile 和强度；表现层只消费这份快照。 */
+	/** 与来源动作一起冻结的音频 Profile；表现层只消费这份快照。 */
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit|Audio")
 	TObjectPtr<UADCombatAudioProfile> CombatAudioProfile = nullptr;
 
+	/** 与来源动作一起冻结的 VFX Profile；命中特效不读取当前动作。 */
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit|VFX")
 	TObjectPtr<UADCombatVFXProfile> CombatVFXProfile = nullptr;
 
-	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit|Audio")
+	/** 与来源动作一起冻结的命中强度，同时驱动命中音与命中特效事件。 */
+	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit|Impact")
 	EADCombatImpactStrength ImpactStrength = EADCombatImpactStrength::None;
 };
 

@@ -40,6 +40,8 @@
 | `ActionDemo.VFX.Profile.EventLookup` | VFX Profile 的 EventId 命中与未知事件安全返回空 |
 | `ActionDemo.VFX.Profile.Validation` | VFX Profile 的重复 EventId、空 Niagara、Socket 快照、用户参数与非法生成模式校验 |
 | `ActionDemo.VFX.Attachment.ComponentResolution` | Attached/Socket Snapshot VFX 的子网格体搜索、快照 Transform、歧义拒绝与组件 Tag 定向 |
+| `ActionDemo.VFX.Hit.Transform` | 命中强度到 `Hit.*` 的映射、法线/表面攻击方向坐标系、无效法线回退及 Profile 相对变换叠加 |
+| `ActionDemo.VFX.Hit.ConfirmedChain` | VFX Component 命中委托订阅/解绑、冻结 Profile、普通命中、动作切换、极限闪避、死亡与缺失配置安全路径 |
 <!-- contract:automation-tests:end -->
 
 改动动作上下文、窗口计数、取消规则或输入缓冲语义时，必须同步修改对应测试。当前覆盖缺口由 [roadmap](../plans/roadmap.md) 维护。

@@ -25,7 +25,7 @@
 | `AbilitySystem/ADAbilitySystemComponent.*` | 按 InputTag/ActionTag 激活已授予 Ability（统一谓词循环）、激活前取消规则判定与 Commit 级预检、返回供 StateTree Trace 使用的结构化拒绝原因、取消活跃攻击 | 取消规则内容（归 CombatComponent/ActionData） |
 | `Components/Combat/ADCombatAbilityExecutionTypes.*` | 统一描述动作执行成功/失败、取消规则失败、空战入口失败和攻击启动/异步诊断，供 CombatComponent、ASC 与 StateTree Trace 复用 | 具体取消规则与资产配置 |
 | `AbilitySystem/Data/ADAbilitySet.*` | 可复用 Ability/启动 GE/动作映射配方；授予并返回可回收 AbilitySpec/ActiveEffect 句柄 | 角色装配时序与运行时 Ability 状态 |
-| `Components/VFX/ADCombatVFXProfile.*`、`ADCombatVFXComponent.*` | EventId 到 Niagara 的映射；校验动作上下文并管理瞬态/窗口特效生命周期 | Montage 时机与 Niagara 美术内容 |
+| `Components/VFX/ADCombatVFXProfile.*`、`ADCombatVFXComponent.*` | EventId 到 Niagara 的映射；校验 Montage 动作上下文、管理瞬态/窗口生命周期，并消费冻结命中 Payload 生成世界空间命中特效 | Montage 时机与 Niagara 美术内容 |
 | `Animation/Notifies/ADAnimNotify*_CombatVFX.*`、`Components/VFX/ADCombatVFXPreview.*` | Game/PIE 把 Montage 的瞬态和持续窗口时机转发给 VFX Component；EditorPreview 从 ActionData 或 Notify 覆盖 Profile 创建可调试的非池化 Niagara 实例 | 特效资产内容与战斗规则 |
 | `AbilitySystem/Abilities/ADGameplayAbility.*`、`ADAbilityMechanicTypes.*` | Ability 基类与通用角色机制：InputTag/AbilityTag、重复输入取消、是否需要取消规则、Commit 前只读预检；统一评估 Tag/Attribute/Active GE 激活条件，并在 Commit 成功或正常结束时按冻结资格、有序执行自身 GE 规则 | StateTree 路由、角色专属资源定义与具体规则配置 |
 | `AbilitySystem/Abilities/ADGameplayAbility_AttackBase.*` | 通用攻击生命周期：Commit、动作 Serial、Montage、完成事件、中断与锁敌 Warp；可配置每次有效命中的机制规则，并以 Avatar、精确 ActionTag、Action Serial 隔离迟到/串线命中；保留启动/异步运行故障供 StateTree 任务追踪 | 空战入口、特殊 Section 协议、连段跳转 |

@@ -11,7 +11,7 @@ enum class EADCombatVFXEventKind : uint8
 {
 	Burst,
 	Window,
-	HitReserved
+	Hit
 };
 
 UENUM(BlueprintType)
@@ -20,7 +20,7 @@ enum class EADCombatVFXSpawnMode : uint8
 	Attached,
 	AtSocketSnapshot,
 	AtCharacterLocation,
-	AtHitLocationReserved
+	AtHitLocation
 };
 
 UENUM(BlueprintType)

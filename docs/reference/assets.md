@@ -37,7 +37,7 @@ Feixue 的攻击资产按动作族分布在 `Characters/Feixue/GAS/`，由 `DA_F
 
 ### FXv2 特效组件库
 
-Feixue 的共享事件映射资产为 `Characters/Feixue/GAS/DA_Feixue_CombatVFX`。当前刀光事件和 Montage 通知只用于验证 Niagara 播放系统，正式刀光 Niagara 与普攻 1–3 最终接线尚未制作，不作为已完成资产事实。Attached 与 AtSocketSnapshot 的 Socket 可以位于角色主 Mesh 或其挂载的网格体组件；同名 Socket 出现在多个子组件时，必须在 Profile 中用 `AttachComponentTag` 唯一指定。AtSocketSnapshot 只取通知触发帧的 Socket Transform，适合不应继续跟随武器的刀光 Mesh。Montage 只保存 EventId 与窗口时机，不直接持有运行时清理逻辑。
+Feixue 的共享事件映射资产为 `Characters/Feixue/GAS/DA_Feixue_CombatVFX`。当前刀光事件和 Montage 通知只用于验证 Niagara 播放系统，正式刀光 Niagara 与普攻 1–3 最终接线尚未制作，不作为已完成资产事实。真实命中特效代码链路已启用，但该 Profile 尚未配置 `Hit.Light/Medium/Heavy/Burst`，因此当前命中安全无 VFX；配置时事件类型必须为 `Hit`、生成模式必须为 `AtHitLocation`。Attached 与 AtSocketSnapshot 的 Socket 可以位于角色主 Mesh 或其挂载的网格体组件；同名 Socket 出现在多个子组件时，必须在 Profile 中用 `AttachComponentTag` 唯一指定。AtSocketSnapshot 只取通知触发帧的 Socket Transform，适合不应继续跟随武器的刀光 Mesh。Montage 只保存 EventId 与窗口时机，不直接持有运行时清理逻辑。
 
 `Fx/FXv2/` 是参照目标视频复现的战斗特效组件库，按「资产组件、后期拼装」的思路交付：Niagara 系统挂骨骼或落点即用，触发时机仍由 Montage 通知 / GameplayCue 配置，不写死在代码。目录分 `Niagara/`（13 个系统）、`Materials/`（15 个材质）、`Textures/`（11 张 AI 生图贴图，源图不入库，经 `_AISource/` 中转导入），另含预览地图 `L_FXv2_Preview` 与序列 `LS_FXv2_Preview`（全部系统已摆位绑定，沿 X 轴每 8m 一站）。
 
@@ -85,7 +85,7 @@ UE 5.8 的 Shared Camera Data 属于整个 Evaluation Context：同一 Rig 的�
 - 范围攻击按语义选择角色根节点跟随、出招世界位置快照或攻击目标位置快照。攻击目标来自本动作冻结的攻击目标，可能是镜头锁敌或自由镜头自动选敌；没有攻击目标时目标快照体积禁用，不回退到攻击者位置。
 - `MeshSegmentFollow` 只用于迁移或确实需要双锚点的 Box；不得把它重新当成所有攻击的默认方案。
 - Profile 的目标反应随命中窗口开始冻结。`bLaunchTarget` 开启时，`LaunchVelocity` 使用攻击者局部空间 `(Forward, Right, Up)`，运行时只按攻击者 Yaw 转到世界空间；启用挑飞时 Z 必须为正值。
-- `ImpactStrength`（None/Light/Medium/Heavy/Burst）驱动命中音事件选择，随命中窗口冻结；`Characters/Feixue/HitProfiles/` 下不允许 `None`，由 DataValidation 强制。
+- `ImpactStrength`（None/Light/Medium/Heavy/Burst）同时驱动命中音与 `Hit.*` VFX 事件选择，随命中窗口冻结；`Characters/Feixue/HitProfiles/` 下不允许 `None`，由 DataValidation 强制。
 - Feixue 地面 BurstSkill 使用 `Characters/Feixue/HitProfiles/HP_Feixue_BurstSkill_Ground`：`OwnerRootFollow` Sphere 半径 250cm、保持视线检查、局部挑飞速度 `(150, 0, 1200) cm/s`。其命中窗口配置在 `AM_Feixue_SkillBurst01` 的有效攻击帧。
 - Feixue 空中 BurstAttack 首段使用 `Characters/Feixue/HitProfiles/HP_Feixue_BurstAttack_Air_1`：`OwnerWorldSnapshot` Box 半尺寸 `(400, 400, 400) cm`、局部前移 300cm、保持视线检查且不重复挑飞。其命中窗口配置在 `AM_Feixue_AirAttack_Burst01`。
 - Feixue `CommonAttack_4` 使用 `Characters/Feixue/HitProfiles/HP_Feixue_CommonAttack_4_Projectile`：从 `Weapon_r` 生成 `BP_Feixue_Attack04ProProjectile`，命中强度 Heavy；`AM_Feixue_Attack04Pro` 在 `2.60s–3.90s` 配置窗口绑定投射物命中窗口。

@@ -9,6 +9,7 @@
 | `AM_Feixue_Burst02` Combat Sequence 时长校验 | 待验证 | 调整 `AD Combat Sequence` 通知窗口或 `LS_Feixue_Burst` 播放范围，使时长差不超过一个显示帧；当前 DataValidation 因该既有 Error 返回 1 |
 | Feixue 完美闪避判定与表现 | C++ 首版 | 已接入受击前判定信号和前/后完美闪避 Montage；待完美闪避事件、免伤与动画表现 PIE 回归 |
 | Feixue 普攻 1–3 正式刀光资产与最终接线 | 资产待配 | Niagara 播放系统已验收；待新建正式刀光 Niagara、配置三段 Montage/Profile 并完成视觉与 DataValidation 验收 |
+| HitBox 命中 VFX 表现接触点 | 计划中 | 当 Sweep 以 `bStartPenetrating` 命中时，从检测形状与目标碰撞体解析稳定的表面接触点和法线，替代当前 Actor Root 回退；保留原始 `FHitResult` 与伤害语义，并增加起始重叠的 HitBox 集成测试 |
 | 动作 Camera Frame 动态参数、连段/大招镜头资产与回归 | C++ 首版 | `ADAnimNotifyState_CameraFrame.NotifyTick` 驱动 `UADCameraParameterProvider`，通过 Camera Evaluation Data 动态写 Rig 参数；`ADCombatCameraComponent` 管理实例与重叠视角锁；待具体 Provider 资产、编辑器回归与自动化覆盖 |
 | 锁敌 Locomotion 朝向门控 PIE 回归 | C++ 首版 | 锁敌下攻击收刀、闪避、跳跃等 Montage 完整播放期不覆盖角色朝向，Montage 结束且非 Sprint 后恢复面向目标；目标、镜头与移动映射不中断 |
 | NiagaraMagicalSlashes 第三方包缺失软引用 | 待修复 | 修复 `M_CutSlash_01` 指向拼错目录的 `T_Slash1`，并补齐或移除 `MI_Rock` 对缺失 `T_Fire_Tiled_D` 的引用；当前 DataValidation 因这两项既有 Error 返回 1 |

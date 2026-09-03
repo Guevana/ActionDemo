@@ -51,3 +51,4 @@
 | [0033](0033-combat-audio-profile-driven-dual-entry.md) | 战斗音效采用 Profile 数据驱动双入口 | 已接受 |
 | [0034](0034-montage-profile-component-combat-vfx.md) | 攻击特效采用 Montage + Profile + Component | 已接受 |
 | [0035](0035-transactional-player-input-buffer.md) | 玩家预输入采用真实时间最新意图与 Revision 消费 | 已接受 |
+| [0036](0036-confirmed-hit-payload-combat-vfx.md) | 命中特效消费冻结的确认命中 Payload | 已接受 |

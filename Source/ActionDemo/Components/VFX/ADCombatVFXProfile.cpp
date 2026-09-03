@@ -33,11 +33,16 @@ EDataValidationResult UADCombatVFXProfile::IsDataValid(FDataValidationContext& C
 			Context.AddError(FText::Format(NSLOCTEXT("ActionDemo", "UnexpectedVFXComponentTag", "VFX 事件 {0} 仅可在 Socket 生成模式中配置组件 Tag。"), FText::FromName(Event.EventId)));
 			Result = EDataValidationResult::Invalid;
 		}
-		const bool bHitKind = Event.EventKind == EADCombatVFXEventKind::HitReserved;
-		const bool bHitSpawnMode = Event.SpawnMode == EADCombatVFXSpawnMode::AtHitLocationReserved;
+		const bool bHitKind = Event.EventKind == EADCombatVFXEventKind::Hit;
+		const bool bHitSpawnMode = Event.SpawnMode == EADCombatVFXSpawnMode::AtHitLocation;
 		if (bHitKind != bHitSpawnMode)
 		{
-			Context.AddError(NSLOCTEXT("ActionDemo", "InvalidVFXHitMode", "仅 HitReserved VFX 可使用命中位置模式，且 HitReserved 必须使用该模式。"));
+			Context.AddError(NSLOCTEXT("ActionDemo", "InvalidVFXHitMode", "仅 Hit VFX 可使用命中位置模式，且 Hit 必须使用该模式。"));
+			Result = EDataValidationResult::Invalid;
+		}
+		if (bHitSpawnMode && !Event.AttachSocketName.IsNone())
+		{
+			Context.AddError(FText::Format(NSLOCTEXT("ActionDemo", "UnexpectedHitVFXSocket", "命中位置 VFX 事件 {0} 不得配置 Socket。"), FText::FromName(Event.EventId)));
 			Result = EDataValidationResult::Invalid;
 		}
 		if (Event.MakeRelativeTransform().ContainsNaN())

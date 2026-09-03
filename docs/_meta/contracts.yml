@@ -59,6 +59,7 @@ documents:
       - Source/ActionDemo/Tests/ADAbilitySetTests.cpp
       - Source/ActionDemo/Tests/ADCombatAudioTests.cpp
       - Source/ActionDemo/Tests/ADCombatRulesTests.cpp
+      - Source/ActionDemo/Tests/ADCombatVFXTests.cpp
       - Source/ActionDemoEditor/Private/Tests/ADCombatAssetValidatorTests.cpp
       - Source/ActionDemoEditor/Private/Validation/ADCombatAssetValidators.cpp
     checks:

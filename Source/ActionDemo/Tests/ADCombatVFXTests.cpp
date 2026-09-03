@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 #include "Misc/AutomationTest.h"
+#include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "Animation/Notifies/ADAnimNotify_CombatVFX.h"
 #include "Animation/Notifies/ADAnimNotifyState_CombatVFX.h"
 #include "Components/VFX/ADCombatVFXProfile.h"
@@ -7,8 +8,10 @@
 #include "Misc/ScopeExit.h"
 #include "NiagaraSystem.h"
 #include "Character/Base/ADCharacterBase.h"
+#include "Components/Combat/ADCombatComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VFX/ADCombatVFXComponent.h"
+#include "Core/Tags/ADGameplayTags.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshSocket.h"
@@ -48,9 +51,12 @@ bool FADCombatVFXProfileValidationTest::RunTest(const FString& Parameters)
 	FDataValidationContext EmptySystemContext;
 	TestEqual(TEXT("空 Niagara 应验证失败"),Profile->IsDataValid(EmptySystemContext),EDataValidationResult::Invalid);
 	Profile->Events[0].NiagaraSystem=NewObject<UNiagaraSystem>();
-	Profile->Events[0].EventKind=EADCombatVFXEventKind::HitReserved; Profile->Events[0].SpawnMode=EADCombatVFXSpawnMode::Attached;
+	Profile->Events[0].EventKind=EADCombatVFXEventKind::Hit; Profile->Events[0].SpawnMode=EADCombatVFXSpawnMode::Attached;
 	FDataValidationContext InvalidCombinationContext;
-	TestEqual(TEXT("HitReserved 非命中位置模式应验证失败"),Profile->IsDataValid(InvalidCombinationContext),EDataValidationResult::Invalid);
+	TestEqual(TEXT("Hit 非命中位置模式应验证失败"),Profile->IsDataValid(InvalidCombinationContext),EDataValidationResult::Invalid);
+	Profile->Events[0].SpawnMode=EADCombatVFXSpawnMode::AtHitLocation; Profile->Events[0].AttachSocketName=TEXT("InvalidSocket");
+	FDataValidationContext InvalidHitSocketContext;
+	TestEqual(TEXT("命中位置模式配置 Socket 应验证失败"),Profile->IsDataValid(InvalidHitSocketContext),EDataValidationResult::Invalid);
 
 	Profile->Events[0].EventKind=EADCombatVFXEventKind::Burst; Profile->Events[0].SpawnMode=EADCombatVFXSpawnMode::AtSocketSnapshot; Profile->Events[0].AttachSocketName=NAME_None;
 	FDataValidationContext MissingSnapshotSocketContext;
@@ -112,6 +118,133 @@ bool FADCombatVFXAttachComponentResolutionTest::RunTest(const FString& Parameter
 	TestEqual(TEXT("组件 Tag 应消除同名 Socket 歧义"),VFX->ResolveAttachComponent(Event),static_cast<UMeshComponent*>(LeftWeapon));
 	Event.AttachComponentTag=TEXT("VFX.Missing");
 	TestNull(TEXT("组件 Tag 不匹配时应安全返回空"),VFX->ResolveAttachComponent(Event));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FADCombatVFXHitTransformTest, "ActionDemo.VFX.Hit.Transform", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FADCombatVFXHitTransformTest::RunTest(const FString& Parameters)
+{
+	TestEqual(TEXT("Light 应映射 Hit.Light"), UADCombatVFXComponent::ResolveHitEventId(EADCombatImpactStrength::Light), FName(TEXT("Hit.Light")));
+	TestEqual(TEXT("Medium 应映射 Hit.Medium"), UADCombatVFXComponent::ResolveHitEventId(EADCombatImpactStrength::Medium), FName(TEXT("Hit.Medium")));
+	TestEqual(TEXT("Heavy 应映射 Hit.Heavy"), UADCombatVFXComponent::ResolveHitEventId(EADCombatImpactStrength::Heavy), FName(TEXT("Hit.Heavy")));
+	TestEqual(TEXT("Burst 应映射 Hit.Burst"), UADCombatVFXComponent::ResolveHitEventId(EADCombatImpactStrength::Burst), FName(TEXT("Hit.Burst")));
+	TestEqual(TEXT("None 不应映射命中特效"), UADCombatVFXComponent::ResolveHitEventId(EADCombatImpactStrength::None), NAME_None);
+
+	FADCombatHitEventData HitData;
+	HitData.HitLocation=FVector(100.0,200.0,300.0);
+	HitData.HitNormal=FVector::UpVector;
+	HitData.HitDirection=FVector(1.0,1.0,1.0).GetSafeNormal();
+	const FTransform HitTransform=UADCombatVFXComponent::BuildHitTransform(HitData);
+	TestTrue(TEXT("命中 Transform 原点应等于 HitLocation"),HitTransform.GetLocation().Equals(HitData.HitLocation));
+	TestTrue(TEXT("命中 Transform 本地 +Z 应对齐表面法线"),HitTransform.GetUnitAxis(EAxis::Z).Equals(FVector::UpVector,UE_KINDA_SMALL_NUMBER));
+	const FVector ExpectedSurfaceDirection=FVector::VectorPlaneProject(HitData.HitDirection,HitData.HitNormal).GetSafeNormal();
+	TestTrue(TEXT("命中 Transform 本地 +X 应对齐表面投影攻击方向"),HitTransform.GetUnitAxis(EAxis::X).Equals(ExpectedSurfaceDirection,UE_KINDA_SMALL_NUMBER));
+
+	FADCombatVFXEvent Event;
+	Event.RelativeLocation=FVector(4.0,-3.0,12.0);
+	Event.RelativeRotation=FRotator(10.0,20.0,30.0);
+	Event.RelativeScale=FVector(1.5,2.0,0.75);
+	const FTransform FinalTransform=Event.MakeRelativeTransform()*HitTransform;
+	const FVector ExpectedLocation=HitTransform.TransformPosition(Event.RelativeLocation);
+	TestTrue(TEXT("命中特效相对位移应在命中坐标系中叠加"),FinalTransform.GetLocation().Equals(ExpectedLocation));
+	TestTrue(TEXT("命中特效应保留 Profile 相对缩放"),FinalTransform.GetScale3D().Equals(Event.RelativeScale));
+	TestTrue(TEXT("命中特效应叠加 Profile 相对旋转"),
+		FinalTransform.GetRotation().Equals(HitTransform.GetRotation()*Event.RelativeRotation.Quaternion(),UE_KINDA_SMALL_NUMBER));
+
+	HitData.HitNormal=FVector::ZeroVector;
+	HitData.HitDirection=FVector::ZeroVector;
+	TestTrue(TEXT("法线与方向均无效时应回退世界 +Z"),
+		UADCombatVFXComponent::BuildHitTransform(HitData).GetUnitAxis(EAxis::Z).Equals(FVector::UpVector,UE_KINDA_SMALL_NUMBER));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FADCombatVFXHitChainTest, "ActionDemo.VFX.Hit.ConfirmedChain", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FADCombatVFXHitChainTest::RunTest(const FString& Parameters)
+{
+	UWorld* TestWorld=UWorld::CreateWorld(EWorldType::Game,false);
+	if(!TestNotNull(TEXT("应能创建命中特效测试 World"),TestWorld)) return false;
+	FWorldContext& WorldContext=GEngine->CreateNewWorldContext(EWorldType::Game); WorldContext.SetCurrentWorld(TestWorld);
+	ON_SCOPE_EXIT { GEngine->DestroyWorldContext(TestWorld); TestWorld->DestroyWorld(false); };
+
+	AADCharacterBase* Instigator=TestWorld->SpawnActor<AADCharacterBase>();
+	AADCharacterBase* Target=TestWorld->SpawnActor<AADCharacterBase>();
+	AADCharacterBase* Other=TestWorld->SpawnActor<AADCharacterBase>();
+	if(!TestNotNull(TEXT("应能生成攻击者"),Instigator)||!TestNotNull(TEXT("应能生成目标"),Target)||!TestNotNull(TEXT("应能生成其他角色"),Other)) return false;
+	Instigator->DispatchBeginPlay(); Target->DispatchBeginPlay(); Other->DispatchBeginPlay();
+
+	UADCombatComponent* Combat=Instigator->GetCombatComponent();
+	UADCombatVFXComponent* VFX=Instigator->GetCombatVFXComponent();
+	if(!TestNotNull(TEXT("攻击者应有 CombatComponent"),Combat)||!TestNotNull(TEXT("攻击者应有 CombatVFXComponent"),VFX)) return false;
+	TestTrue(TEXT("VFX Component BeginPlay 应订阅命中确认"),
+		Combat->OnCombatHitConfirmed.IsAlreadyBound(VFX,&UADCombatVFXComponent::HandleCombatHitConfirmed));
+
+	UNiagaraSystem* Niagara=LoadObject<UNiagaraSystem>(nullptr,TEXT("/Game/ActionDemo/Fx/FXv2/Niagara/NS_Feixue_HitSpark.NS_Feixue_HitSpark"));
+	if(!TestNotNull(TEXT("测试应能加载现有 HitSpark Niagara"),Niagara)) return false;
+	UADCombatVFXProfile* FrozenProfile=NewObject<UADCombatVFXProfile>();
+	FADCombatVFXEvent& HitEvent=FrozenProfile->Events.AddDefaulted_GetRef();
+	HitEvent.EventId=TEXT("Hit.Light"); HitEvent.EventKind=EADCombatVFXEventKind::Hit;
+	HitEvent.SpawnMode=EADCombatVFXSpawnMode::AtHitLocation; HitEvent.NiagaraSystem=Niagara;
+	HitEvent.RelativeLocation=FVector(0.0,0.0,5.0);
+
+	FADCombatHitEventData HitData;
+	HitData.InstigatorCharacter=Instigator; HitData.TargetCharacter=Target;
+	HitData.SourceActionTag=ADGameplayTags::Ability_CommonAttack_1; HitData.SourceActionSerial=1;
+	HitData.CombatVFXProfile=FrozenProfile; HitData.ImpactStrength=EADCombatImpactStrength::Light;
+	HitData.HitLocation=FVector(100.0,20.0,80.0); HitData.HitNormal=FVector::UpVector; HitData.HitDirection=FVector::ForwardVector;
+
+	const int32 BeforeHit=VFX->DebugHitEventCount;
+	Combat->HandleHitConfirmed(HitData);
+	TestEqual(TEXT("普通确认命中应生成一次命中特效"),VFX->DebugHitEventCount,BeforeHit+1);
+	TestEqual(TEXT("命中特效应解析冻结 Profile 的 Hit.Light"),VFX->DebugLastHitEventId,FName(TEXT("Hit.Light")));
+	TestTrue(TEXT("命中特效生成位置应包含沿法线的 Profile 偏移"),VFX->DebugLastHitTransform.GetLocation().Equals(HitData.HitLocation+FVector(0.0,0.0,5.0)));
+
+	// 当前动作切换不影响已经冻结进 HitData 的 Profile。
+	Combat->NotifyActionStartedWithContext(ADGameplayTags::Ability_CommonAttack_2,nullptr,nullptr);
+	Combat->HandleHitConfirmed(HitData);
+	TestEqual(TEXT("动作切换后仍应消费冻结 Profile"),VFX->DebugHitEventCount,BeforeHit+2);
+
+	FADCombatHitEventData InvalidHit=HitData;
+	InvalidHit.InstigatorCharacter=Other;
+	VFX->PlayHitEvent(InvalidHit);
+	InvalidHit=HitData; InvalidHit.CombatVFXProfile=nullptr;
+	VFX->PlayHitEvent(InvalidHit);
+	InvalidHit=HitData; InvalidHit.ImpactStrength=EADCombatImpactStrength::None;
+	VFX->PlayHitEvent(InvalidHit);
+	InvalidHit=HitData; InvalidHit.CombatVFXProfile=NewObject<UADCombatVFXProfile>();
+	VFX->PlayHitEvent(InvalidHit);
+	TestEqual(TEXT("Owner 不匹配、空 Profile、None 强度与缺事件均应安全无操作"),VFX->DebugHitEventCount,BeforeHit+2);
+
+	Target->GetADAbilitySystemComponent()->AddLooseGameplayTag(ADGameplayTags::State_Dodge_Perfect);
+	Combat->HandleHitConfirmed(HitData);
+	TestEqual(TEXT("极限闪避不应生成普通命中特效"),VFX->DebugHitEventCount,BeforeHit+2);
+	Target->GetADAbilitySystemComponent()->RemoveLooseGameplayTag(ADGameplayTags::State_Dodge_Perfect);
+
+	Target->HandleDeath();
+	Combat->HandleHitConfirmed(HitData);
+	TestEqual(TEXT("死亡目标不应生成命中特效"),VFX->DebugHitEventCount,BeforeHit+2);
+
+	VFX->EndPlay(EEndPlayReason::Destroyed);
+	TestFalse(TEXT("VFX Component EndPlay 应解除命中确认订阅"),
+		Combat->OnCombatHitConfirmed.IsAlreadyBound(VFX,&UADCombatVFXComponent::HandleCombatHitConfirmed));
+
+	UWorld* ServerWorld=UWorld::CreateWorld(EWorldType::PIE,false);
+	if(TestNotNull(TEXT("应能创建专用服务器 VFX 测试 World"),ServerWorld))
+	{
+		FWorldContext& ServerWorldContext=GEngine->CreateNewWorldContext(EWorldType::PIE); ServerWorldContext.SetCurrentWorld(ServerWorld);
+		ServerWorld->SetPlayInEditorInitialNetMode(NM_DedicatedServer);
+		AADCharacterBase* ServerInstigator=ServerWorld->SpawnActor<AADCharacterBase>();
+		AADCharacterBase* ServerTarget=ServerWorld->SpawnActor<AADCharacterBase>();
+		if(TestNotNull(TEXT("专用服务器应能生成攻击者"),ServerInstigator)&&TestNotNull(TEXT("专用服务器应能生成目标"),ServerTarget))
+		{
+			ServerInstigator->DispatchBeginPlay(); ServerTarget->DispatchBeginPlay();
+			FADCombatHitEventData ServerHit=HitData;
+			ServerHit.InstigatorCharacter=ServerInstigator; ServerHit.TargetCharacter=ServerTarget;
+			UADCombatVFXComponent* ServerVFX=ServerInstigator->GetCombatVFXComponent();
+			ServerVFX->PlayHitEvent(ServerHit);
+			TestEqual(TEXT("专用服务器不应生成 Niagara"),ServerVFX->DebugHitEventCount,0);
+		}
+		GEngine->DestroyWorldContext(ServerWorld); ServerWorld->DestroyWorld(false);
+	}
 	return true;
 }
 #endif

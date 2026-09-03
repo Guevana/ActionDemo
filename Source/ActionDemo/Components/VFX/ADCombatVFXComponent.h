@@ -21,11 +21,21 @@ public:
 	void BeginNotifyWindow(FName EventId, const UAnimSequenceBase* SourceAnimation, uint32 NotifyInstanceId);
 	void EndNotifyWindow(FName EventId, const UAnimSequenceBase* SourceAnimation, uint32 NotifyInstanceId);
 
+	/** 消费确认命中时冻结的 Profile 与命中事实，不读取当前动作。 */
 	UFUNCTION(BlueprintCallable, Category="ActionDemo|VFX")
 	void PlayHitEvent(const FADCombatHitEventData& HitData);
 
 	UFUNCTION(BlueprintCallable, Category="ActionDemo|VFX")
 	void ResetActiveVFX();
+
+	/** 命中强度到 Profile Hit.* EventId 的固定映射；None 返回 None。 */
+	static FName ResolveHitEventId(EADCombatImpactStrength Strength);
+
+#if WITH_DEV_AUTOMATION_TESTS
+	int32 DebugHitEventCount = 0;
+	FName DebugLastHitEventId;
+	FTransform DebugLastHitTransform = FTransform::Identity;
+#endif
 
 protected:
 	virtual void BeginPlay() override;
@@ -34,6 +44,8 @@ protected:
 private:
 #if WITH_DEV_AUTOMATION_TESTS
 	friend class FADCombatVFXAttachComponentResolutionTest;
+	friend class FADCombatVFXHitTransformTest;
+	friend class FADCombatVFXHitChainTest;
 #endif
 
 	struct FWindowInstance
@@ -50,11 +62,15 @@ private:
 	bool ResolveNotifyEvent(FName EventId, const UAnimSequenceBase* SourceAnimation, const FADCombatVFXEvent*& OutEvent, FGameplayTag& OutActionTag, int32& OutSerial) const;
 	UMeshComponent* ResolveAttachComponent(const FADCombatVFXEvent& Event) const;
 	bool ResolveSocketSnapshotTransform(const FADCombatVFXEvent& Event, FTransform& OutTransform) const;
+	static FTransform BuildHitTransform(const FADCombatHitEventData& HitData);
 	void ApplyUserParameters(UNiagaraComponent* Component, const FADCombatVFXEvent& Event) const;
-	UNiagaraComponent* SpawnEvent(const FADCombatVFXEvent& Event, const FVector* WorldLocation, bool bWindow) const;
+	UNiagaraComponent* SpawnEvent(const FADCombatVFXEvent& Event, const FTransform* HitTransform, bool bWindow) const;
+
+	UFUNCTION()
+	void HandleCombatHitConfirmed(const FADCombatHitEventData& HitData);
+
 	void HandleActionEnded(FGameplayTag ActionTag, int32 ActionSerial);
 	void StopWindow(FWindowInstance& Instance);
-	FName ResolveHitEventId(EADCombatImpactStrength Strength) const;
 
 	TArray<FWindowInstance> ActiveWindows;
 };

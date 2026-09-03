@@ -116,7 +116,11 @@ CommonMelee 的 `UADEnemyHitReactionComponent` 是受击流程唯一运行时所
 
 ## 攻击特效表现
 
-攻击瞬态与持续拖尾的时机归 Montage：`AD Combat VFX` 触发单次 Niagara，`AD Combat VFX Window` 管理持续窗口。两者只声明 EventId，实际资产、挂接 Socket 与生成模式来自 ActionData 引用的 `UADCombatVFXProfile`；Attached 事件优先解析角色主 Mesh，未命中时搜索其挂载的网格体组件，多个同名 Socket 必须用可选 `AttachComponentTag` 消除歧义，否则拒绝生成。Profile 将相对变换拆成 `RelativeLocation`、`RelativeRotation` 与 `RelativeScale`，使编辑器直接保存 `FRotator` 欧拉角，避免调参时因 `FTransform` 四元数回转产生 180 度跳变。Attached 与 `AtSocketSnapshot` 都继承 Socket 的位置和旋转，但最终缩放只取 Profile 的 `RelativeScale`，避免武器骨骼导入缩放把 Niagara 缩小；后者只冻结通知触发帧的 Socket 世界位置和旋转，生成后不再跟随武器，适用于刀光 Mesh。战斗通知生成关闭 Niagara 的静默预剔除，后续可见性与性能仍由 Effect Type 和系统可伸缩性控制，真实生成失败统一写入 `LogActionDemo`。Profile 还可配置 Float、Int、Bool、Vector、LinearColor 与 Object 类型的 `User.*` 参数，组件在 Niagara 首次激活前写入。`UADCombatVFXComponent` 以 ActionTag、Serial、来源动画和 Notify Instance ID 隔离实例，并在动作结束、取消、死亡或 EndPlay 时回收。Montage 编辑器的 `EditorPreview` 世界没有角色与 GAS 上下文，因此 Notify 改走独立的非池化预览实例：优先使用自身 `PreviewProfile`，未配置时从引用当前 Montage 的 ActionData 唯一解析 Profile，并在预览 Mesh 及其 Preview Attached Asset 中解析 Socket；PIE/Game 仍只走上述严格动作校验。Niagara 播放与生命周期系统已经 PIE 验收；当前 Profile 中的刀光事件仍是占位配置，正式资产和普攻 1–3 最终接线另行制作。命中上下文已冻结 VFX Profile，但当前不绑定真实命中特效。
+攻击瞬态与持续拖尾的时机归 Montage：`AD Combat VFX` 触发单次 Niagara，`AD Combat VFX Window` 管理持续窗口。两者只声明 EventId，实际资产、挂接 Socket 与生成模式来自 ActionData 引用的 `UADCombatVFXProfile`；Attached 事件优先解析角色主 Mesh，未命中时搜索其挂载的网格体组件，多个同名 Socket 必须用可选 `AttachComponentTag` 消除歧义，否则拒绝生成。Profile 将相对变换拆成 `RelativeLocation`、`RelativeRotation` 与 `RelativeScale`，使编辑器直接保存 `FRotator` 欧拉角，避免调参时因 `FTransform` 四元数回转产生 180 度跳变。Attached 与 `AtSocketSnapshot` 都继承 Socket 的位置和旋转，但最终缩放只取 Profile 的 `RelativeScale`，避免武器骨骼导入缩放把 Niagara 缩小；后者只冻结通知触发帧的 Socket 世界位置和旋转，生成后不再跟随武器，适用于刀光 Mesh。战斗通知生成关闭 Niagara 的静默预剔除，后续可见性与性能仍由 Effect Type 和系统可伸缩性控制，真实生成失败统一写入 `LogActionDemo`。Profile 还可配置 Float、Int、Bool、Vector、LinearColor 与 Object 类型的 `User.*` 参数，组件在 Niagara 首次激活前写入。`UADCombatVFXComponent` 以 ActionTag、Serial、来源动画和 Notify Instance ID 隔离实例，并在动作结束、取消、死亡或 EndPlay 时回收。Montage 编辑器的 `EditorPreview` 世界没有角色与 GAS 上下文，因此 Notify 改走独立的非池化预览实例：优先使用自身 `PreviewProfile`，未配置时从引用当前 Montage 的 ActionData 唯一解析 Profile，并在预览 Mesh 及其 Preview Attached Asset 中解析 Socket；PIE/Game 仍只走上述严格动作校验。Niagara 播放与生命周期系统已经 PIE 验收；当前 Profile 中的刀光事件仍是占位配置，正式资产和普攻 1–3 最终接线另行制作。
+
+真实命中特效复用同一 Profile 与确认命中 Payload：攻击者的 VFX Component 监听自身 `OnCombatHitConfirmed`，只消费窗口开始时冻结的 Profile 与 `ImpactStrength`，按 `Hit.Light/Medium/Heavy/Burst` 查找 `Hit + AtHitLocation` 事件。命中坐标系原点取 `HitLocation`，本地 +Z 对齐表面法线，本地 +X 优先对齐攻击方向在表面上的投影，再叠加 Profile 相对变换；实例以世界空间自动回收，不跟随受击目标。极限闪避、死亡目标、无效命中和挥空不会进入该广播。当前 Feixue Profile 尚未配置 `Hit.*` 事件，因此链路已启用但默认安全无表现。
+
+已知限制：当 HitBox Sweep 以 `bStartPenetrating` 命中时，当前 `HitLocation` 回退为目标 Actor Root，因而命中 VFX 会聚集在 Root，不代表刀刃与角色表面的真实接触部位。现阶段保留该稳定回退路径；后续由命中检测层在不改变伤害判定的前提下解析表现接触点与法线，不在 VFX Component 中推测。
 
 ## 动作相机表现
 
@@ -136,7 +140,7 @@ Slow Motion Track 改变世界 EffectiveTimeDilation 后，组件以进入特写
 
 攻击瞬态音由 `AD Combat Audio` 单帧通知驱动：通知只声明 `EventId`，播放前校验当前动作存在、来源动画等于当前动作 Montage 且该 Montage 仍活跃，被取消或切换的旧 Montage 迟到通知被静默拒绝；组件再按当前动作 `ActionData.CombatAudioProfile` 解析事件。多变体事件不连续重复同一变体；缺失 Profile 或事件安全跳过并写 `LogActionDemo` 警告。
 
-命中音由真实命中驱动：`UADHitDetectionProfile` 声明 `EADCombatImpactStrength`（飞雪目录下不允许 None），窗口开始时与音频 Profile 一起冻结进 `FADHitSourceContext`，随 `FADCombatHitEventData` 传递；音频组件监听 `OnCombatHitConfirmed`，按强度解析 `Hit_Light/Medium/Heavy/Burst` 事件在命中位置 3D 播放。极限闪避在 `HandleHitConfirmed` 早退不广播，因此不播放普通命中音；挥空没有命中事件。同帧多目标命中由 `CN_Shared_CombatHit` 并发限流。
+命中音由真实命中驱动：`UADHitDetectionProfile` 声明 `EADCombatImpactStrength`（飞雪目录下不允许 None），窗口开始时与音频、VFX Profile 一起冻结进 `FADHitSourceContext`，随 `FADCombatHitEventData` 传递；音频组件监听 `OnCombatHitConfirmed`，按强度解析 `Hit_Light/Medium/Heavy/Burst` 事件在命中位置 3D 播放。极限闪避在 `HandleHitConfirmed` 早退不广播，因此不播放普通命中表现；挥空没有命中事件。同帧多目标命中音由 `CN_Shared_CombatHit` 并发限流。
 
 ## 敌人 AI
 

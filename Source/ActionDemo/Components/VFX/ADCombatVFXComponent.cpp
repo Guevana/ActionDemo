@@ -22,6 +22,7 @@ void UADCombatVFXComponent::BeginPlay()
 		if (UADCombatComponent* Combat = Character->GetCombatComponent())
 		{
 			Combat->OnCombatActionEnded.AddUObject(this, &UADCombatVFXComponent::HandleActionEnded);
+			Combat->OnCombatHitConfirmed.AddUniqueDynamic(this, &UADCombatVFXComponent::HandleCombatHitConfirmed);
 		}
 	}
 }
@@ -31,7 +32,11 @@ void UADCombatVFXComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	ResetActiveVFX();
 	if (const AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner()))
 	{
-		if (UADCombatComponent* Combat = Character->GetCombatComponent()) Combat->OnCombatActionEnded.RemoveAll(this);
+		if (UADCombatComponent* Combat = Character->GetCombatComponent())
+		{
+			Combat->OnCombatActionEnded.RemoveAll(this);
+			Combat->OnCombatHitConfirmed.RemoveDynamic(this, &UADCombatVFXComponent::HandleCombatHitConfirmed);
+		}
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -128,6 +133,27 @@ bool UADCombatVFXComponent::ResolveSocketSnapshotTransform(const FADCombatVFXEve
 	return true;
 }
 
+FTransform UADCombatVFXComponent::BuildHitTransform(const FADCombatHitEventData& HitData)
+{
+	FVector HitDirection = HitData.HitDirection.ContainsNaN() ? FVector::ZeroVector : HitData.HitDirection.GetSafeNormal();
+	FVector HitNormal = HitData.HitNormal.ContainsNaN() ? FVector::ZeroVector : HitData.HitNormal.GetSafeNormal();
+	if (HitNormal.IsNearlyZero())
+	{
+		HitNormal = (-HitDirection).GetSafeNormal();
+	}
+	if (HitNormal.IsNearlyZero())
+	{
+		HitNormal = FVector::UpVector;
+	}
+
+	// Z 轴贴合表面法线；X 轴优先保留攻击方向在表面上的投影，避免绕法线产生不稳定滚转。
+	const FVector SurfaceDirection = FVector::VectorPlaneProject(HitDirection, HitNormal).GetSafeNormal();
+	const FQuat HitRotation = SurfaceDirection.IsNearlyZero()
+		? FRotationMatrix::MakeFromZ(HitNormal).ToQuat()
+		: FRotationMatrix::MakeFromZX(HitNormal, SurfaceDirection).ToQuat();
+	return FTransform(HitRotation, HitData.HitLocation, FVector::OneVector);
+}
+
 void UADCombatVFXComponent::ApplyUserParameters(UNiagaraComponent* Component, const FADCombatVFXEvent& Event) const
 {
 	if (!Component)
@@ -163,7 +189,7 @@ void UADCombatVFXComponent::ApplyUserParameters(UNiagaraComponent* Component, co
 	}
 }
 
-UNiagaraComponent* UADCombatVFXComponent::SpawnEvent(const FADCombatVFXEvent& Event, const FVector* WorldLocation, bool bWindow) const
+UNiagaraComponent* UADCombatVFXComponent::SpawnEvent(const FADCombatVFXEvent& Event, const FTransform* HitTransform, bool bWindow) const
 {
 	AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner());
 	if (!Character || !Event.NiagaraSystem || GetNetMode() == NM_DedicatedServer)
@@ -188,12 +214,27 @@ UNiagaraComponent* UADCombatVFXComponent::SpawnEvent(const FADCombatVFXEvent& Ev
 		SpawnedComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Event.NiagaraSystem,
 			SnapshotTransform.GetLocation(), SnapshotTransform.Rotator(), SnapshotTransform.GetScale3D(), !bWindow, false, Pool, false);
 	}
-	else
+	else if (Event.SpawnMode == EADCombatVFXSpawnMode::AtCharacterLocation)
 	{
 		const FTransform Transform = RelativeTransform * Character->GetActorTransform();
-		const FVector Location = WorldLocation ? *WorldLocation : Transform.GetLocation();
 		SpawnedComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Event.NiagaraSystem,
-			Location, Transform.Rotator(), Transform.GetScale3D(), !bWindow, false, Pool, false);
+			Transform.GetLocation(), Transform.Rotator(), Transform.GetScale3D(), !bWindow, false, Pool, false);
+	}
+	else if (Event.SpawnMode == EADCombatVFXSpawnMode::AtHitLocation)
+	{
+		if (!HitTransform)
+		{
+			UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] 命中位置 VFX 缺少命中 Transform，已拒绝生成。Event=%s"), *Event.EventId.ToString());
+			return nullptr;
+		}
+		const FTransform Transform = RelativeTransform * *HitTransform;
+		SpawnedComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Event.NiagaraSystem,
+			Transform.GetLocation(), Transform.Rotator(), Transform.GetScale3D(), !bWindow, false, Pool, false);
+	}
+	else
+	{
+		UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] VFX 使用未知生成模式，已拒绝生成。Event=%s"), *Event.EventId.ToString());
+		return nullptr;
 	}
 
 	if (SpawnedComponent)
@@ -310,7 +351,7 @@ void UADCombatVFXComponent::ResetActiveVFX()
 	ActiveWindows.Reset();
 }
 
-FName UADCombatVFXComponent::ResolveHitEventId(EADCombatImpactStrength Strength) const
+FName UADCombatVFXComponent::ResolveHitEventId(EADCombatImpactStrength Strength)
 {
 	switch (Strength)
 	{
@@ -329,10 +370,49 @@ FName UADCombatVFXComponent::ResolveHitEventId(EADCombatImpactStrength Strength)
 
 void UADCombatVFXComponent::PlayHitEvent(const FADCombatHitEventData& HitData)
 {
-	const FName EventId = ResolveHitEventId(HitData.ImpactStrength);
-	const FADCombatVFXEvent* Event = HitData.CombatVFXProfile ? HitData.CombatVFXProfile->FindEvent(EventId) : nullptr;
-	if (Event && Event->EventKind == EADCombatVFXEventKind::HitReserved)
+	const AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner());
+	if (!Character || Character != HitData.InstigatorCharacter || !IsValid(HitData.TargetCharacter)
+		|| Character->IsDead() || HitData.TargetCharacter->IsDead() || HitData.HitLocation.ContainsNaN())
 	{
-		SpawnEvent(*Event, &HitData.HitLocation, false);
+		return;
 	}
+
+	const FName EventId = ResolveHitEventId(HitData.ImpactStrength);
+	if (EventId.IsNone() || HitData.CombatVFXProfile == nullptr)
+	{
+		return;
+	}
+
+	const FADCombatVFXEvent* Event = HitData.CombatVFXProfile ? HitData.CombatVFXProfile->FindEvent(EventId) : nullptr;
+	if (!Event)
+	{
+		return;
+	}
+	if (Event->EventKind != EADCombatVFXEventKind::Hit
+		|| Event->SpawnMode != EADCombatVFXSpawnMode::AtHitLocation
+		|| Event->NiagaraSystem == nullptr)
+	{
+		UE_LOG(LogActionDemo, Warning,
+			TEXT("[ActionDemo] 命中 VFX 事件配置无效。Profile=%s Event=%s Kind=%s Mode=%s System=%s"),
+			*GetNameSafe(HitData.CombatVFXProfile), *EventId.ToString(),
+			*StaticEnum<EADCombatVFXEventKind>()->GetNameStringByValue(static_cast<int64>(Event->EventKind)),
+			*StaticEnum<EADCombatVFXSpawnMode>()->GetNameStringByValue(static_cast<int64>(Event->SpawnMode)),
+			*GetNameSafe(Event->NiagaraSystem));
+		return;
+	}
+
+	const FTransform HitTransform = BuildHitTransform(HitData);
+	if (UNiagaraComponent* Component = SpawnEvent(*Event, &HitTransform, false))
+	{
+#if WITH_DEV_AUTOMATION_TESTS
+		++DebugHitEventCount;
+		DebugLastHitEventId = EventId;
+		DebugLastHitTransform = Component->GetComponentTransform();
+#endif
+	}
+}
+
+void UADCombatVFXComponent::HandleCombatHitConfirmed(const FADCombatHitEventData& HitData)
+{
+	PlayHitEvent(HitData);
 }

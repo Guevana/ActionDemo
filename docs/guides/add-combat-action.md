@@ -47,7 +47,7 @@
 - 突进攻击让体积跟随角色/骨骼，由连续 Sweep 覆盖大位移，不通过扩大盒体补漏。
 - 范围技选择角色根跟随、角色世界快照或攻击目标快照；攻击目标可来自镜头锁敌或自由镜头自动选敌。窗口投射物选择 `WindowBoundProjectile` 并配置 `AADCombatProjectile` 派生类和生成锚点；投射物会追踪本动作冻结的攻击目标，无目标时保持直线飞行，飞行中不会重新索敌。
 - 保持默认 `ActionHit` 通道；需要穿墙的明确设计才关闭 `bRequireLineOfSight`。
-- 配置 `ImpactStrength`（Light/Medium/Heavy/Burst）：驱动命中音在命中位置的强度分层；飞雪目录下不允许 `None`，校验器会拦截。
+- 配置 `ImpactStrength`（Light/Medium/Heavy/Burst）：同时驱动命中音与命中特效的强度分层；飞雪目录下不允许 `None`，校验器会拦截。
 
 - `AD Attack Finished` 单帧通知放在释放动作所有权的时点（收刀段之前）——**必配**，漏配时资产校验器会在保存时报 Error。
 - 按需添加 `AD Combo Window`、`AD Action Cancel Window`、`AD Hit Detection`（引用上面的 Profile）、`AD MotionWarping`。每个 Warp 窗口在 Root Motion Modifier 配置自己的 `WarpTargetName`，并在通知配置自己的 `WarpTargetForwardOffset`、`WarpTargetRightOffset`、`WarpTargetUpOffset`；负 Forward Offset 可落在敌人身后。重叠窗口需要不同落点时必须使用不同的 Target 名。不得添加原生 `MotionWarping`：一般攻击保持 `bIgnoreEnemyCollision=false`；只有需要越过目标/人群的攻击才开启它。该开关只影响敌人角色的移动碰撞，不会检查场景落点；窗口结束碰撞立即恢复。
@@ -56,6 +56,7 @@
 - 需要动作运镜时添加 `AD Camera Frame`，选择 Camera Rig；若参数需要按距离、目标或时间动态计算，配置一个 `UADCameraParameterProvider` 派生类。在其 `UpdateCameraParameters` 中读取 Context，并对 `CameraData` 调用该 Rig 的 `Set Camera Rig Parameters` 节点。Provider 每个 NotifyTick 更新，不能把计算结果预填成通知默认值。
 - 添加 `AD Combat Audio` 声明出招瞬态音：在出招帧（命中窗口起点前约 0.12s）或蓄力起点放置，只填 `EventId`；多段动作用分段独立事件（如 `FeixueBurst_Attack3_1` / `_3_2`）。播放时机仍归 Montage；旧 Montage 的迟到通知运行时会被自动拒绝。
 - 瞬态 Niagara 使用 `AD Combat VFX`，持续拖尾使用 `AD Combat VFX Window`；两者只填 `EventId`，事件必须存在于 ActionData 的 `CombatVFXProfile` 且类型匹配。刀光 Mesh 需要取武器触发帧位置但不跟随时使用 `AtSocketSnapshot`；Niagara 覆盖参数使用完整 `User.*` 名称，并保证类型与 Niagara System 暴露参数一致。窗口结束后需要尾迹时允许 Niagara 自然消散，取消和死亡由 VFX Component 统一清理。Montage 编辑器会从引用该 Montage 的 ActionData 自动解析唯一的 VFX Profile；同一 Montage 被不同 Profile 共用时，在 Notify 的 `PreviewProfile` 显式选择预览配置。预览武器 Socket 前，还需在 Skeleton/Montage 预览场景把对应武器作为 Preview Attached Asset 挂到角色 Mesh。
+- 真实命中特效不放 Montage Notify：在同一 `CombatVFXProfile` 中按需配置 `Hit.Light/Medium/Heavy/Burst`，事件类型选 `Hit`、生成模式选 `AtHitLocation`。其本地 +Z 对齐命中法线，`RelativeLocation.Z` 可沿法线外推避免穿模；缺少对应强度事件时安全跳过。
 
 ## 5. 授予与接线
 
