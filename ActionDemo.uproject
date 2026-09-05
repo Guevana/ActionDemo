@@ -72,13 +72,6 @@
 			]
 		},
 		{
-			"Name": "AIAssistant",
-			"Enabled": true,
-			"TargetAllowList": [
-				"Editor"
-			]
-		},
-		{
 			"Name": "AnimationLocomotionLibrary",
 			"Enabled": true
 		},

@@ -5,10 +5,14 @@ DerivedDataCache/
 Intermediate/
 Saved/
 
+# UAT -archive 打包产物
+Packaged/
+
 # Local IDE and editor state
 .vs/
 .idea/
 CompileProject.bat
+PackageProject.bat
 *.suo
 *.user
 *.userosscache
