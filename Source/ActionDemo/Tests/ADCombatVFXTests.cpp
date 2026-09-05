@@ -1,4 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
+#include "Components/Combat/ADDefenseComponent.h"
+#include "Animation/Notifies/ADAnimNotifyState_HitDetection.h"
 #include "Misc/AutomationTest.h"
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "Animation/Notifies/ADAnimNotify_CombatVFX.h"
@@ -158,7 +160,7 @@ bool FADCombatVFXHitTransformTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FADCombatVFXHitChainTest, "ActionDemo.VFX.Hit.ConfirmedChain", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FADCombatVFXHitChainTest, "ActionDemo.VFX.Hit.ConfirmedChain", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
 bool FADCombatVFXHitChainTest::RunTest(const FString& Parameters)
 {
 	UWorld* TestWorld=UWorld::CreateWorld(EWorldType::Game,false);
@@ -214,10 +216,14 @@ bool FADCombatVFXHitChainTest::RunTest(const FString& Parameters)
 	VFX->PlayHitEvent(InvalidHit);
 	TestEqual(TEXT("Owner 不匹配、空 Profile、None 强度与缺事件均应安全无操作"),VFX->DebugHitEventCount,BeforeHit+2);
 
-	Target->GetADAbilitySystemComponent()->AddLooseGameplayTag(ADGameplayTags::State_Dodge_Perfect);
+ HitData.SourceActionSerial = Combat->GetCombatSnapshot().CurrentActionSerial;
+ HitData.WindowIdentity = Instigator->GetAttackPredictionComponent()->BeginWindow(NewObject<UADAnimNotifyState_HitDetection>(), HitData.SourceActionSerial);
+ FADDefenseResult Defense; Defense.bSucceeded = true;
+ FADPredictedHit Incoming; Incoming.Source = Instigator; Incoming.Window = HitData.WindowIdentity; Defense.Hits.Add(Incoming);
+ Target->GetDefenseComponent()->CommitDefenseResult(Defense);
 	Combat->HandleHitConfirmed(HitData);
 	TestEqual(TEXT("极限闪避不应生成普通命中特效"),VFX->DebugHitEventCount,BeforeHit+2);
-	Target->GetADAbilitySystemComponent()->RemoveLooseGameplayTag(ADGameplayTags::State_Dodge_Perfect);
+	Target->GetDefenseComponent()->ResetDefense();
 
 	Target->HandleDeath();
 	Combat->HandleHitConfirmed(HitData);

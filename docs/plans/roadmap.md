@@ -7,7 +7,7 @@
 | 事项 | 状态 | 完成条件 |
 |---|---|---|
 | `AM_Feixue_Burst02` Combat Sequence 时长校验 | 待验证 | 调整 `AD Combat Sequence` 通知窗口或 `LS_Feixue_Burst` 播放范围，使时长差不超过一个显示帧；当前 DataValidation 因该既有 Error 返回 1 |
-| Feixue 完美闪避判定与表现 | C++ 首版 | 已接入受击前判定信号和前/后完美闪避 Montage；待完美闪避事件、免伤与动画表现 PIE 回归 |
+| 近战预测、Burst06 与 Sp 弹刀、完美闪避迁移 | 待验证 | 用户 PIE 已确认招式逻辑正常；敌人 AI 问题阻碍弹刀效果完整验收，修复 AI 后补测弹刀与完美闪避效果；补齐 30/60/120 FPS 轨迹及多人性能验证。Editor／蓝图编译、非 PIE 自动化与文档 Fast 已通过，Full 仍受上述 Burst02 时长错误阻挡 |
 | Feixue 普攻 1–3 正式刀光资产与最终接线 | 资产待配 | Niagara 播放系统已验收；待新建正式刀光 Niagara、配置三段 Montage/Profile 并完成视觉与 DataValidation 验收 |
 | HitBox 命中 VFX 表现接触点 | 计划中 | 当 Sweep 以 `bStartPenetrating` 命中时，从检测形状与目标碰撞体解析稳定的表面接触点和法线，替代当前 Actor Root 回退；保留原始 `FHitResult` 与伤害语义，并增加起始重叠的 HitBox 集成测试 |
 | 动作 Camera Frame 动态参数、连段/大招镜头资产与回归 | C++ 首版 | `ADAnimNotifyState_CameraFrame.NotifyTick` 驱动 `UADCameraParameterProvider`，通过 Camera Evaluation Data 动态写 Rig 参数；`ADCombatCameraComponent` 管理实例与重叠视角锁；待具体 Provider 资产、编辑器回归与自动化覆盖 |
@@ -17,4 +17,4 @@
 
 ## 范围外
 
-弹刀、处决、Boss 阶段、完整数值成长以及联机复制与预测需要单独立项，不混入当前重构阶段。
+处决、Boss 阶段、完整数值成长以及联机复制与预测需要单独立项，不混入当前重构阶段。

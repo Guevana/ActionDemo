@@ -1,5 +1,7 @@
 #include "Components/Combat/ADHitDetectionComponent.h"
 #include "Core/ADLog.h"
+#include "Components/Combat/ADAttackPredictionComponent.h"
+#include "Components/Combat/ADDefenseComponent.h"
 
 #include "Animation/AnimSequenceBase.h"
 #include "Character/Base/ADCharacterBase.h"
@@ -40,7 +42,7 @@ void UADHitDetectionComponent::BeginHitWindow(
 	const int32 NotifyInstanceID,
 	UAnimSequenceBase* SourceAnimation,
 	UADHitDetectionProfile* Profile,
-	USkeletalMeshComponent* SourceMeshComp)
+	USkeletalMeshComponent* SourceMeshComp, UAnimNotifyState* Notify)
 {
 	if (NotifyInstanceID == INDEX_NONE || Profile == nullptr || SourceMeshComp == nullptr)
 	{
@@ -76,6 +78,7 @@ void UADHitDetectionComponent::BeginHitWindow(
 	Window.Profile = Profile;
 	Window.SourceMeshComponent = SourceMeshComp;
 	Window.SourceContext = SourceContext;
+	Window.Identity = OwnerCharacter->GetAttackPredictionComponent()->BeginWindow(Notify, SourceContext.SourceActionSerial);
 
 	UE_LOG(
 		LogActionDemo,
@@ -287,88 +290,11 @@ bool UADHitDetectionComponent::ResolveVolumeShape(
 		return false;
 	}
 
-	const FADHitVolumeDefinition& Definition = Profile->Volumes[VolumeIndex];
-	const FActiveVolumeState& State = Window.VolumeStates[VolumeIndex];
-	const AADCharacterBase* OwnerCharacter = GetOwnerCharacter();
-	FTransform AnchorTransform = FTransform::Identity;
-
-	switch (Definition.AnchorMode)
-	{
-	case EADHitAnchorMode::MeshBoneOrSocketFollow:
-		if (!ResolveNamedMeshTransform(Window, Definition.AnchorName, AnchorTransform))
-		{
-			return false;
-		}
-		break;
-	case EADHitAnchorMode::OwnerRootFollow:
-		if (OwnerCharacter == nullptr)
-		{
-			return false;
-		}
-		AnchorTransform = OwnerCharacter->GetActorTransform();
-		break;
-	case EADHitAnchorMode::OwnerWorldSnapshot:
-	case EADHitAnchorMode::LockedTargetWorldSnapshot:
-		AnchorTransform = State.SnapshotAnchorTransform;
-		break;
-	case EADHitAnchorMode::MeshSegmentFollow:
-		{
-			FTransform StartTransform;
-			FTransform EndTransform;
-			if (!ResolveNamedMeshTransform(Window, Definition.AnchorName, StartTransform)
-				|| !ResolveNamedMeshTransform(Window, Definition.SecondaryAnchorName, EndTransform))
-			{
-				return false;
-			}
-
-			const FVector AxisVector = EndTransform.GetLocation() - StartTransform.GetLocation();
-			const float AxisLength = AxisVector.Size();
-			if (AxisLength < MinHitShapeSize)
-			{
-				return false;
-			}
-
-			const FVector AxisX = AxisVector / AxisLength;
-			FVector AxisZ = StartTransform.GetUnitAxis(EAxis::Z);
-			AxisZ = (AxisZ - AxisX * FVector::DotProduct(AxisZ, AxisX)).GetSafeNormal();
-			if (AxisZ.IsNearlyZero() && OwnerCharacter != nullptr)
-			{
-				const FVector OwnerUp = OwnerCharacter->GetActorUpVector();
-				AxisZ = (OwnerUp - AxisX * FVector::DotProduct(OwnerUp, AxisX)).GetSafeNormal();
-			}
-			if (AxisZ.IsNearlyZero())
-			{
-				AxisZ = FVector::UpVector;
-			}
-
-			AnchorTransform = FTransform(
-				FRotationMatrix::MakeFromXZ(AxisX, AxisZ).ToQuat(),
-				(StartTransform.GetLocation() + EndTransform.GetLocation()) * 0.5f);
-			OutShape.HalfExtent.X = AxisLength * 0.5f + FMath::Max(0.0f, Definition.SegmentAxisPadding);
-		}
-		break;
-	default:
-		return false;
-	}
-
-	OutShape.Transform = Definition.LocalTransform * AnchorTransform;
-	OutShape.SphereRadius = FMath::Max(MinHitShapeSize, Definition.SphereRadius);
-	OutShape.CapsuleRadius = FMath::Max(MinHitShapeSize, Definition.CapsuleRadius);
-	OutShape.CapsuleHalfHeight = FMath::Max(OutShape.CapsuleRadius, Definition.CapsuleHalfHeight);
-	const FVector SafeBoxExtent(
-		FMath::Max(MinHitShapeSize, Definition.BoxHalfExtent.X),
-		FMath::Max(MinHitShapeSize, Definition.BoxHalfExtent.Y),
-		FMath::Max(MinHitShapeSize, Definition.BoxHalfExtent.Z));
-	if (Definition.AnchorMode == EADHitAnchorMode::MeshSegmentFollow)
-	{
-		OutShape.HalfExtent.Y = SafeBoxExtent.Y;
-		OutShape.HalfExtent.Z = SafeBoxExtent.Z;
-	}
-	else
-	{
-		OutShape.HalfExtent = SafeBoxExtent;
-	}
-	return true;
+ const AADCharacterBase* OwnerCharacter = GetOwnerCharacter();
+ if (!OwnerCharacter) return false;
+ return FADHitGeometry::Resolve(Profile->Volumes[VolumeIndex], OwnerCharacter->GetActorTransform(),
+  Window.VolumeStates[VolumeIndex].SnapshotAnchorTransform,
+  [&](FName Name, FTransform& Transform) { return ResolveNamedMeshTransform(Window, Name, Transform); }, OutShape);
 }
 
 bool UADHitDetectionComponent::ResolveNamedMeshTransform(
@@ -538,36 +464,13 @@ void UADHitDetectionComponent::ExecuteShapeSweep(
 	}
 }
 
-FCollisionShape UADHitDetectionComponent::MakeCollisionShape(
-	const FADHitVolumeDefinition& Definition,
-	const FResolvedHitShape& Shape) const
+FCollisionShape UADHitDetectionComponent::MakeCollisionShape(const FADHitVolumeDefinition& Definition, const FResolvedHitShape& Shape) const
 {
-	switch (Definition.Shape)
-	{
-	case EADHitVolumeShape::Sphere:
-		return FCollisionShape::MakeSphere(Shape.SphereRadius);
-	case EADHitVolumeShape::Capsule:
-		return FCollisionShape::MakeCapsule(Shape.CapsuleRadius, Shape.CapsuleHalfHeight);
-	case EADHitVolumeShape::Box:
-	default:
-		return FCollisionShape::MakeBox(Shape.HalfExtent);
-	}
+ return FADHitGeometry::MakeShape(Definition, Shape);
 }
-
-float UADHitDetectionComponent::GetShapeReach(
-	const FADHitVolumeDefinition& Definition,
-	const FResolvedHitShape& Shape) const
+float UADHitDetectionComponent::GetShapeReach(const FADHitVolumeDefinition& Definition, const FResolvedHitShape& Shape) const
 {
-	switch (Definition.Shape)
-	{
-	case EADHitVolumeShape::Sphere:
-		return Shape.SphereRadius;
-	case EADHitVolumeShape::Capsule:
-		return Shape.CapsuleHalfHeight;
-	case EADHitVolumeShape::Box:
-	default:
-		return Shape.HalfExtent.Size();
-	}
+ return FADHitGeometry::Reach(Definition, Shape);
 }
 
 bool UADHitDetectionComponent::IsCandidateObstructed(
@@ -618,9 +521,11 @@ bool UADHitDetectionComponent::ProcessHitResult(
 	}
 
 	Window->HitActors.Add(TargetKey);
+	if (TargetCharacter->GetDefenseComponent()->IsSuppressed(OwnerCharacter, Window->Identity)) return true;
 	const FADHitSourceContext SourceContext = Window->SourceContext;
 
 	FADCombatHitEventData HitData;
+	HitData.WindowIdentity = Window->Identity;
 	HitData.InstigatorCharacter = OwnerCharacter;
 	HitData.TargetCharacter = TargetCharacter;
 	HitData.SourceActionTag = SourceContext.SourceActionTag;
@@ -714,5 +619,20 @@ void UADHitDetectionComponent::EndHitWindowInternal(const int32 NotifyInstanceID
 		TEXT("[ActionDemo] Hit window end. Profile=%s NotifyID=%d Action=%s Serial=%d"),
 		*GetNameSafe(Window->Profile.Get()), NotifyInstanceID, *Window->SourceContext.SourceActionTag.ToString(),
 		Window->SourceContext.SourceActionSerial);
+	if (auto* Character = GetOwnerCharacter()) Character->GetAttackPredictionComponent()->EndWindow(Window->Identity);
 	ActiveWindows.Remove(NotifyInstanceID);
+}
+
+
+bool UADHitDetectionComponent::HasHitTarget(const FADHitWindowIdentity& Id, AActor* Target) const
+{
+ for (const auto& Pair : ActiveWindows) if (Pair.Value.Identity == Id) return Pair.Value.HitActors.Contains(TObjectKey<AActor>(Target));
+ return false;
+}
+bool UADHitDetectionComponent::GetPredictionSnapshot(const FADHitWindowIdentity& Id, int32 VolumeIndex, FTransform& Out) const
+{
+ for (const auto& Pair : ActiveWindows)
+  if (Pair.Value.Identity == Id && Pair.Value.VolumeStates.IsValidIndex(VolumeIndex))
+  { Out = Pair.Value.VolumeStates[VolumeIndex].SnapshotAnchorTransform; return true; }
+ return false;
 }

@@ -5,6 +5,10 @@
 #include "GameplayTagContainer.h"
 #include "ADAbilityQueueComponent.generated.h"
 
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FADHeldInputReleased, FGameplayTag, uint64, bool);
+
+struct FADHeldInputState { uint64 Serial = 0; bool bHeld = false; bool bDispatched = false; };
+
 /** 一次可被精确校验和消费的 StateTree 预输入快照。 */
 USTRUCT(BlueprintType)
 struct ACTIONDEMO_API FADBufferedInputSnapshot
@@ -34,6 +38,13 @@ class ACTIONDEMO_API UADAbilityQueueComponent : public UActorComponent
 
 public:
 	UADAbilityQueueComponent();
+	FADHeldInputReleased OnHeldInputReleased;
+	void PressInput(FGameplayTag Tag);
+	/** 每次物理按压只提交一次合格意图；持续 Triggered 不刷新预输入。 */
+	bool TryDispatchHeldInput(FGameplayTag Tag);
+	void ReleaseInput(FGameplayTag Tag, bool bCancelled);
+	void ClearHeldInputs();
+	FADHeldInputState GetHeldInput(FGameplayTag Tag) const { return HeldInputs.FindRef(Tag); }
 
 	/** 有效期小于等于零表示不过期。 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ActionDemo|Input", meta = (ClampMin = "0.0"))
@@ -65,4 +76,6 @@ private:
 
 	FADBufferedInputSnapshot BufferedInput;
 	uint64 NextRevision = 0;
+	uint64 NextPressSerial = 0;
+	TMap<FGameplayTag, FADHeldInputState> HeldInputs;
 };

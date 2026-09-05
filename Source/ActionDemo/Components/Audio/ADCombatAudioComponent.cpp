@@ -220,3 +220,8 @@ AADCharacterBase* UADCombatAudioComponent::GetOwnerCharacter() const
 {
 	return Cast<AADCharacterBase>(GetOwner());
 }
+
+void UADCombatAudioComponent::PlayDefenseSuccess(const UADCombatAudioProfile* Profile, FName EventId)
+{
+ if (Profile) if (const auto* Event = Profile->FindEvent(EventId)) PlayCombatSound(Profile, *Event, GetOwner()->GetActorLocation());
+}

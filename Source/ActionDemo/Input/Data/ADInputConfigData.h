@@ -60,6 +60,10 @@ struct FADAbilityInputBinding
 	/** 按住式动作：松开输入时取消由同一 InputTag 激活的 Ability（如疾跑）。仅 DirectAbility 生效。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input|Hold")
 	bool bCancelAbilityOnRelease = false;
+
+	/** 独立保存按住事实，并通知对应按压的正常/异常释放。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ActionDemo|Input|Hold")
+	bool bTrackHeldInput = false;
 };
 
 /**

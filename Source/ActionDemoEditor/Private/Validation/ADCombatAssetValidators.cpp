@@ -1,4 +1,5 @@
 #include "Validation/ADCombatAssetValidators.h"
+#include "Components/Combat/ADAttackPredictionData.h"
 
 #include "Algo/AnyOf.h"
 #include "AbilitySystem/Data/ADCombatActionData.h"
@@ -717,6 +718,13 @@ EDataValidationResult UADAssetValidator_CombatAction::ValidateLoadedAsset_Implem
 {
 	const UADCombatActionData* ActionData = CastChecked<UADCombatActionData>(InAsset);
 	bool bAnyError = false;
+ const bool bEnemyMelee = InAsset->GetPathName().StartsWith(TEXT("/Game/ActionDemo/Enemies/"));
+ if ((bEnemyMelee || ActionData->AttackPredictionData) && (!ActionData->AttackPredictionData || !ActionData->AttackPredictionData->IsCurrent()))
+ {
+  bAnyError = true;
+  AssetFails(InAsset, LOCTEXT("InvalidAttackPrediction", "敌人近战动作缺少有效预测缓存；请重新生成轨迹。"));
+ }
+
 	if (ActionData->bUpdateLockOnWarpTargetOnCommit
 		&& ActionData->bAcquireNearbyTargetForWarping
 		&& ActionData->NearbyTargetWarpingRadius <= 0.0f)
@@ -930,7 +938,7 @@ EDataValidationResult UADAssetValidator_InputConfig::ValidateLoadedAsset_Impleme
 		}
 
 		if (Binding.DispatchMode == EADInputDispatchMode::BufferedStateTree
-			&& Binding.TriggerEvent == ETriggerEvent::Triggered)
+			&& Binding.TriggerEvent == ETriggerEvent::Triggered && !Binding.bTrackHeldInput)
 		{
 			const bool bHasOneShotHold = Binding.InputAction->Triggers.ContainsByPredicate(
 				[](const UInputTrigger* Trigger)
@@ -944,6 +952,19 @@ EDataValidationResult UADAssetValidator_InputConfig::ValidateLoadedAsset_Impleme
 				AssetFails(InAsset, FText::Format(
 					LOCTEXT("ContinuousBufferedTriggered", "输入绑定 #{0} 使用 BufferedStateTree + Triggered，但 InputAction 没有 OneShot Hold，会每帧刷新预输入。"),
 					FText::AsNumber(BindingIndex)));
+			}
+		}
+		if (Binding.bTrackHeldInput)
+		{
+			const bool bHasHold = Binding.InputAction->Triggers.ContainsByPredicate([](const UInputTrigger* T) { return Cast<UInputTriggerHold>(T) != nullptr; });
+			const bool bHasOneShot = Binding.InputAction->Triggers.ContainsByPredicate([](const UInputTrigger* T)
+			{
+				const auto* Hold = Cast<UInputTriggerHold>(T); return Hold && Hold->bIsOneShot;
+			});
+			if (bHasOneShot || (bHasHold && Binding.TriggerEvent != ETriggerEvent::Triggered))
+			{
+				bAnyError = true;
+				AssetFails(InAsset, FText::Format(LOCTEXT("HeldInputTriggerInvalid", "输入绑定 #{0} 跟踪 Hold 按住时必须使用 Triggered 和非 OneShot Hold；Started 绕过门槛，OneShot 会提前发出 Completed。"), FText::AsNumber(BindingIndex)));
 			}
 		}
 	}

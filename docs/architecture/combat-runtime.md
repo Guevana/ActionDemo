@@ -11,6 +11,8 @@
 
 连段窗口开启时，`AADPlayerCharacter` 只把时机转发给 Controller 的 `TryResendBufferedStateTreeInput()`；事件只负责唤醒 StateTree，真实意图始终以组件的 Fresh Snapshot 为准。死亡后 Controller 拒绝新缓冲，死亡、UnPossess、换 Pawn 与 EndPlay 都会清空旧意图。
 
+Feixue 的轻攻击与 TriggerAttack 共用左键：轻攻击在 Started 提交，TriggerAttack 在 IA 的 Hold 门槛满足后才提交。`bTrackHeldInput` 将 Started 的按压记录与 Triggered 的战斗分发分开，每次按压 Serial 最多提交一次，不因持续 Triggered 刷新缓冲。Hold 使用非 OneShot，避免触发后下一帧提前 Completed；Completed 正常释放，Canceled／失焦异常释放。原有 Trigger 招式收到合格意图即路由执行，Burst06 在启动后继续读取同次按压的松手事实。
+
 ## 轻攻击连段
 
 `Input.Attack.Light` 进缓冲 → StateTree 用 `BufferedInputMatchesTag` + `CombatCurrentAction(In Combo Window)` 条件选择下一段 → `UADStateTreeTask_PlayCombatAbility` 提出 `(ActionTag, ConsumedInputTag)` 意图 → `CombatComponent` 在执行前捕获 Fresh Snapshot，并仅在激活成功后按 Revision 精确消费。若激活期间产生了新输入，旧 Revision 消费失败但本次激活仍返回成功，新意图保留给下一次路由。前提：当前动作的 `ActionData.CancelRules` 显式配置了"轻攻击 + `Window.Combo`"规则。
@@ -91,7 +93,7 @@ Burst 形态首期机制同样由 Feixue AttributeSet 与即时 GE 驱动：
 
 所有候选统一构造 `FADCombatHitEventData`（包含 `SourceActionSerial`）→ `CombatComponent::HandleHitConfirmed()`；命中发生时不再读取可能已经切换的当前动作：
 
-- 目标处于 `State.Dodge.Perfect` → 改发 `Event.Defense.PerfectDodge`，跳过伤害与硬直（极限闪避）。
+- 目标的 DefenseComponent 已抵消该来源动作、通知及出现次数对应的窗口 → 在确认广播前跳过伤害、硬直与命中奖励。
 - 否则广播命中并发送 `Event.Hit.Confirm`。命中检测本身不扣血，也不直接调用目标反应接口。
 
 目标侧 `UADGameplayAbility_ReceiveHit` 先冻结 `FADDamageRequest`（来源/目标、动作、效果、倍率、攻击力和防御），由无状态 `UADDamageExecutionCalculation::EvaluateDamageRequest()` 得到 `FADDamageResult`；GE 只消费 `Data.DamageAmount` 的明确结果。完整结果以 `OnDamageResolved` 回传攻击方，并与窗口开始时冻结的原始命中数据组成 `FADResolvedCombatHit`。完整命中数据由临时事件 Payload 跨过 GameplayEvent 边界，因此迟到命中不会读取已切换的 Profile。只有伤害实际应用、目标未死亡且目标实现 Hit Receiver 时，`ReceiveHit` 才提交已结算命中；未实现接口的目标只结算伤害，不存在第二条受击表现事件链。极限闪避、无效伤害和致死命中均不启动普通反应。
@@ -102,7 +104,7 @@ CommonMelee 的 `UADEnemyHitReactionComponent` 是受击流程唯一运行时所
 
 ## 闪避
 
-`Input.Dodge` 直接激活 `UADGameplayAbility_Dodge`；能否打断当前攻击由当前攻击的 `CancelRules` 决定。Feixue 的 BurstAttack 1–5 不依赖动画窗口，其 Dodge 规则要求当前动作所有者 `Chill < 100`；`Chill >= 100` 时该规则返回 `MechanicConditionsNotMet`，现有 BurstAttack→SpAttack1 规则与 SpAttack1 的 `BurstStyle + Chill >= 100` 激活条件继续生效。该限制只作用于已有攻击动作，空闲态不增加 Shift 仲裁。激活时优先从 `PendingMovementInputVector` 捕获方向；若该输入已在本帧被 CharacterMovement 消费，则回退到 `LastMovementInputVector`。有输入则转向输入方向并选普通前向 Montage，两者都为空才保持朝向并选普通后向 Montage。Ability 维护 `Status.Invincible` 与 `State.Dodge.Perfect` 两个独立计时窗口；实际命中候选在伤害请求前命中 Perfect 窗口时，`CombatComponent` 改发 `Event.Defense.PerfectDodge` 并停止普通命中链，Dodge 校验事件标签、当前 Avatar、来源动作与仍有效的窗口后，按激活时冻结的方向把当前 Montage 提升为完美前向或后向类型。提升不重新 Commit、不改变朝向，也不重启两个窗口；同一次 Dodge 只切换和回调一次，后续命中仍按窗口规则免伤。
+`Input.Dodge` 直接激活 `UADGameplayAbility_Dodge`；能否打断当前攻击由当前攻击的 `CancelRules` 决定。Feixue 的 BurstAttack 1–5 不依赖动画窗口，其 Dodge 规则要求当前动作所有者 `Chill < 100`；`Chill >= 100` 时该规则返回 `MechanicConditionsNotMet`，现有 BurstAttack→SpAttack1 规则与 SpAttack1 的 `BurstStyle + Chill >= 100` 激活条件继续生效。该限制只作用于已有攻击动作，空闲态不增加 Shift 仲裁。激活时优先从 `PendingMovementInputVector` 捕获方向；若该输入已在本帧被 CharacterMovement 消费，则回退到 `LastMovementInputVector`。有输入则转向输入方向并选普通前向 Montage，两者都为空才保持朝向并选普通后向 Montage。Dodge 在 Commit 后、位移前只读预测未来 0.20 游戏秒内的近战命中，直接选择普通或完美 Montage；动画启动后登记预测结果并回调一次。`Status.Invincible` 保留原独立计时，`State.Dodge.Perfect` 只表示本次成功结果，不提供命中判定或独立免伤窗口。
 
 四类闪避 Montage 都以 `AD Dodge Finished` 标记闪避段与站定段的分界。运行中提升时先终止旧 Montage Task 的委托，再由完美 Montage 重新持有完成生命周期；旧 Montage 的迟到通知会因来源不匹配被忽略。通知时有移动输入则淡出并衔接移动，无输入则继续播放站定段；站定期间首次出现移动输入也会立即退出，完整播放则在 Montage 自然结束时结束 Ability。Montage 未经过该通知便播完时记 Error 并保持 Ability 活跃，避免错误时机被静默接受。
 
@@ -140,7 +142,7 @@ Slow Motion Track 改变世界 EffectiveTimeDilation 后，组件以进入特写
 
 攻击瞬态音由 `AD Combat Audio` 单帧通知驱动：通知只声明 `EventId`，播放前校验当前动作存在、来源动画等于当前动作 Montage 且该 Montage 仍活跃，被取消或切换的旧 Montage 迟到通知被静默拒绝；组件再按当前动作 `ActionData.CombatAudioProfile` 解析事件。多变体事件不连续重复同一变体；缺失 Profile 或事件安全跳过并写 `LogActionDemo` 警告。
 
-命中音由真实命中驱动：`UADHitDetectionProfile` 声明 `EADCombatImpactStrength`（飞雪目录下不允许 None），窗口开始时与音频、VFX Profile 一起冻结进 `FADHitSourceContext`，随 `FADCombatHitEventData` 传递；音频组件监听 `OnCombatHitConfirmed`，按强度解析 `Hit_Light/Medium/Heavy/Burst` 事件在命中位置 3D 播放。极限闪避在 `HandleHitConfirmed` 早退不广播，因此不播放普通命中表现；挥空没有命中事件。同帧多目标命中音由 `CN_Shared_CombatHit` 并发限流。
+命中音由真实命中驱动：`UADHitDetectionProfile` 声明 `EADCombatImpactStrength`（飞雪目录下不允许 None），窗口开始时与音频、VFX Profile 一起冻结进 `FADHitSourceContext`，随 `FADCombatHitEventData` 传递；音频组件监听 `OnCombatHitConfirmed`，按强度解析 `Hit_Light/Medium/Heavy/Burst` 事件在命中位置 3D 播放。预测防御抵消的窗口在真实命中确认前早退不广播，因此不播放普通命中表现；挥空没有命中事件。同帧多目标命中音由 `CN_Shared_CombatHit` 并发限流。
 
 ## 敌人 AI
 
@@ -149,3 +151,13 @@ Slow Motion Track 改变世界 EffectiveTimeDilation 后，组件以进入特写
 ## 死亡
 
 `AADCharacterBase` 监听 Health 归零进入死亡入口：经 `CharacterStateTagComponent` 写 `State.Dead`、清移动标签，取消 Ability、清硬直/窗口标签、重置 Combat/输入缓冲/命中窗口/锁定目标、停移动，并提供 `K2_OnDeath` 表现入口。敌人死亡后 AIController 停移动、停 StateTree、清感知记忆（死亡闩锁随 Possess/UnPossess 复位）。
+
+## 近战预测与弹刀
+
+`UADAttackPredictionComponent` 在动作开始冻结 Serial 和生成缓存，按当前 Montage 位置、倍率、Section 后继与根运动查询未来轨迹；`UADDefenseComponent` 区分只读查询和成功启动后的抵消登记。每次查询固定目标当前胶囊位置，不模拟本次防御位移。缓存由通知、HitProfile 与 Sequence 的 120Hz 骨骼采样机械生成，数据过期或不支持时拒绝预测，不回退到距离判定。
+
+窗口以来源角色、Action Serial、通知对象和出现次数隔离。一次弹刀抵消预测范围内全部窗口，并只播放一次 `Defense.Parry.Success` 音效；不会打断来源，也不提供全局无敌。窗口结束、来源取消或死亡使抵消记录失效，下一次登记清除旧记录。真实检测与预测共用 `FADHitGeometry`，投射物仍走普通伤害和闪避无敌流程。
+
+Burst06 使用专用 `HoldParryAttack` Ability 的 Start/Loop/End Section，同一次动作持有相同 Serial。Start 与 Loop 正常松手均立即跳转 End，不等待当前段播放完；Start 松手不判定弹刀，只有 Loop 松手才预测未来 0.15 游戏秒。预输入启动前已松手也直接进入 End。成功时冻结最早来袭者为反击目标；成功和失败的 End 均正常命中。按压 Serial 与预输入 Revision 分离，消费缓冲不清除按住状态，异常释放取消等待且不奖励。
+
+SpAttack 与 SpAirAttack 第二、三段通过 `bParryOnStarted` 在 Commit、动作登记和 Montage 启动后判定一次。StateTree 的 `AbilityMechanics` 条件只读取目标 GA 的 ActivationConditions，使满 HeavyPower 的 Pro 与不足 3 的普通 Burst06 互斥，阈值只配置在 GA。

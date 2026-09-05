@@ -5,6 +5,8 @@
 #include "Engine/DataAsset.h"
 #include "ADCombatActionData.generated.h"
 
+class UADAttackPredictionData;
+
 class UAnimMontage;
 class UGameplayEffect;
 class UADCombatAudioProfile;
@@ -20,6 +22,9 @@ class ACTIONDEMO_API UADCombatActionData : public UDataAsset
 	GENERATED_BODY()
 
 public:
+	/** 敌人近战预测的机械生成缓存。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ActionDemo|Prediction")
+	TObjectPtr<UADAttackPredictionData> AttackPredictionData;
 	UADCombatActionData();
 
 	/** 攻击动作对应的 Montage。 */

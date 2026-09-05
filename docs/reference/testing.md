@@ -19,7 +19,7 @@
 | `ActionDemo.Combat.ActionSerial` | 过期 Serial 或错误 ActionTag 的结束通知不得污染当前动作；动作冻结的攻击目标在结束后必须清空 |
 | `ActionDemo.Combat.MotionWarpingCollisionScope` | 穿敌碰撞作用域的重叠引用计数、已有 Ignore 保留、窗口内动态敌人加入及窗口结束回收 |
 | `ActionDemo.Combat.DamageFormulaBoundary` | 攻防公式、倍率、最低伤害、零值/负值输入，以及 Request→Result 结果边界 |
-| `ActionDemo.Combat.PerfectDodgeRouting` | Perfect 窗口内命中改发完美闪避事件并免伤；窗口外命中进入 ReceiveHit 并正常扣血 |
+| `ActionDemo.Combat.PerfectDodgeRouting` | 旧 Perfect 标签内命中改发完美闪避事件并免伤；窗口外命中进入 ReceiveHit 并正常扣血 |
 | `ActionDemo.Combat.CancelWindowAnimIsolation` | 同 Montage 不同 Action Serial、同动作多 Notify Instance、旧 NotifyEnd、Reset 后迟到回调与手工窗口独立计数 |
 | `ActionDemo.Combat.CancelRuleMatrix` | 窗口、高优先级、时间范围、输入匹配、OwnerConditions 不满足、空规则、硬中断及无状态解析器一致性 |
 | `ActionDemo.Combat.HitDetectionSampling` | 静止、平移、旋转的路径采样步数与极端位移硬上限 |
@@ -42,6 +42,11 @@
 | `ActionDemo.VFX.Attachment.ComponentResolution` | Attached/Socket Snapshot VFX 的子网格体搜索、快照 Transform、歧义拒绝与组件 Tag 定向 |
 | `ActionDemo.VFX.Hit.Transform` | 命中强度到 `Hit.*` 的映射、法线/表面攻击方向坐标系、无效法线回退及 Profile 相对变换叠加 |
 | `ActionDemo.VFX.Hit.ConfirmedChain` | VFX Component 命中委托订阅/解绑、冻结 Profile、普通命中、动作切换、极限闪避、死亡与缺失配置安全路径 |
+| `ActionDemo.Defense.WindowIsolation` | 来源、目标、通知、循环及取消的抵消隔离 |
+| `ActionDemo.Defense.HeldInputLifecycle` | 按住与预输入分离、释放去重、异常清理 |
+| `ActionDemo.Defense.SharedGeometry` | 根／快照／骨骼锚点与形状解析 |
+| `ActionDemo.Defense.PredictionIntegration` | 实际敌人动画预测、时间窗口、挥空、高度、暂停、查询无副作用及真实命中抵消 |
+| `ActionDemo.Defense.PIE` | DevelopMap_1 的合格 Trigger 意图路由、提前释放、Loop 成功弹刀、音效与 Pro 优先；需要真实 RHI |
 <!-- contract:automation-tests:end -->
 
 改动动作上下文、窗口计数、取消规则或输入缓冲语义时，必须同步修改对应测试。当前覆盖缺口由 [roadmap](../plans/roadmap.md) 维护。
@@ -58,7 +63,7 @@
 | `UADCombatActionData` | 自动播放 Montage 缺 `AD Attack Finished`；`AD Hit Detection` 缺 Profile；取消规则无匹配字段、OwnerConditions 无效、时间范围倒置、窗口标签不属于 `Window.*`、输入/目标标签命名空间错误；启用自动选敌但半径无效；Montage 音频事件不在共享 CombatAudioProfile 中 | 没有取消规则 |
 | `UADCombatAudioProfile` | EventId 为 None 或重复；变体列表为空或含空引用；音量/音调数值越界 | 2D 模式配置了不生效的衰减 |
 | `/Game` 动画（`UAnimSequenceBase`） | 残留原生 `MotionWarping`；`AD MotionWarping` 缺 Modifier 或 Warp Target 无效；Combat Sequence 为空、播放范围无效、缺 Camera Cut、通知与 Sequence 时长相差超过一个显示帧、Slow Motion 非正、Combat Sequence 相互重叠或与 Camera Frame 重叠 | — |
-| `UADInputConfigData` | 绑定缺 InputAction/InputTag；MappingContext 为空；InputAction 重复；Dispatch/Release 组合无效；`BufferedStateTree + Triggered` 使用非 OneShot Trigger | InputTag 重复 |
+| `UADInputConfigData` | 绑定缺 InputAction/InputTag；MappingContext 为空；InputAction 重复；Dispatch/Release 组合无效；`BufferedStateTree + Triggered` 无 OneShot 或按压去重；跟踪 Hold 时使用 Started 或 OneShot | InputTag 重复 |
 | Feixue `UStateTree` | 输入驱动的 `PlayCombatAbility` 缺少 `ConsumedInputTag`，或与同状态 Required Event / `BufferedInputMatchesTag` 不匹配 | — |
 | GameplayAbility Blueprint | `ActivationConditions` 含空 Attribute/GE 类；`SuccessfulCommitRules` / `SuccessfulEndRules` / 攻击 `SuccessfulHitRules` 条件无效、没有应用/移除结果或含空 GE 类；Dodge 缺四类 Montage、`AD Dodge Finished`、可播放序列或 Root Motion；JumpHeight 非正数、Jump 缺两类 Montage；空攻缺连段族/自动 Montage/`AD Aerial Descent`/Root Motion；下落攻击 Section 名为空或重名、缺已配置 Section、循环拓扑错误、Start 内下降通知不是恰好一个，或完成通知不在所配 End；疾跑缺 SprintEffectClass 或 SprintSpeedBonus 非正 | — |
 | `UADCharacterDefinition` | 缺 AttributeSet、空/重复授予、敌人 Definition 引用玩家角色目录 Ability、DirectAbility 无授予闭环、AbilitySet 动作映射缺失/不一致、已授予 Ability 配置无效、空启动 GE | — |
@@ -72,3 +77,5 @@
 Full 验证只允许 [`contracts.yml`](../_meta/contracts.yml) 中逐资产登记的已知 Warning；出现未知 Warning、Error 或过期允许项都会失败。
 
 `ActionDemo.AbilitySystem.CharacterMechanicConditions` 是 C++ 规则入口，不替代 Feixue 资产链路验收。`GA_Feixue_CommonAttack_3`、`GA_Feixue_CommonSkill`、`GA_Feixue_CommonAttack_4`、`GA_Feixue_SwitchAttack_Common`、Feixue Definition/AbilitySet 的接线仍需通过蓝图编译、DataValidation 和 PIE 回归后，才能在 [当前能力](capabilities.md) 中提升状态。
+
+`ActionDemo.VFX.Hit.ConfirmedChain` 实际生成 Niagara，声明 `NonNullRHI`，需在开启 RHI 的编辑器中运行；NullRHI 批量测试不执行此项。

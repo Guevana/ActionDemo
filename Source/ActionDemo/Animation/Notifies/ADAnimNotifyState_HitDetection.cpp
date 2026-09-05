@@ -27,7 +27,7 @@ void UADAnimNotifyState_HitDetection::NotifyBegin(
 			EventReference.GetNotifyInstanceID(),
 			Animation,
 			HitProfile,
-			MeshComp);
+			MeshComp, this);
 	}
 }
 

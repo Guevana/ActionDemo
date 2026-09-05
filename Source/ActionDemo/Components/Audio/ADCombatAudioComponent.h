@@ -26,7 +26,10 @@ public:
 	/** 播放攻击瞬态音；缺失 Profile、缺失事件或无音频变体时安全跳过并写 LogActionDemoAudio 警告。 */
 	void PlayNotifyEvent(FName EventId, const UAnimSequenceBase* SourceAnimation);
 
-	/** 播放命中音：使用事件数据中冻结的音频 Profile 与命中强度，在 HitLocation 空间化播放。 */
+	/** 防御成功的条件化表现入口。 */
+	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Audio")
+	void PlayDefenseSuccess(const UADCombatAudioProfile* Profile, FName EventId);
+
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Audio")
 	void PlayHitImpact(const FADCombatHitEventData& HitData);
 

@@ -488,30 +488,6 @@ bool FADDodgeMontageSelectionTest::RunTest(const FString& Parameters)
 		UADGameplayAbility_Dodge::ResolveDodgeMontageType(false, true),
 		EADDodgeMontageType::PerfectBackward);
 
-	UWorld* TestWorld = UWorld::CreateWorld(EWorldType::Game, false);
-	AADCharacterBase* Avatar = TestWorld->SpawnActor<AADCharacterBase>();
-	AADCharacterBase* Instigator = TestWorld->SpawnActor<AADCharacterBase>();
-	FGameplayEventData PerfectEvent;
-	PerfectEvent.EventTag = ADGameplayTags::Event_Defense_PerfectDodge;
-	PerfectEvent.Instigator = Instigator;
-	PerfectEvent.Target = Avatar;
-	PerfectEvent.InstigatorTags.AddTag(ADGameplayTags::Ability_CommonAttack_1);
-	TestTrue(
-		TEXT("来源、目标和窗口均匹配时应接受完美闪避事件"),
-		UADGameplayAbility_Dodge::IsValidPerfectDodgeEvent(PerfectEvent, Avatar, true));
-	TestFalse(
-		TEXT("Perfect 窗口结束后必须拒绝迟到事件"),
-		UADGameplayAbility_Dodge::IsValidPerfectDodgeEvent(PerfectEvent, Avatar, false));
-	PerfectEvent.Target = Instigator;
-	TestFalse(
-		TEXT("目标不匹配的完美闪避事件必须被拒绝"),
-		UADGameplayAbility_Dodge::IsValidPerfectDodgeEvent(PerfectEvent, Avatar, true));
-	PerfectEvent.Target = Avatar;
-	PerfectEvent.InstigatorTags.Reset();
-	TestFalse(
-		TEXT("缺少来源动作标签的完美闪避事件必须被拒绝"),
-		UADGameplayAbility_Dodge::IsValidPerfectDodgeEvent(PerfectEvent, Avatar, true));
-	TestWorld->DestroyWorld(false);
 	return true;
 }
 

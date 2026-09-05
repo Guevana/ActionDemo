@@ -1,4 +1,6 @@
 #include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
+#include "Components/Combat/ADDefenseComponent.h"
+#include "Components/Audio/ADCombatAudioComponent.h"
 
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
@@ -126,6 +128,12 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 		StartAttackTimelineTasks(ActionData->DefaultAttackDuration);
 	}
 
+	if (bMontageTaskStarted && bParryOnStarted && IsRegisteredActionCurrent())
+	{
+	 auto* Character = Cast<AADCharacterBase>(GetAvatarActorFromActorInfo());
+	 if (Character && Character->GetDefenseComponent()->TryResolveDefense(ParryPredictionHorizon).bSucceeded)
+	  Character->GetCombatAudioComponent()->PlayDefenseSuccess(ActionData->CombatAudioProfile, ParrySuccessEventId);
+	}
 	K2_OnAbilityActivated();
 	K2_OnAttackStarted();
 }

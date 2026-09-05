@@ -46,6 +46,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Attack")
 	TObjectPtr<UADCombatActionData> ActionData;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ActionDemo|Defense")
+	bool bParryOnStarted = false;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ActionDemo|Defense", meta=(ClampMin="0.0", ClampMax="1.0"))
+	float ParryPredictionHorizon = 0.15f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ActionDemo|Defense")
+	FName ParrySuccessEventId = TEXT("Defense.Parry.Success");
+
 	/** 当前动作实例首次确认命中敌人时执行；同一 Action Serial 只结算一次。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Ability|Mechanics")
 	TArray<FADAbilitySuccessfulEndRule> SuccessfulHitRules;

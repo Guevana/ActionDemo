@@ -24,7 +24,9 @@ public class ActionDemoEditor : ModuleRules
 			"MovieSceneTracks",
 			"Slate",
 			"SlateCore",
+			"PropertyBindingUtils",
 			"StateTreeModule",
+			"GameplayStateTreeModule",
 			"StateTreeEditorModule",
 			"ToolMenus",
 			"UnrealEd"

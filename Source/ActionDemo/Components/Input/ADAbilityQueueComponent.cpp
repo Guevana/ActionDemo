@@ -90,3 +90,30 @@ bool UADAbilityQueueComponent::IsSnapshotFresh(
 	return CurrentTimeSeconds >= Snapshot.BufferedAtSeconds
 		&& CurrentTimeSeconds - Snapshot.BufferedAtSeconds <= BufferedInputLifetime;
 }
+
+void UADAbilityQueueComponent::PressInput(FGameplayTag Tag)
+{
+ if (!Tag.IsValid()) return;
+ auto& State = HeldInputs.FindOrAdd(Tag);
+ if (!State.bHeld) { State.Serial = ++NextPressSerial; State.bHeld = true; State.bDispatched = false; }
+}
+bool UADAbilityQueueComponent::TryDispatchHeldInput(FGameplayTag Tag)
+{
+	auto* State = HeldInputs.Find(Tag);
+	if (!State || !State->bHeld || State->bDispatched) return false;
+	State->bDispatched = true;
+	return true;
+}
+void UADAbilityQueueComponent::ReleaseInput(FGameplayTag Tag, bool bCancelled)
+{
+ auto* State = HeldInputs.Find(Tag);
+ if (!State || !State->bHeld) return;
+ State->bHeld = false;
+ const uint64 Serial = State->Serial;
+ OnHeldInputReleased.Broadcast(Tag, Serial, bCancelled);
+}
+void UADAbilityQueueComponent::ClearHeldInputs()
+{
+ TArray<FGameplayTag> Tags; HeldInputs.GetKeys(Tags);
+ for (auto Tag : Tags) ReleaseInput(Tag, true);
+}

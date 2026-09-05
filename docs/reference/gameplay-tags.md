@@ -14,7 +14,7 @@
 | `State.OnGround` | 地面移动状态 | CharacterStateTagComponent |
 | `State.Combat.CommonStyle` | 当前常规形态事实（ASC 持续持有） | 形态切换 GA（GE 授予）/启动 GE（默认） |
 | `State.Combat.BurstStyle` | 当前爆发形态事实（ASC 持续持有） | 形态切换 GA（GE 授予） |
-| `State.Dodge.Perfect` | 极限闪避判定窗口 | Dodge Ability |
+| `State.Dodge.Perfect` | 完美闪避成功状态 | Dodge Ability |
 | `State.Hit.React` | 敌人处于 Ground/Air 受击流程，或当前动作冻结 | EnemyHitReactionComponent |
 | `State.Sprint` | 疾跑状态 | Sprint Ability |
 | `Status.Invincible` | 无敌帧 | Dodge Ability |
@@ -39,6 +39,7 @@
 | `Ability.BurstAttack.4` | 爆发攻击第四段预留语义 |
 | `Ability.BurstAttack.5` | 爆发攻击第五段预留语义 |
 | `Ability.BurstAttack.6` | 爆发攻击第六段（Pro 资产） |
+| `Ability.BurstAttack.HoldParry` | 爆发按住弹刀攻击 |
 | `Ability.BurstAirAttack.1` | 爆发空中攻击第一段预留语义 |
 | `Ability.BurstAirAttack.2` | 爆发空中攻击第二段预留语义 |
 | `Ability.BurstAirAttack.3` | 爆发空中攻击第三段预留语义 |
@@ -72,7 +73,7 @@
 |---|---|
 | `Data.DamageAmount` | ReceiveHit 已结算的明确伤害 SetByCaller |
 | `Data.SprintSpeedBonus` | 疾跑加速数值 SetByCaller 键 |
-| `Event.Defense.PerfectDodge` | 极限闪避成功事件 |
+| `Event.Defense.PerfectDodge` | 保留的事件标识；预测闪避不再等待或发送此事件 |
 | `Event.Attack.Finished` | 攻击完成通知事件 |
 | `Event.Dodge.Finished` | 闪避段完成并进入移动/站定衔接的通知事件 |
 | `Event.Aerial.Descent` | 空中攻击段结束并进入锁定下坠尾段 |

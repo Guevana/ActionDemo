@@ -35,7 +35,7 @@
 | `AbilitySystem/Abilities/ADGameplayAbility_Sprint.*` | 按住式疾跑：应用/移除疾跑 GE 常驻，数值经 SetByCaller 注入 | 移动速度数值与动画表现 |
 | `AbilitySystem/Abilities/ADGameplayAbility_StyleSwitch.*` | 形态切换攻击基类：`AD Attack Finished` 正常完成后清空全部形态 GE 并应用 `TargetStyleEffectClass`，其余沿用通用攻击生命周期 | 形态 GE 资产与取消规则配置 |
 | `AbilitySystem/Abilities/ADGameplayAbility_ReceiveHit.*` | 伤害接收：构造 `FADDamageRequest`、应用明确结算结果、回传 `FADDamageResult`，并向实现 Hit Receiver 的非致死目标提交 `FADResolvedCombatHit` | 伤害公式、硬直/Montage 表现；未实现接口目标不另发兼容反应事件 |
-| `AbilitySystem/Abilities/ADGameplayAbility_Dodge.*` | 闪避：普通前/后 Montage、伤害前完美事件校验与完美前/后 Montage 提升、方向转向、无敌/极限窗口、DodgeFinished 后的移动/站定衔接与任务清理 | Montage 资产配置、攻击威胁预测与取消关系数据 |
+| `AbilitySystem/Abilities/ADGameplayAbility_Dodge.*` | 闪避：操作时预测并选择普通/完美前后 Montage、方向转向、普通无敌计时、DodgeFinished 后的移动/站定衔接与任务清理 | Montage 资产配置、攻击威胁预测与取消关系数据 |
 | `AbilitySystem/Abilities/ADGA_Target_Lock.*` | 锁敌开关；目标事实委托 TargetingComponent | 目标选择逻辑 |
 | `AbilitySystem/Attributes/ADBaseAttributeSet.*`（+Player/Enemy 派生） | Health/MaxHealth/AttackPower/Defense/Toughness/MoveSpeed；Player 加 Stamina/Energy（当前无消费者，占位） | 具体角色专属资源 |
 | `AbilitySystem/Attributes/ADFeixueAttributeSet.*` | Feixue 专属心念、寒意、预备重击能量与重击能量；默认分别为 `0/300`、`0/300`、`0/3`、`0/3`，统一限制在各自范围内 | 资源获得/消耗时机与技能资格 |
@@ -77,3 +77,11 @@
 | `Validation/ADCombatAssetValidators.*` | 资产校验器（HitProfile/ActionData/CombatAudioProfile/InputConfig/GameplayAbility Blueprint/CharacterDefinition），规则见 [testing.md](testing.md) |
 | `Audio/ADAudioWiringLibrary.*` | 编辑器接线工具：导出 Montage 通知数据 JSON、放置/清理 `AD Combat Audio` 通知、接线 ActionData 音频 Profile 与 HitProfile 命中强度（供 Editor Python/Commandlet 调用；不内置事件映射决策与时机选择） |
 | `Hit/ADHitWiringCommands.cpp` | 编辑器命令 `ad.Editor.AddHitDetectionWindow`：按 Montage、Profile、起点和时长幂等放置 `AD Hit Detection` 窗口 |
+
+## 近战防御边界
+
+- `Components/Combat/ADAttackPredictionData.*` 与 `ADAttackPredictionComponent.*`：生成轨迹缓存、来源指纹与活动攻击的只读预测。
+- `Components/Combat/ADDefenseComponent.*`：防御查询结果和按目标隔离的抵消登记；`ADHitWindowIdentity.h` 区分连续窗口与循环。
+- `Components/Combat/ADHitGeometry.*`：真实检测与预测共用形状解析。
+- `ADGameplayAbility_HoldParryAttack`：单动作内 Start/Loop/End 的松手协议；Sp 连段复用 AttackBase 的启动防御配置。
+- Editor `Hit/ADPredictionBakingLibrary.*`：生成缓存；`ADSetupDefenseCommandlet` 提供本次 Feixue 资产接线入口。

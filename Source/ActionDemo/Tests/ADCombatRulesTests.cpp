@@ -353,15 +353,15 @@ bool FADPerfectDodgeRoutingTest::RunTest(const FString& Parameters)
 	const float InitialHealth = TargetASC->GetNumericAttribute(UADBaseAttributeSet::GetHealthAttribute());
 	TargetASC->AddLooseGameplayTag(ADGameplayTags::State_Dodge_Perfect);
 	Instigator->GetCombatComponent()->HandleHitConfirmed(HitData);
-	TestEqual(TEXT("Perfect 窗口内命中应发送一次完美闪避事件"), PerfectEventCount, 1);
+	TestEqual(TEXT("旧 Perfect 标签不再触发完美闪避"), PerfectEventCount, 0);
 	TestEqual(
-		TEXT("Perfect 窗口内命中不得扣除 Health"),
+		TEXT("仅旧 Perfect 标签不能抵消真实命中"),
 		TargetASC->GetNumericAttribute(UADBaseAttributeSet::GetHealthAttribute()),
-		InitialHealth);
+		0.0f);
 
 	TargetASC->RemoveLooseGameplayTag(ADGameplayTags::State_Dodge_Perfect);
 	Instigator->GetCombatComponent()->HandleHitConfirmed(HitData);
-	TestEqual(TEXT("窗口外普通命中不得追加完美闪避事件"), PerfectEventCount, 1);
+	TestEqual(TEXT("窗口外普通命中不得追加完美闪避事件"), PerfectEventCount, 0);
 	TestTrue(
 		TEXT("窗口外普通命中应进入 ReceiveHit 并扣除 Health"),
 		TargetASC->GetNumericAttribute(UADBaseAttributeSet::GetHealthAttribute()) < InitialHealth);

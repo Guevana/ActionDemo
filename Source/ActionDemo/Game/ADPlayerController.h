@@ -75,6 +75,11 @@ public:
 	void SetCombatHUDHiddenByCinematic(bool bShouldHide);
 
 protected:
+	virtual void FlushPressedKeys() override;
+	UFUNCTION()
+	void Ability_HandleConfiguredCombatInputStarted(FInputActionValue ActionValue, float ElapsedTime, float TriggeredTime, const UInputAction* SourceAction);
+	UFUNCTION()
+	void Ability_HandleConfiguredCombatInputCanceled(FInputActionValue ActionValue, float ElapsedTime, float TriggeredTime, const UInputAction* SourceAction);
 	/** 本 Controller 观察的战斗 UI 清单。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|UI")
 	TObjectPtr<UADCombatUIConfigData> CombatUIConfig;

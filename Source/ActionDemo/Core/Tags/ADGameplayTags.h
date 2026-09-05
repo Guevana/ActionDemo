@@ -42,6 +42,7 @@ namespace ADGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_BurstAttack_4);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_BurstAttack_5);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_BurstAttack_6);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_BurstAttack_HoldParry);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_BurstAirAttack_1);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_BurstAirAttack_2);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_BurstAirAttack_3);

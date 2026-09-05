@@ -1,4 +1,6 @@
 #include "Character/Base/ADCharacterBase.h"
+#include "Components/Combat/ADAttackPredictionComponent.h"
+#include "Components/Combat/ADDefenseComponent.h"
 
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "AbilitySystem/Attributes/ADBaseAttributeSet.h"
@@ -27,6 +29,8 @@ AADCharacterBase::AADCharacterBase(const FObjectInitializer& ObjectInitializer)
 	PrimaryActorTick.bCanEverTick = false;
 
 	AbilitySystemComponent = CreateDefaultSubobject<UADAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
+	AttackPredictionComponent = CreateDefaultSubobject<UADAttackPredictionComponent>(TEXT("AttackPredictionComponent"));
+	DefenseComponent = CreateDefaultSubobject<UADDefenseComponent>(TEXT("DefenseComponent"));
 	CombatComponent = CreateDefaultSubobject<UADCombatComponent>(TEXT("CombatComponent"));
 	AerialCombatComponent = CreateDefaultSubobject<UADAerialCombatComponent>(TEXT("AerialCombatComponent"));
 	AbilityQueueComponent = CreateDefaultSubobject<UADAbilityQueueComponent>(TEXT("AbilityQueueComponent"));
@@ -451,6 +455,8 @@ void AADCharacterBase::HandleMoveSpeedChanged(const FOnAttributeChangeData& Chan
 
 void AADCharacterBase::HandleDeath_Implementation()
 {
+	DefenseComponent->ResetDefense();
+	AttackPredictionComponent->ResetPrediction();
 	if (bIsDead)
 	{
 		return;
@@ -492,6 +498,7 @@ void AADCharacterBase::HandleDeath_Implementation()
 	if (AbilityQueueComponent != nullptr)
 	{
 		AbilityQueueComponent->ClearBufferedInput();
+		AbilityQueueComponent->ClearHeldInputs();
 	}
 
 	if (HitDetectionComponent != nullptr)

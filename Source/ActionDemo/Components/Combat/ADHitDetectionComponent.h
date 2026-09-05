@@ -5,6 +5,8 @@
 #include "Components/Combat/ADCombatHitTypes.h"
 #include "Components/Combat/ADHitDetectionProfile.h"
 #include "UObject/ObjectKey.h"
+#include "Components/Combat/ADHitGeometry.h"
+#include "Components/Combat/ADAttackPredictionData.h"
 #include "ADHitDetectionComponent.generated.h"
 
 class AADCharacterBase;
@@ -33,7 +35,10 @@ public:
 		int32 NotifyInstanceID,
 		UAnimSequenceBase* SourceAnimation,
 		UADHitDetectionProfile* Profile,
-		USkeletalMeshComponent* SourceMeshComp);
+		USkeletalMeshComponent* SourceMeshComp, UAnimNotifyState* Notify = nullptr);
+
+	bool HasHitTarget(const FADHitWindowIdentity& Id, AActor* Target) const;
+	bool GetPredictionSnapshot(const FADHitWindowIdentity& Id, int32 VolumeIndex, FTransform& Out) const;
 
 	void UpdateHitWindow(int32 NotifyInstanceID, UAnimSequenceBase* SourceAnimation, float DeltaTime);
 	void EndHitWindow(int32 NotifyInstanceID, UAnimSequenceBase* SourceAnimation);
@@ -58,14 +63,7 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
-	struct FResolvedHitShape
-	{
-		FTransform Transform = FTransform::Identity;
-		FVector HalfExtent = FVector::ZeroVector;
-		float SphereRadius = 0.0f;
-		float CapsuleRadius = 0.0f;
-		float CapsuleHalfHeight = 0.0f;
-	};
+	using FResolvedHitShape = FADResolvedHitShape;
 
 	struct FActiveVolumeState
 	{
@@ -82,6 +80,7 @@ private:
 
 	struct FActiveHitWindow
 	{
+		FADHitWindowIdentity Identity;
 		TWeakObjectPtr<UAnimSequenceBase> SourceAnimation;
 		TWeakObjectPtr<UADHitDetectionProfile> Profile;
 		TWeakObjectPtr<USkeletalMeshComponent> SourceMeshComponent;

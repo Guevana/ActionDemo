@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Abilities/GameplayAbilityTypes.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
+#include "Components/Combat/ADDefenseComponent.h"
 #include "ADGameplayAbility_Dodge.generated.h"
 
 class UAbilityTask_PlayMontageAndWait;
@@ -56,11 +57,6 @@ public:
 	 */
 	static FVector ResolveDodgeInputDirection(const FVector& PendingMovementInput, const FVector& LastMovementInput);
 
-	/** 校验伤害前完美闪避事件是否属于当前 Avatar 与仍有效的判定窗口。 */
-	static bool IsValidPerfectDodgeEvent(
-		const FGameplayEventData& EventData,
-		const AActor* ExpectedAvatar,
-		bool bPerfectWindowActive);
 
 	const UAnimMontage* GetNormalForwardDodgeMontage() const { return NormalForwardDodgeMontage; }
 	const UAnimMontage* GetNormalBackwardDodgeMontage() const { return NormalBackwardDodgeMontage; }
@@ -76,11 +72,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Animation")
 	TObjectPtr<UAnimMontage> NormalBackwardDodgeMontage;
 
-	/** 前向完美闪避，当前默认判定不会选择该动画。 */
+	/** 前向完美闪避。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Animation")
 	TObjectPtr<UAnimMontage> PerfectForwardDodgeMontage;
 
-	/** 后向完美闪避，当前默认判定不会选择该动画。 */
+	/** 后向完美闪避。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Animation")
 	TObjectPtr<UAnimMontage> PerfectBackwardDodgeMontage;
 
@@ -99,9 +95,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Defense", meta = (ClampMin = "0.0"))
 	float InvincibleDuration = 0.35f;
 
-	/** 可触发完美闪避事件的判定窗口持续时间。 */
+	/** 操作瞬间预测未来命中的时长（游戏秒）。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Defense", meta = (ClampMin = "0.0"))
-	float PerfectDodgeDuration = 0.16f;
+	float PerfectDodgePredictionHorizon = 0.20f;
 
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Direction")
 	bool bHasDodgeInputDirection = false;
@@ -120,19 +116,12 @@ protected:
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Animation")
 	EADDodgeMontageType ActiveDodgeMontageType = EADDodgeMontageType::NormalBackward;
 
-	/**
-	 * 激活瞬间是否应直接选择完美闪避 Montage。
-	 * 默认没有可靠威胁预测源，因此返回 false；未来由派生 GA 基于外部事实覆写。
-	 */
-	UFUNCTION(BlueprintNativeEvent, BlueprintPure, Category = "ActionDemo|Dodge", meta = (DisplayName = "Should Use Perfect Dodge Montage"))
-	bool ShouldUsePerfectDodgeMontage() const;
-	virtual bool ShouldUsePerfectDodgeMontage_Implementation() const;
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Dodge", meta = (DisplayName = "On Dodge Finished"))
 	void K2_OnDodgeFinished(bool bWasCancelled);
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "ActionDemo|Dodge", meta = (DisplayName = "On Perfect Dodge Triggered"))
-	void K2_OnPerfectDodgeTriggered(const FGameplayEventData& EventData);
+	void K2_OnPerfectDodgeTriggered(const FADDefenseResult& Result);
 
 private:
 	void ResetActivationState();
@@ -143,9 +132,7 @@ private:
 	bool HasCurrentMovementInput() const;
 	UAnimMontage* ResolveConfiguredMontage(EADDodgeMontageType MontageType) const;
 	UAbilityTask_PlayMontageAndWait* CreateDodgeMontageTask(UAnimMontage* Montage);
-	bool TryPromoteToPerfectDodgeMontage();
 	void StartDodgeFinishedEventTask();
-	void StartPerfectDodgeEventTask();
 	void BeginDodgeWindows(const FGameplayAbilityActorInfo* ActorInfo);
 	void RemoveDodgeWindowTag(const FGameplayTag& WindowTag, bool& bTagAddedFlag);
 	void RemoveInvincibleTag();
@@ -156,14 +143,10 @@ private:
 	UFUNCTION()
 	void HandleDodgeFinishedEvent(FGameplayEventData Payload);
 
-	UFUNCTION()
-	void HandlePerfectDodgeEvent(FGameplayEventData Payload);
 
 	UFUNCTION()
 	void HandleInvincibleWindowFinished();
 
-	UFUNCTION()
-	void HandlePerfectDodgeWindowFinished();
 
 	UFUNCTION()
 	void HandleDodgeMontageCompleted();
@@ -189,14 +172,10 @@ private:
 	UPROPERTY()
 	TObjectPtr<UAbilityTask_WaitGameplayEvent> DodgeFinishedEventTask;
 
-	UPROPERTY()
-	TObjectPtr<UAbilityTask_WaitGameplayEvent> PerfectDodgeEventTask;
 
 	UPROPERTY()
 	TObjectPtr<UAbilityTask_WaitDelay> InvincibleDelayTask;
 
-	UPROPERTY()
-	TObjectPtr<UAbilityTask_WaitDelay> PerfectDodgeDelayTask;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACharacter> BoundMovementCharacter;

@@ -4,6 +4,8 @@
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Components/Combat/ADDefenseComponent.h"
+#include "Animation/Notifies/ADAnimNotifyState_HitDetection.h"
 
 #include "Components/Audio/ADCombatAudioComponent.h"
 #include "Components/Audio/ADCombatAudioProfile.h"
@@ -459,20 +461,25 @@ bool FADCombatAudioChainTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("旧动作 Montage 的迟到通知应被拒绝"), AudioComponent->DebugNotifyEventCount, BeforeReject);
 	}
 
-	// 极限闪避：目标持有完美闪避标签时命中不广播，命中音不播放。
-	Target->GetADAbilitySystemComponent()->AddLooseGameplayTag(ADGameplayTags::State_Dodge_Perfect);
+	// 预测防御：已抵消窗口不广播普通命中音。
+ const int32 DefenseSerial = CombatComponent->GetCombatSnapshot().CurrentActionSerial;
+ const auto DefenseWindow = Character->GetAttackPredictionComponent()->BeginWindow(NewObject<UADAnimNotifyState_HitDetection>(), DefenseSerial);
+ FADDefenseResult Defense; Defense.bSucceeded = true;
+ FADPredictedHit Incoming; Incoming.Source = Character; Incoming.Window = DefenseWindow; Defense.Hits.Add(Incoming);
+ Target->GetDefenseComponent()->CommitDefenseResult(Defense);
 	FADCombatHitEventData PerfectHit;
 	PerfectHit.InstigatorCharacter = Character;
 	PerfectHit.TargetCharacter = Target;
 	PerfectHit.SourceActionTag = Attack1CDO->AbilityTag;
-	PerfectHit.SourceActionSerial = Serial;
+	PerfectHit.SourceActionSerial = DefenseSerial;
+	PerfectHit.WindowIdentity = DefenseWindow;
 	PerfectHit.CombatAudioProfile = const_cast<UADCombatAudioProfile*>(Profile);
 	PerfectHit.ImpactStrength = EADCombatImpactStrength::Light;
 	PerfectHit.HitLocation = FVector(100.0f, 0.0f, 0.0f);
 	const int32 BeforePerfect = AudioComponent->DebugHitImpactCount;
 	CombatComponent->HandleHitConfirmed(PerfectHit);
 	TestEqual(TEXT("极限闪避不应产生普通命中音"), AudioComponent->DebugHitImpactCount, BeforePerfect);
-	Target->GetADAbilitySystemComponent()->RemoveLooseGameplayTag(ADGameplayTags::State_Dodge_Perfect);
+	Target->GetDefenseComponent()->ResetDefense();
 
 	// 普通有效命中：广播后命中音按冻结强度在命中位置播放。
 	const int32 BeforeHit = AudioComponent->DebugHitImpactCount;

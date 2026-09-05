@@ -48,6 +48,7 @@ void AADPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		if (UADAbilityQueueComponent* Queue = PlayerCharacter->GetAbilityQueueComponent())
 		{
 			Queue->ClearBufferedInput();
+			Queue->ClearHeldInputs();
 		}
 	}
 	ResetConfiguredInputMappings();
@@ -63,6 +64,7 @@ void AADPlayerController::SetPawn(APawn* InPawn)
 		if (UADAbilityQueueComponent* Queue = PreviousPlayerCharacter->GetAbilityQueueComponent())
 		{
 			Queue->ClearBufferedInput();
+			Queue->ClearHeldInputs();
 		}
 	}
 	Super::SetPawn(InPawn);
@@ -263,6 +265,13 @@ void AADPlayerController::RebindConfiguredCombatInputActions()
 			continue;
 		}
 
+		// Started 只记录按压事实，不代表 Hold/Tap 等触发条件已经满足。
+		if (Binding.bTrackHeldInput && Binding.TriggerEvent != ETriggerEvent::Started)
+		{
+			const auto& StartedBinding = EnhancedInputComponent->BindAction(Binding.InputAction.Get(), ETriggerEvent::Started,
+				this, GET_FUNCTION_NAME_CHECKED(AADPlayerController, Ability_HandleConfiguredCombatInputStarted));
+			ConfiguredCombatInputBindingHandles.Add(StartedBinding.GetHandle());
+		}
 		const FEnhancedInputActionEventBinding& InputBinding = EnhancedInputComponent->BindAction(
 			Binding.InputAction.Get(),
 			Binding.TriggerEvent,
@@ -271,7 +280,7 @@ void AADPlayerController::RebindConfiguredCombatInputActions()
 		ConfiguredCombatInputBindingHandles.Add(InputBinding.GetHandle());
 
 		// 按住式动作（如疾跑）额外绑定松开事件，取消由该 InputTag 激活的 Ability。
-		if (Binding.bCancelAbilityOnRelease)
+		if (Binding.bCancelAbilityOnRelease || Binding.bTrackHeldInput)
 		{
 			const FEnhancedInputActionEventBinding& ReleaseBinding = EnhancedInputComponent->BindAction(
 				Binding.InputAction.Get(),
@@ -279,6 +288,10 @@ void AADPlayerController::RebindConfiguredCombatInputActions()
 				this,
 				GET_FUNCTION_NAME_CHECKED(AADPlayerController, Ability_HandleConfiguredCombatInputReleased));
 			ConfiguredCombatInputBindingHandles.Add(ReleaseBinding.GetHandle());
+   const auto& CancelBinding = EnhancedInputComponent->BindAction(Binding.InputAction.Get(), ETriggerEvent::Canceled,
+    this, GET_FUNCTION_NAME_CHECKED(AADPlayerController, Ability_HandleConfiguredCombatInputCanceled));
+   ConfiguredCombatInputBindingHandles.Add(CancelBinding.GetHandle());
+
 		}
 	}
 }
@@ -301,6 +314,12 @@ void AADPlayerController::Ability_HandleConfiguredCombatInput(
 		return;
 	}
 
+	if (Binding->bTrackHeldInput)
+	{
+		auto* Queue = PlayerCharacter->GetAbilityQueueComponent();
+		if (Binding->TriggerEvent == ETriggerEvent::Started) Queue->PressInput(Binding->InputTag);
+		if (!Queue->TryDispatchHeldInput(Binding->InputTag)) return;
+	}
 	switch (Binding->DispatchMode)
 	{
 	case EADInputDispatchMode::BufferedStateTree:
@@ -330,6 +349,14 @@ void AADPlayerController::Ability_HandleConfiguredCombatInput(
 	}
 }
 
+void AADPlayerController::Ability_HandleConfiguredCombatInputStarted(FInputActionValue ActionValue, float ElapsedTime, float TriggeredTime, const UInputAction* SourceAction)
+{
+	const auto* Binding = FindInputBindingByAction(SourceAction);
+	auto* ControlledCharacter = GetControlledPlayerCharacter();
+	if (Binding && Binding->bTrackHeldInput && ControlledCharacter && !ControlledCharacter->IsDead())
+		ControlledCharacter->GetAbilityQueueComponent()->PressInput(Binding->InputTag);
+}
+
 void AADPlayerController::Ability_HandleConfiguredCombatInputReleased(
 	FInputActionValue ActionValue,
 	float ElapsedTime,
@@ -343,12 +370,14 @@ void AADPlayerController::Ability_HandleConfiguredCombatInputReleased(
 
 	const FADAbilityInputBinding* Binding = FindInputBindingByAction(SourceAction);
 	AADPlayerCharacter* PlayerCharacter = GetControlledPlayerCharacter();
-	if (Binding == nullptr || !Binding->bCancelAbilityOnRelease || !Binding->InputTag.IsValid()
+	if (Binding == nullptr || (!Binding->bCancelAbilityOnRelease && !Binding->bTrackHeldInput) || !Binding->InputTag.IsValid()
 		|| PlayerCharacter == nullptr || PlayerCharacter->IsDead())
 	{
 		return;
 	}
 
+	if (Binding->bTrackHeldInput) PlayerCharacter->GetAbilityQueueComponent()->ReleaseInput(Binding->InputTag, false);
+	if (!Binding->bCancelAbilityOnRelease) return;
 	if (UADAbilitySystemComponent* AbilitySystemComponent = PlayerCharacter->GetADAbilitySystemComponent())
 	{
 		AbilitySystemComponent->CancelAbilityByInputTag(Binding->InputTag);
@@ -614,4 +643,18 @@ const FADAbilityInputBinding* AADPlayerController::FindInputBindingByAction(cons
 AADPlayerCharacter* AADPlayerController::GetControlledPlayerCharacter() const
 {
 	return Cast<AADPlayerCharacter>(GetPawn());
+}
+
+void AADPlayerController::Ability_HandleConfiguredCombatInputCanceled(FInputActionValue ActionValue, float ElapsedTime, float TriggeredTime, const UInputAction* SourceAction)
+{
+ const auto* Binding = FindInputBindingByAction(SourceAction);
+ auto* ControlledCharacter = GetControlledPlayerCharacter();
+ if (!Binding || !ControlledCharacter) return;
+ if (Binding->bTrackHeldInput) ControlledCharacter->GetAbilityQueueComponent()->ReleaseInput(Binding->InputTag, true);
+ if (Binding->bCancelAbilityOnRelease) ControlledCharacter->GetADAbilitySystemComponent()->CancelAbilityByInputTag(Binding->InputTag);
+}
+void AADPlayerController::FlushPressedKeys()
+{
+ if (auto* ControlledCharacter = GetControlledPlayerCharacter()) ControlledCharacter->GetAbilityQueueComponent()->ClearHeldInputs();
+ Super::FlushPressedKeys();
 }

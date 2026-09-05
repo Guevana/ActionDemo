@@ -13,6 +13,8 @@ class UADBaseAttributeSet;
 class UADAerialCombatComponent;
 class UADCombatComponent;
 class UADHitDetectionComponent;
+class UADAttackPredictionComponent;
+class UADDefenseComponent;
 class UADTargetingComponent;
 class UADCombatAudioComponent;
 class UADCombatVFXComponent;
@@ -38,6 +40,9 @@ class ACTIONDEMO_API AADCharacterBase : public ACharacter, public IAbilitySystem
 	GENERATED_BODY()
 
 public:
+	UADAttackPredictionComponent* GetAttackPredictionComponent() const { return AttackPredictionComponent; }
+	UADDefenseComponent* GetDefenseComponent() const { return DefenseComponent; }
+
 	AADCharacterBase(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
@@ -129,6 +134,10 @@ public:
 	FADDamageResolvedSignature OnDamageResolved;
 
 protected:
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="ActionDemo|Components")
+	TObjectPtr<UADAttackPredictionComponent> AttackPredictionComponent;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="ActionDemo|Components")
+	TObjectPtr<UADDefenseComponent> DefenseComponent;
 	virtual void PreInitializeComponents() override;
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

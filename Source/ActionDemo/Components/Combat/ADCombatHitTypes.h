@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
+#include "Components/Combat/ADHitWindowIdentity.h"
 #include "ADCombatHitTypes.generated.h"
 
 class AADCharacterBase;
@@ -94,6 +95,7 @@ USTRUCT(BlueprintType)
 struct FADCombatHitEventData
 {
 	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category="ActionDemo|Hit") FADHitWindowIdentity WindowIdentity;
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
 	TObjectPtr<AADCharacterBase> InstigatorCharacter = nullptr;

@@ -58,6 +58,8 @@ public:
 	/** 返回当前动作实例冻结的攻击目标；它不等同于镜头锁定目标。 */
 	AADCharacterBase* GetCurrentActionTargetCharacter() const { return CurrentActionTargetCharacter; }
 
+	void SetCurrentActionTarget(int32 Serial, AADCharacterBase* Target) { if (Serial == CurrentActionSerial) CurrentActionTargetCharacter = Target; }
+
 	/** 读取当前帧的战斗事实；StateTree、命中检测和表现层必须经此接口读取。 */
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Combat")
 	FADCombatSnapshot GetCombatSnapshot() const;
@@ -155,9 +157,7 @@ protected:
 
 	void SendHitGameplayEvent(const FADCombatHitEventData& HitData) const;
 
-	bool TryHandlePerfectDodge(const FADCombatHitEventData& HitData) const;
 
-	void SendPerfectDodgeGameplayEvent(const FADCombatHitEventData& HitData) const;
 
 	struct FCancelWindowNotifyInstance
 	{

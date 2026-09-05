@@ -62,7 +62,7 @@
 
 - 把 GA 加进角色 `CharacterDefinition` 引用的 `UADAbilitySet.Abilities`；若 GA 配置了 `AbilityTag`，同一 AbilitySet 必须添加同标签、同 GA 的 `ActionBindings`。所有动作都只能从 CharacterDefinition 的 AbilitySet 进入。
 - 连段动作：在角色的 Combat StateTree 中加状态，用 `BufferedInputMatchesTag` + `CombatCurrentAction(In Combo Window)` 条件进入，任务 `PlayCombatAbility` 同时填写动作标签和与路由输入匹配的 `ConsumedInputTag`。
-- 即时动作：在 `DA_<角色>Config` 输入绑定中加一行（DispatchMode 按需选 DirectAbility / BufferedStateTree）。DirectAbility 激活失败不会进入缓冲；`BufferedStateTree + Triggered` 只允许使用 OneShot Trigger，避免一次按住持续覆盖意图。
+- 即时动作：在 `DA_<角色>Config` 输入绑定中加一行（DispatchMode 按需选 DirectAbility / BufferedStateTree）。DirectAbility 激活失败不会进入缓冲；`BufferedStateTree + Triggered` 必须使用 OneShot Hold，或开启 `bTrackHeldInput` 由按压 Serial 保证只提交一次。需要持续读取松手的动作必须采用后者和非 OneShot Hold。
 
 若动作未能启动或在 Montage/通知阶段异常结束，优先查看 `PlayCombatAbility` Task Trace 的 `FailureReason` / `RuntimeDiagnostic`，以及 `LogActionDemo` 中同一 ActionTag 与 Serial 的诊断；不要用 StateTree 状态转移结果反推 GAS 拒绝原因。
 
@@ -71,3 +71,11 @@
 ## 6. 验证
 
 按 [build-and-verify.md](build-and-verify.md)：编译 → 蓝图编译 → 资产校验无 Error → PIE 跑通该动作的出招/取消/命中，确认没有"动作结束后仍占用"（漏配完成通知的典型症状：后续输入全部被拒）。
+
+## 近战预测与弹刀接入
+
+敌人近战 ActionData 必须配置由 `ADPredictionBakingLibrary.Bake` 生成的 `AttackPredictionData`。传入 ActionData 与目标包路径；修改动画、骨骼、Socket、通知或 Profile 后重新生成并保存 ActionData。首期仅支持单 Slot、非叠加 Sequence、Montage 上的体积命中通知和原生根运动；MotionWarping、程序化或 Mesh 专属锚点不作距离降级。
+
+普通／空中攻击需要启动弹刀时配置 `bParryOnStarted`、`ParryPredictionHorizon` 和 `ParrySuccessEventId`。按住攻击从 `HoldParryAttack` 派生，配置三个不同 Section；只有 End 放完成与伤害通知。输入开启 `bTrackHeldInput`；Started 只记录按压，战斗意图仍使用 InputConfig 配置的事件。带 Hold 条件时必须使用 Triggered 和非 OneShot Hold，达到门槛后只提交一次，Completed 才表示真实松手。不得为了读取按住状态把 Hold 的战斗分发改为 Started。成功音效必须存在于 ActionData 的音频 Profile，不在 Montage 上添加无条件成功音。
+
+调试时使用 `ad.Prediction.Debug 1` 显示查询轨迹与预计接触时间；`ad.HitDetection.Debug 2` 对照真实命中轨迹。预测时间单位为游戏秒，使用来源角色时间缩放。

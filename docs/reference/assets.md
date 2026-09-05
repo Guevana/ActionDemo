@@ -47,7 +47,7 @@ Niagara 命名遵循 `NS_Feixue_*`（角色挂载类：双拖尾、HitSpark、Pe
 
 飞雪战斗音频遵循 [ADR-0033](../decisions/0033-combat-audio-profile-driven-dual-entry.md)。已导入的 SoundWave 位于 `audio/Feixue/`（254 个，保持导入命名，不再移动或重命名）；混音资产位于 `audio/Mix/`：`SC_Shared_Combat`（战斗 SoundClass）、`CN_Shared_CombatAttack` / `CN_Shared_CombatHit`（攻击/命中并发限流）、`ATN_Shared_CombatHit`（命中衰减）。
 
-`Characters/Feixue/GAS/DA_Feixue_CombatAudio` 是飞雪音频 Profile 的事实源：EventId 按音频资产命名机械派生（`role_FeixueBurst_bat_attack01_01__SFX_` → `FeixueBurst_Attack1`），攻击/释放/蓄力起止音为 2D 播放，命中事件 `Hit_Light/Medium/Heavy/Burst` 按 `role_Fuluoluo_hit_sword_L2/L3/L4` 与 `role_Fuluoluo_hit_Burst_sword_L3` 的强度分层在命中点 3D 播放。排除非飞雪攻击素材（`role_Chisa/Fuluoluo/Katixiya/Linnai/Younuo` 的攻击音）、UI（`ui_*`、gacha）、循环/持续音（`*_amb_*`、`*_hold_*`）、长 Foley（`*_foley_*`）与防御音（`sp_parry`）；命中打击乐库与其他角色的攻击音是两类用途，只有后者被排除。各攻击 Montage 的出招事件由 `AD Combat Audio` 通知声明，飞雪全部攻击 Montage 已放置（`AM_Feixue_Attack_1..3` 等出招音、蓄力/切换起手音、多段动作分段事件）。
+`Characters/Feixue/GAS/DA_Feixue_CombatAudio` 是飞雪音频 Profile 的事实源：EventId 按音频资产命名机械派生（`role_FeixueBurst_bat_attack01_01__SFX_` → `FeixueBurst_Attack1`），攻击/释放/蓄力起止音为 2D 播放，命中事件 `Hit_Light/Medium/Heavy/Burst` 按 `role_Fuluoluo_hit_sword_L2/L3/L4` 与 `role_Fuluoluo_hit_Burst_sword_L3` 的强度分层在命中点 3D 播放。排除非飞雪攻击素材（`role_Chisa/Fuluoluo/Katixiya/Linnai/Younuo` 的攻击音）、UI（`ui_*`、gacha）、循环/持续音（`*_amb_*`、`*_hold_*`）、长 Foley（`*_foley_*`）；命中打击乐库与其他角色的攻击音是两类用途，只有后者被排除。各攻击 Montage 的出招事件由 `AD Combat Audio` 通知声明，飞雪全部攻击 Montage 已放置（`AM_Feixue_Attack_1..3` 等出招音、蓄力/切换起手音、多段动作分段事件）。
 
 ## Montage 通知约定
 
@@ -108,3 +108,9 @@ UE 5.8 的 Shared Camera Data 属于整个 Evaluation Context：同一 Rig 的�
 - `.uasset/.umap` 必须由 Git LFS 跟踪。
 - 资产移动与改名只在编辑器或 AssetTools 中执行，完成后 Fix Up Redirectors。
 - `NiagaraMagicalSlashes` 的两个历史遗留失效软引用已于 2026-08 修复：`Mat/M_CutSlash_01` 的 `CachedExpressionData` 曾残留 `/Game/NiagaraMagicalSlahes/Tex/T_Slash1`（目录拼写错误且资产不存在），在 Unreal Editor 中重编译材质后随缓存刷新消失；`Mat/Mat_IN/MI_Rock` 的 `TextureStreamingData` 曾残留指向 `/Game/Demo/Tex/T_Fire_Tiled_D` 的条目，由编辑器工具 `UADAssetRepairLibrary.StripMissingTextureStreamingData` 仅移除不存在纹理的条目。两者均不改变材质表现。
+
+### 预测防御
+
+CommonMelee 的 `DA_Enemy_NormalAttack` 当前引用 `combo01_1_Montage` 与 GAS 目录内的 `HP_Enemy_NormalAttack`；不能以历史 `AM_Enemy_NormalAttack` 名称推断实际出招。预测缓存引用同一 Montage，由编辑器生成，不是另一套手写攻击范围。
+
+Feixue 新增普通 Burst06 的 Hold Ability、ActionData、三 Section Montage 和 End 命中 Profile；原 Pro 保持现有动作身份。弹刀成功音效单独配置为 CombatAudioProfile 的 `Defense.Parry.Success`，使用 `role_Feixue_sp_parry_01/02/03`。

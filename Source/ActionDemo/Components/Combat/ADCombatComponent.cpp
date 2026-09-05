@@ -1,5 +1,7 @@
 #include "Components/Combat/ADCombatComponent.h"
 #include "Core/ADLog.h"
+#include "Components/Combat/ADDefenseComponent.h"
+#include "Components/Combat/ADAttackPredictionComponent.h"
 
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "AbilitySystem/Abilities/ADGameplayAbility.h"
@@ -29,6 +31,7 @@ int32 UADCombatComponent::NotifyActionStartedWithContext(
 		if (UADHitDetectionComponent* HitDetectionComponent = Character->GetHitDetectionComponent())
 		{
 			HitDetectionComponent->ResetHitWindows();
+			Character->GetAttackPredictionComponent()->ResetPrediction();
 		}
 	}
 	CurrentActionTag = ActionTag;
@@ -40,6 +43,11 @@ int32 UADCombatComponent::NotifyActionStartedWithContext(
 	LastCompletedActionSerial = INDEX_NONE;
 	LastCompletedActionAbilityClass = nullptr;
 	ResetCancelWindowState();
+	if (auto* Character = Cast<AADCharacterBase>(GetOwner()))
+	{
+	 const auto* Attack = AbilityClass ? Cast<UADGameplayAbility_AttackBase>(AbilityClass->GetDefaultObject()) : nullptr;
+	 Character->GetAttackPredictionComponent()->BeginAttack(Attack && Attack->ActionData ? Attack->ActionData->AttackPredictionData.Get() : nullptr, CurrentActionSerial);
+	}
 
 	return CurrentActionSerial;
 }
@@ -78,6 +86,7 @@ void UADCombatComponent::NotifyActionEndedByContext(const FGameplayTag& ActionTa
 		if (UADHitDetectionComponent* HitDetectionComponent = Character->GetHitDetectionComponent())
 		{
 			HitDetectionComponent->ResetHitWindows();
+			Character->GetAttackPredictionComponent()->ResetPrediction();
 		}
 	}
 	ResetCancelWindowState();
@@ -324,6 +333,7 @@ void UADCombatComponent::ResetCombatState()
 		if (UADHitDetectionComponent* HitDetectionComponent = Character->GetHitDetectionComponent())
 		{
 			HitDetectionComponent->ResetHitWindows();
+			Character->GetAttackPredictionComponent()->ResetPrediction();
 		}
 	}
 	CurrentActionTag = FGameplayTag();
@@ -430,10 +440,6 @@ void UADCombatComponent::HandleHitConfirmed(const FADCombatHitEventData& HitData
 		return;
 	}
 
-	if (TryHandlePerfectDodge(ResolvedHitData))
-	{
-		return;
-	}
 
 	UE_LOG(
 		LogActionDemo,
@@ -445,6 +451,7 @@ void UADCombatComponent::HandleHitConfirmed(const FADCombatHitEventData& HitData
 		*ResolvedHitData.HitEventTag.ToString(),
 		ResolvedHitData.bHitLockedTarget);
 
+	if (ResolvedHitData.TargetCharacter->GetDefenseComponent()->IsSuppressed(ResolvedHitData.InstigatorCharacter, ResolvedHitData.WindowIdentity)) return;
 	OnCombatHitConfirmed.Broadcast(ResolvedHitData);
 	SendHitGameplayEvent(ResolvedHitData);
 }
@@ -594,42 +601,4 @@ void UADCombatComponent::SendHitGameplayEvent(const FADCombatHitEventData& HitDa
 
 	const FGameplayEventData EventData = BuildHitGameplayEventData(HitData, HitData.HitEventTag, /*bIncludeDamageEffectClass=*/true);
 	UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(HitData.TargetCharacter, HitData.HitEventTag, EventData);
-}
-
-bool UADCombatComponent::TryHandlePerfectDodge(const FADCombatHitEventData& HitData) const
-{
-	if (HitData.TargetCharacter == nullptr || HitData.TargetCharacter->GetADAbilitySystemComponent() == nullptr)
-	{
-		return false;
-	}
-
-	if (!HitData.TargetCharacter->GetADAbilitySystemComponent()->HasMatchingGameplayTag(ADGameplayTags::State_Dodge_Perfect))
-	{
-		return false;
-	}
-
-	UE_LOG(
-		LogActionDemo,
-		Log,
-		TEXT("[ActionDemo] Perfect dodge triggered. Source=%s Target=%s Action=%s"),
-		HitData.InstigatorCharacter != nullptr ? *HitData.InstigatorCharacter->GetName() : TEXT("None"),
-		*HitData.TargetCharacter->GetName(),
-		*HitData.SourceActionTag.ToString());
-
-	SendPerfectDodgeGameplayEvent(HitData);
-	return true;
-}
-
-void UADCombatComponent::SendPerfectDodgeGameplayEvent(const FADCombatHitEventData& HitData) const
-{
-	if (HitData.TargetCharacter == nullptr)
-	{
-		return;
-	}
-
-	const FGameplayEventData EventData = BuildHitGameplayEventData(HitData, ADGameplayTags::Event_Defense_PerfectDodge, /*bIncludeDamageEffectClass=*/false);
-	UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(
-		HitData.TargetCharacter,
-		ADGameplayTags::Event_Defense_PerfectDodge,
-		EventData);
 }

@@ -35,6 +35,7 @@ namespace ADGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_4, "Ability.BurstAttack.4");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_5, "Ability.BurstAttack.5");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_6, "Ability.BurstAttack.6");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAttack_HoldParry, "Ability.BurstAttack.HoldParry");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAirAttack_1, "Ability.BurstAirAttack.1");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAirAttack_2, "Ability.BurstAirAttack.2");
 	UE_DEFINE_GAMEPLAY_TAG(Ability_BurstAirAttack_3, "Ability.BurstAirAttack.3");
