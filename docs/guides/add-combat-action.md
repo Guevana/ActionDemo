@@ -79,3 +79,11 @@
 普通／空中攻击需要启动弹刀时配置 `bParryOnStarted`、`ParryPredictionHorizon` 和 `ParrySuccessEventId`。按住攻击从 `HoldParryAttack` 派生，配置三个不同 Section；只有 End 放完成与伤害通知。输入开启 `bTrackHeldInput`；Started 只记录按压，战斗意图仍使用 InputConfig 配置的事件。带 Hold 条件时必须使用 Triggered 和非 OneShot Hold，达到门槛后只提交一次，Completed 才表示真实松手。不得为了读取按住状态把 Hold 的战斗分发改为 Started。成功音效必须存在于 ActionData 的音频 Profile，不在 Montage 上添加无条件成功音。
 
 调试时使用 `ad.Prediction.Debug 1` 显示查询轨迹与预计接触时间；`ad.HitDetection.Debug 2` 对照真实命中轨迹。预测时间单位为游戏秒，使用来源角色时间缩放。
+
+## 配置命中卡肉
+
+在 `AD Hit Detection` 引用的 HitProfile 展开“卡肉 / Hit Stop”，开启 `bEnabled`，分别设置 `AttackerTimeScale`、`AttackerDurationSeconds`、`TargetTimeScale`、`TargetDurationSeconds`。倍率为 `[0.01, 1]`，时长为 `[0, 0.2]` 秒；单侧时长 0 或倍率 1 表示该侧不减速。默认关闭，开启后的初始参数为双方 0.1 倍率、0.05 秒。
+
+同一 Profile 的所有引用共享配置；同 Montage 多个窗口要不同效果时使用不同 Profile。`ImpactStrength` 不决定卡肉参数。窗口开始后修改 Profile 不改变该窗口已冻结的参数。群攻同窗口攻击者仅停顿一次，新窗口可再次停顿；不同请求取最小倍率并独立到期。
+
+配置后执行 DataValidation，并回归挥空、无敌接触、取消和群攻；带预测缓存的动作需重新 Bake，因为缓存指纹包含 HitProfile 的属性。手感验收需真实 RHI 的 PIE，NullRHI 自动化不能替代。

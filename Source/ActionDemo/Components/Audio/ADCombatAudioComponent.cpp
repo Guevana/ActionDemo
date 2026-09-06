@@ -179,6 +179,9 @@ void UADCombatAudioComponent::PlayCombatSound(const UADCombatAudioProfile* Profi
 		return;
 	}
 	LastSelectedVariantIndex.Add(MakeVariantKey(Profile, Event.EventId), SelectedIndex);
+	// 所有播放入口共用诊断，包含未经过 Montage Notify 的防御成功音。
+	DebugLastVariantEventId = Event.EventId;
+	DebugLastVariantIndex = SelectedIndex;
 
 	float Volume = 1.0f;
 	float Pitch = 1.0f;

@@ -3,6 +3,8 @@
 #include "Animation/AnimSequenceBase.h"
 #include "Character/Player/ADPlayerCharacter.h"
 #include "Components/Camera/ADCameraParameterProvider.h"
+#include "Components/Camera/ADCameraFrameRig.h"
+#include "Core/CameraSystemEvaluator.h"
 #include "Core/ADLog.h"
 #include "Core/CameraObjectInterface.h"
 #include "Core/CameraObjectInterfaceParameterDefinition.h"
@@ -48,9 +50,21 @@ void UADCombatCameraComponent::BeginCameraFrame(
 		{
 			if (CameraRig != nullptr)
 			{
-				NewFrame.RigInstanceID = CameraComponent->StartGlobalCameraModifierRig(CameraRig, OrderKey);
+				const TSharedPtr<UE::Cameras::FCameraSystemEvaluator> Evaluator = CameraComponent->GetCameraSystemEvaluator();
+				const TSharedPtr<UE::Cameras::FCameraEvaluationContext> Context = CameraComponent->GetEvaluationContext();
+				if (Evaluator && Context && Evaluator->GetRootNodeEvaluator())
+				{
+					NewFrame.RigInstanceID = ADCameraFrameRig::Activate(
+						*Evaluator->GetRootNodeEvaluator(), Context, CameraRig, OrderKey);
+				}
 			}
 		}
+	}
+
+	if (CameraRig != nullptr && !NewFrame.RigInstanceID.IsValid())
+	{
+		UE_LOG(LogActionDemo, Warning, TEXT("Camera Frame 启动 Rig 失败：NotifyInstanceID=%d Animation=%s Rig=%s"),
+			NotifyInstanceID, *GetNameSafe(SourceAnimation), *GetNameSafe(CameraRig));
 	}
 
 	if (ParameterProviderClass != nullptr)
@@ -157,7 +171,8 @@ FADCameraParameterUpdateContext UADCombatCameraComponent::BuildParameterContext(
 	Context.NormalizedTime = Frame.TotalDuration > UE_SMALL_NUMBER
 		? FMath::Clamp(Frame.ElapsedTime / Frame.TotalDuration, 0.0f, 1.0f)
 		: 0.0f;
-	if (Context.PlayerCharacter != nullptr && Context.PlayerCharacter->GetCameraComponent() != nullptr)
+	if (Context.PlayerCharacter != nullptr && Context.PlayerCharacter->GetCameraComponent() != nullptr
+		&& Context.PlayerCharacter->GetCameraComponent()->GetEvaluationContext().IsValid())
 	{
 		Context.CameraData = Context.PlayerCharacter->GetCameraComponent()->GetInitialResult();
 	}
@@ -186,7 +201,9 @@ void UADCombatCameraComponent::ResetRigParametersIfUnused(
 	}
 
 	AADPlayerCharacter* PlayerCharacter = GetPlayerCharacter();
-	if (PlayerCharacter != nullptr && PlayerCharacter->GetCameraComponent() != nullptr)
+	// PIE 退出时相机可能先销毁 EvaluationContext，不能再读取共享数据。
+	if (PlayerCharacter != nullptr && PlayerCharacter->GetCameraComponent() != nullptr
+		&& PlayerCharacter->GetCameraComponent()->GetEvaluationContext().IsValid())
 	{
 		FBlueprintCameraEvaluationDataRef CameraData =
 			PlayerCharacter->GetCameraComponent()->GetInitialResult();

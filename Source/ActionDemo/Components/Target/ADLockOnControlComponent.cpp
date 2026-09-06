@@ -320,7 +320,9 @@ void UADLockOnControlComponent::UpdateLockOnTargetLocation(const AActor* Current
 {
 	AADPlayerCharacter* PlayerCharacter = Cast<AADPlayerCharacter>(OwnerCharacter);
 	UVector3dCameraVariable* TargetLocationVariable = ResolveLockOnTargetLocationVariable();
-	if (PlayerCharacter == nullptr || PlayerCharacter->GetCameraComponent() == nullptr || TargetLocationVariable == nullptr)
+	// EndPlay 可能晚于相机停用；失效的共享数据无需再清零。
+	if (PlayerCharacter == nullptr || PlayerCharacter->GetCameraComponent() == nullptr || TargetLocationVariable == nullptr
+		|| !PlayerCharacter->GetCameraComponent()->GetEvaluationContext().IsValid())
 	{
 		return;
 	}

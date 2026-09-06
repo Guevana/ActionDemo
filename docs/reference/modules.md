@@ -56,7 +56,7 @@
 | `Components/Audio/ADCombatAudioProfile.*` | 战斗音频事件映射：EventId → SoundBase 随机变体、播放模式、音量/音调随机与衰减/并发配置；多变体不连续重选择 | Montage 时机、播放触发与运行时状态 |
 | `Components/Input/ADAbilityQueueComponent.*` | StateTree 单槽最新意图：单调真实时间有效期、高优先级与 Revision 精确消费 | DirectAbility 分发与失败重试 |
 | `Components/Audio/ADCombatAudioComponent.*` | 播放攻击瞬态音（AnimNotify 驱动）与命中音（消费冻结的 Profile/强度，在命中位置 3D 播放）；专用服务器不播放 | Montage 时机校验（归 AnimNotify）、音频资产内容 |
-| `Components/Camera/ADCombatCameraComponent.*`、`ADCameraParameterProvider.*` | 动作相机运行态：按 Notify Instance ID 持有 Global Modifier Rig、逐帧参数 Provider 与重叠视角锁；向 Provider 提供 Evaluation Data 并隔离迟到 NotifyEnd | Montage 时机、Rig 图内容、具体参数算法 |
+| `Components/Camera/ADCombatCameraComponent.*`、`ADCameraParameterProvider.*` | 动作相机运行态：按 Notify Instance ID 持有强制独立创建的 Global Modifier Rig、逐帧参数 Provider 与重叠视角锁；向 Provider 提供 Evaluation Data 并隔离迟到 NotifyEnd | Montage 时机、Rig 图内容、具体参数算法 |
 | `Components/Camera/ADCombatSequenceComponent.*` | 大招 Level Sequence 运行态：Montage 时钟驱动、Spawnable Camera 挂接 Character Actor Root 原点、可选 Hero/Target 绑定、世界慢放下角色时间补偿、Camera/HUD/输入恢复及四项实例上下文隔离 | Montage/Sequence 资产内容、GAS 结算、伤害与特效 |
 | `Components/Camera/ADLockOnFramingCameraNode.*`、`ADLockOnFramingMath.h` | 锁敌安全区与玩家后方构图：按玩家—目标连线渐进换侧并硬限后方 75°，再将目标投影钳入安全区；保持本次锁定的自动 Pitch ±20° 限幅且不新增 Roll | 目标选择、角色朝向、Rig 生命周期 |
 | `Input/Data/ADInputConfigData.h` | MappingContext 与战斗输入绑定数据结构 | 输入执行与重试 |
@@ -85,3 +85,7 @@
 - `Components/Combat/ADHitGeometry.*`：真实检测与预测共用形状解析。
 - `ADGameplayAbility_HoldParryAttack`：单动作内 Start/Loop/End 的松手协议；Sp 连段复用 AttackBase 的启动防御配置。
 - Editor `Hit/ADPredictionBakingLibrary.*`：生成缓存；`ADSetupDefenseCommandlet` 提供本次 Feixue 资产接线入口。
+
+## 角色时间
+
+`UADCombatTimeComponent`（`Components/Combat`）持有角色基础倍率、Sequence 补偿句柄、卡肉请求与角色有效游戏时钟；`AADCharacterBase` 装配并在死亡时清理。`FADHitStopSpec` 是 HitProfile 内嵌配置，随命中上下文按值传递。`UADCombatComponent` 消费角色时间生成 `ActionElapsedTime`，在动作结束/重置时释放攻击者请求。

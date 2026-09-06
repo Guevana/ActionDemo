@@ -114,3 +114,16 @@ UE 5.8 的 Shared Camera Data 属于整个 Evaluation Context：同一 Rig 的�
 CommonMelee 的 `DA_Enemy_NormalAttack` 当前引用 `combo01_1_Montage` 与 GAS 目录内的 `HP_Enemy_NormalAttack`；不能以历史 `AM_Enemy_NormalAttack` 名称推断实际出招。预测缓存引用同一 Montage，由编辑器生成，不是另一套手写攻击范围。
 
 Feixue 新增普通 Burst06 的 Hold Ability、ActionData、三 Section Montage 和 End 命中 Profile；原 Pro 保持现有动作身份。弹刀成功音效单独配置为 CombatAudioProfile 的 `Defense.Parry.Success`，使用 `role_Feixue_sp_parry_01/02/03`。
+
+### Feixue 卡肉样例
+
+以下既有 HitProfile 已开启内嵌 `HitStop`，均位于 `Characters/Feixue/HitProfiles/`。参数为手感调试起点；其他 Profile 默认关闭。
+
+| Profile | 攻击者倍率 / 秒 | 目标倍率 / 秒 |
+|---|---|---|
+| `HP_Feixue_CommonAttack_1` | 0.1 / 0.04 | 0.1 / 0.05 |
+| `HP_Feixue_CommonAttack_3` | 0.05 / 0.07 | 0.05 / 0.08 |
+| `HP_Feixue_BurstAttack_Air_1` | 0.1 / 0.04 | 0.1 / 0.05 |
+| `HP_Feixue_CommonAttack_4_Projectile` | 0.15 / 0.03 | 0.1 / 0.06 |
+
+`DA_Enemy_NormalAttackPrediction` 随 HitProfile 反射字段变化重新烘焙；预测几何和失效校验规则保持原有语义。配置操作见 [新增攻击动作](../guides/add-combat-action.md)。

@@ -12,6 +12,7 @@ class UADAbilitySystemComponent;
 class UADBaseAttributeSet;
 class UADAerialCombatComponent;
 class UADCombatComponent;
+class UADCombatTimeComponent;
 class UADHitDetectionComponent;
 class UADAttackPredictionComponent;
 class UADDefenseComponent;
@@ -40,6 +41,8 @@ class ACTIONDEMO_API AADCharacterBase : public ACharacter, public IAbilitySystem
 	GENERATED_BODY()
 
 public:
+	UFUNCTION(BlueprintPure, Category="ActionDemo|Character")
+	UADCombatTimeComponent* GetCombatTimeComponent() const { return CombatTimeComponent; }
 	UADAttackPredictionComponent* GetAttackPredictionComponent() const { return AttackPredictionComponent; }
 	UADDefenseComponent* GetDefenseComponent() const { return DefenseComponent; }
 
@@ -134,6 +137,8 @@ public:
 	FADDamageResolvedSignature OnDamageResolved;
 
 protected:
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="ActionDemo|Components")
+	TObjectPtr<UADCombatTimeComponent> CombatTimeComponent;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="ActionDemo|Components")
 	TObjectPtr<UADAttackPredictionComponent> AttackPredictionComponent;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="ActionDemo|Components")

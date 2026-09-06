@@ -184,7 +184,7 @@ protected:
 	TSubclassOf<UGameplayAbility> CurrentActionAbilityClass;
 	/** 当前攻击实例冻结的攻击目标；独立于 TargetingComponent 的镜头锁定目标。 */
 	TObjectPtr<AADCharacterBase> CurrentActionTargetCharacter;
-	float CurrentActionStartTime = -1.0f;
+	double CurrentActionStartTime = -1.0;
 	FGameplayTag LastCompletedActionTag;
 	int32 LastCompletedActionSerial = INDEX_NONE;
 	TSubclassOf<UGameplayAbility> LastCompletedActionAbilityClass;

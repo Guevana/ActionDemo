@@ -54,7 +54,7 @@ void UADEnemyHitReactionComponent::TickComponent(
 
 	if (bActionFrozen)
 	{
-		FreezeRemaining = FMath::Max(0.0f, FreezeRemaining - FMath::Max(0.0f, DeltaTime));
+		FreezeRemaining = FMath::Max(0.0f, FreezeRemaining - FMath::Max(0.0f, GetWorld()->GetDeltaSeconds()));
 		if (FreezeRemaining <= 0.0f)
 		{
 			EndActionFreeze(true);

@@ -142,6 +142,6 @@ private:
 	bool bActiveIgnoreMovementInput = false;
 	bool bActiveCompensateOwnerTimeDilation = false;
 	bool bPresentationStateApplied = false;
-	float InitialOwnerCustomTimeDilation = 1.0f;
+	uint64 TimeCompensationHandle = 0;
 	float InitialEffectiveTimeDilation = 1.0f;
 };

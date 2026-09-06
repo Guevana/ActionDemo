@@ -47,6 +47,11 @@
 | `ActionDemo.Defense.SharedGeometry` | 根／快照／骨骼锚点与形状解析 |
 | `ActionDemo.Defense.PredictionIntegration` | 实际敌人动画预测、时间窗口、挥空、高度、暂停、查询无副作用及真实命中抵消 |
 | `ActionDemo.Defense.PIE` | DevelopMap_1 的合格 Trigger 意图路由、提前释放、Loop 成功弹刀、音效与 Pro 优先；需要真实 RHI |
+| `ActionDemo.Camera.CameraFrame.RigIsolation` | 真实 GCS 栈中相同 Rig 重叠启动、淡出期间重触发与按旧句柄清理的新实例隔离 |
+| `ActionDemo.Time.Profile.Validation` | 卡肉默认关闭、倍率与时长边界及非有限值拒绝 |
+| `ActionDemo.Time.Runtime.Requests` | 真实角色组件的群攻去重、交叠请求、Sequence 合成、取消、抵消和死亡清理（NonNullRHI） |
+| `ActionDemo.Time.Runtime.Clocks` | 暂停安全计时、无 World 清理、倍率切换前动作时间结算、30/60/120 FPS 到期边界（NonNullRHI，确定性时钟） |
+| `ActionDemo.Time.PIE.Samples` | DevelopMap_1 的飞雪地面/空中/投射物样例，30/60/120 FPS、无敌与挥空，真实 Montage 命中和倍率恢复（NonNullRHI） |
 <!-- contract:automation-tests:end -->
 
 改动动作上下文、窗口计数、取消规则或输入缓冲语义时，运行对应测试；现有断言未覆盖新行为或缺陷时补充测试，不要求为无行为变化的重构修改测试。当前覆盖缺口由 [roadmap](../plans/roadmap.md) 维护。
@@ -79,3 +84,9 @@ Full 的 AssetCheck 日志检查只允许 [`contracts.yml`](../_meta/contracts.y
 `ActionDemo.AbilitySystem.CharacterMechanicConditions` 是 C++ 规则入口，不替代 Feixue 资产链路验收。`GA_Feixue_CommonAttack_3`、`GA_Feixue_CommonSkill`、`GA_Feixue_CommonAttack_4`、`GA_Feixue_SwitchAttack_Common`、Feixue Definition/AbilitySet 的接线仍需通过蓝图编译、DataValidation 和 PIE 回归后，才能在 [当前能力](capabilities.md) 中提升状态。
 
 `ActionDemo.VFX.Hit.ConfirmedChain` 实际生成 Niagara，声明 `NonNullRHI`，需在开启 RHI 的编辑器中运行；NullRHI 批量测试不执行此项。
+
+## 卡肉验收范围
+
+当前实现已完成 Editor 构建、CompileAllBlueprints（0 errors / 0 warnings / 0 failed to load）及真实 RHI 的全部 43 项 ActionDemo 自动化测试。`ActionDemo.Time.PIE.Samples` 在 DevelopMap_1 通过四个飞雪样例、30/60/120 帧率上限、无敌接触和挥空共八个场景，使用真实 Montage/命中窗口/伤害链检查反馈与恢复。时长的一帧误差边界由确定性时钟测试覆盖；帧率上限不等于设备始终达到该帧率。
+
+全项目 DataValidation 仍有两项未由卡肉修改的资产错误：`AM_Feixue_AttackSp03` 的 MotionWarping 缺少有效 WarpTargetName；`AM_Feixue_Burst02` 的 Combat Sequence 窗口与 `LS_Feixue_Burst` 时长不匹配。四个卡肉样例 Profile 与重新烘焙的敌人预测缓存通过资产校验。用户已确认本次卡肉 PIE 验收通过；全项目资产校验仍未通过，本次提交按用户要求不运行 Full 验证。

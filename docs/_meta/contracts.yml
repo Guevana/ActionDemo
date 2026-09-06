@@ -27,6 +27,7 @@ documents:
       - Source/ActionDemo/Animation/Notifies/ADAnimNotifyState_CombatSequence.cpp
       - Source/ActionDemo/Components/Audio
       - Source/ActionDemo/Components/Camera
+      - Source/ActionDemo/Components/Target/ADLockOnControlComponent.cpp
       - Source/ActionDemo/Components/Combat
       - Source/ActionDemo/Components/Input
       - Source/ActionDemo/Components/VFX
@@ -79,8 +80,10 @@ documents:
       - Source/ActionDemo/Tests/ADCombatRulesTests.cpp
       - Source/ActionDemo/Tests/ADDefenseTests.cpp
       - Source/ActionDemo/Tests/ADCombatVFXTests.cpp
+      - Source/ActionDemo/Tests/ADCombatTimeTests.cpp
       - Source/ActionDemoEditor/Private/Tests/ADCombatAssetValidatorTests.cpp
       - Source/ActionDemoEditor/Private/Tests/ADDefensePIETests.cpp
+      - Source/ActionDemoEditor/Private/Tests/ADHitStopPIETests.cpp
       - Source/ActionDemoEditor/Private/Validation/ADCombatAssetValidators.cpp
     checks:
       - sources_exist
@@ -89,6 +92,7 @@ documents:
   docs/reference/capabilities.md:
     kind: reference
     sources:
+      - Source/ActionDemo/Components/Combat/ADCombatTimeComponent.cpp
       - Source/ActionDemo/UI
       - Content/ActionDemo/UI
       - Content/ActionDemo/Characters/Feixue/UI

@@ -1,4 +1,5 @@
 #include "Components/Combat/ADCombatComponent.h"
+#include "Components/Combat/ADCombatTimeComponent.h"
 #include "Core/ADLog.h"
 #include "Components/Combat/ADDefenseComponent.h"
 #include "Components/Combat/ADAttackPredictionComponent.h"
@@ -34,11 +35,12 @@ int32 UADCombatComponent::NotifyActionStartedWithContext(
 			Character->GetAttackPredictionComponent()->ResetPrediction();
 		}
 	}
+	if (auto* Character = Cast<AADCharacterBase>(GetOwner())) Character->GetCombatTimeComponent()->ClearAttackerRequests(CurrentActionSerial);
 	CurrentActionTag = ActionTag;
 	CurrentActionSerial = ++NextActionSerial;
 	CurrentActionAbilityClass = AbilityClass;
 	CurrentActionTargetCharacter = AttackTargetCharacter;
-	CurrentActionStartTime = GetWorld() != nullptr ? GetWorld()->GetTimeSeconds() : -1.0f;
+	CurrentActionStartTime = (Cast<AADCharacterBase>(GetOwner()) ? Cast<AADCharacterBase>(GetOwner())->GetCombatTimeComponent()->GetCharacterTimeSeconds() : -1.0);
 	LastCompletedActionTag = FGameplayTag();
 	LastCompletedActionSerial = INDEX_NONE;
 	LastCompletedActionAbilityClass = nullptr;
@@ -76,6 +78,7 @@ void UADCombatComponent::NotifyActionEndedByContext(const FGameplayTag& ActionTa
 	LastCompletedActionSerial = CurrentActionSerial;
 	LastCompletedActionAbilityClass = CurrentActionAbilityClass;
 	OnCombatActionEnded.Broadcast(CurrentActionTag, CurrentActionSerial);
+	if (auto* Character = Cast<AADCharacterBase>(GetOwner())) Character->GetCombatTimeComponent()->ClearAttackerRequests(CurrentActionSerial);
 	CurrentActionTag = FGameplayTag();
 	CurrentActionSerial = INDEX_NONE;
 	CurrentActionAbilityClass = nullptr;
@@ -111,9 +114,9 @@ FADCombatSnapshot UADCombatComponent::GetCombatSnapshot() const
 	Snapshot.bInComboWindow = bInComboWindow;
 	Snapshot.bInActionCancelWindow = bInActionCancelWindow;
 
-	const float CurrentTime = GetWorld() != nullptr ? GetWorld()->GetTimeSeconds() : -1.0f;
+	const double CurrentTime = (Cast<AADCharacterBase>(GetOwner()) ? Cast<AADCharacterBase>(GetOwner())->GetCombatTimeComponent()->GetCharacterTimeSeconds() : -1.0);
 	Snapshot.ActionElapsedTime = CurrentActionStartTime >= 0.0f && CurrentTime >= 0.0f
-		? FMath::Max(0.0f, CurrentTime - CurrentActionStartTime)
+		? static_cast<float>(FMath::Max(0.0, CurrentTime - CurrentActionStartTime))
 		: 0.0f;
 	return Snapshot;
 }
@@ -336,6 +339,7 @@ void UADCombatComponent::ResetCombatState()
 			Character->GetAttackPredictionComponent()->ResetPrediction();
 		}
 	}
+	if (auto* Character = Cast<AADCharacterBase>(GetOwner())) Character->GetCombatTimeComponent()->ClearAttackerRequests(CurrentActionSerial);
 	CurrentActionTag = FGameplayTag();
 	CurrentActionSerial = INDEX_NONE;
 	CurrentActionAbilityClass = nullptr;

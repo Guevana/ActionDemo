@@ -54,3 +54,4 @@
 | [0036](0036-confirmed-hit-payload-combat-vfx.md) | 命中特效消费冻结的确认命中 Payload | 已接受 |
 | [0037](0037-predicted-melee-defense.md) | 近战预测防御与窗口身份 | 已接受 |
 | [0038](0038-scoped-project-constraints.md) | 项目约束按作用域维护，验证按影响分层 | 已接受 |
+| [0039](0039-character-hit-stop-time-ownership.md) | 命中卡肉与角色时间写入所有权 | 已接受 |

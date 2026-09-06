@@ -32,7 +32,63 @@
 #include "Engine/World.h"
 #include "Game/ADPlayerMovementMath.h"
 #include "Misc/ScopeExit.h"
+#include "Components/Camera/ADCameraFrameRig.h"
+#include "Core/CameraEvaluationContext.h"
+#include "Core/CameraRigAsset.h"
+#include "Core/CameraRigEvaluationInfo.h"
+#include "Core/CameraSystemEvaluator.h"
+#include "Nodes/Blends/LinearBlendCameraNode.h"
+#include "Nodes/Common/OffsetCameraNode.h"
 #include "RootMotionModifier_SkewWarp.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADCameraFrameRigIsolationTest,
+	"ActionDemo.Camera.CameraFrame.RigIsolation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FADCameraFrameRigIsolationTest::RunTest(const FString& Parameters)
+{
+	using namespace UE::Cameras;
+	UCameraRigAsset* Rig = NewObject<UCameraRigAsset>();
+	Rig->RootNode = NewObject<UOffsetCameraNode>(Rig);
+	UCameraRigTransition* Exit = NewObject<UCameraRigTransition>(Rig);
+	Exit->Blend = NewObject<ULinearBlendCameraNode>(Exit);
+	Rig->ExitTransitions.Add(Exit);
+	Rig->BuildCameraRig();
+
+	TSharedRef<FCameraSystemEvaluator> Evaluator = MakeShared<FCameraSystemEvaluator>();
+	Evaluator->Initialize();
+	TSharedRef<FCameraEvaluationContext> Context = MakeShared<FCameraEvaluationContext>();
+	FRootCameraNodeEvaluator& Root = *Evaluator->GetRootNodeEvaluator();
+	const FCameraRigInstanceID First = ADCameraFrameRig::Activate(Root, Context, Rig, 0);
+	const FCameraRigInstanceID Overlapping = ADCameraFrameRig::Activate(Root, Context, Rig, 0);
+	TestTrue(TEXT("首次启动有效"), First.IsValid());
+	TestTrue(TEXT("旧通知结束前，相同 Rig 也必须创建独立实例"), Overlapping.IsValid() && Overlapping != First);
+
+	FDeactivateCameraRigParams Stop;
+	Stop.InstanceID = First;
+	Root.DeactivateCameraRig(Stop);
+	FCameraRigEvaluationInfo FadingInfo;
+	Root.GetCameraRigInfo(First, FadingInfo);
+	TestTrue(TEXT("非立即停止保留旧 Rig 淡出"), FadingInfo.CameraRig == Rig);
+	const FCameraRigInstanceID DuringFade = ADCameraFrameRig::Activate(Root, Context, Rig, 0);
+	TestTrue(TEXT("旧 Rig 淡出期间可再次启动同一 Rig"),
+		DuringFade.IsValid() && DuringFade != First && DuringFade != Overlapping);
+
+	Stop.bDeactiveImmediately = true;
+	Root.DeactivateCameraRig(Stop);
+	FCameraRigEvaluationInfo RemovedInfo;
+	Root.GetCameraRigInfo(First, RemovedInfo);
+	TestTrue(TEXT("按旧句柄清理仅移除旧实例"), RemovedInfo.CameraRig == nullptr);
+	for (FCameraRigInstanceID Remaining : {Overlapping, DuringFade})
+	{
+		FCameraRigEvaluationInfo Info;
+		Root.GetCameraRigInfo(Remaining, Info);
+		TestTrue(TEXT("新实例仍留在 GCS 栈中"), Info.CameraRig == Rig);
+	}
+	Root.DeactivateAllCameraRigs(Context, true);
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FADCombatSequenceRuntimeRulesTest,

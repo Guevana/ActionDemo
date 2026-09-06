@@ -1,4 +1,5 @@
 #include "Components/Camera/ADCombatSequenceComponent.h"
+#include "Components/Combat/ADCombatTimeComponent.h"
 
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -379,10 +380,9 @@ void UADCombatSequenceComponent::EvaluateSequenceAtLocalTime(float LocalTime)
 		const AWorldSettings* WorldSettings = GetWorld() != nullptr ? GetWorld()->GetWorldSettings() : nullptr;
 		if (PlayerCharacter != nullptr && WorldSettings != nullptr)
 		{
-			PlayerCharacter->CustomTimeDilation = ResolveCompensatedCustomTimeDilation(
-				InitialOwnerCustomTimeDilation,
-				InitialEffectiveTimeDilation,
-				WorldSettings->GetEffectiveTimeDilation());
+			PlayerCharacter->GetCombatTimeComponent()->UpdateSequenceCompensation(TimeCompensationHandle,
+				ResolveCompensatedCustomTimeDilation(1.f, InitialEffectiveTimeDilation,
+					WorldSettings->GetEffectiveTimeDilation()));
 		}
 	}
 }
@@ -494,7 +494,10 @@ void UADCombatSequenceComponent::ApplyPresentationState()
 		}
 	}
 
-	InitialOwnerCustomTimeDilation = PlayerCharacter->CustomTimeDilation;
+	if (bActiveCompensateOwnerTimeDilation)
+	{
+		TimeCompensationHandle = PlayerCharacter->GetCombatTimeComponent()->AcquireSequenceCompensation();
+	}
 	if (const AWorldSettings* WorldSettings = GetWorld() != nullptr ? GetWorld()->GetWorldSettings() : nullptr)
 	{
 		InitialEffectiveTimeDilation = WorldSettings->GetEffectiveTimeDilation();
@@ -510,7 +513,8 @@ void UADCombatSequenceComponent::RestorePresentationState()
 	}
 	if (AADPlayerCharacter* PlayerCharacter = GetPlayerCharacter())
 	{
-		PlayerCharacter->CustomTimeDilation = InitialOwnerCustomTimeDilation;
+		PlayerCharacter->GetCombatTimeComponent()->ReleaseSequenceCompensation(TimeCompensationHandle);
+		TimeCompensationHandle = 0;
 		if (bActiveFreezeLookInput)
 		{
 			PlayerCharacter->SetCombatSequenceLookInputLocked(false);

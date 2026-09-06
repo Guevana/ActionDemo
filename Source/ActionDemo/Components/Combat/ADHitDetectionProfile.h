@@ -78,6 +78,11 @@ class ACTIONDEMO_API UADHitDetectionProfile : public UDataAsset
 
 public:
 	UADHitDetectionProfile();
+#if WITH_EDITOR
+	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+#endif
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ActionDemo|Hit", meta=(DisplayName="卡肉 / Hit Stop"))
+	FADHitStopSpec HitStop;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Hit")
 	EADHitDetectionMode Mode = EADHitDetectionMode::VolumeSet;

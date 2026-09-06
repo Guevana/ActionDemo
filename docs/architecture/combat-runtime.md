@@ -126,7 +126,7 @@ CommonMelee 的 `UADEnemyHitReactionComponent` 是受击流程唯一运行时所
 
 ## 动作相机表现
 
-连段/大招/震屏等动作期相机表现仍由 `AD Camera Frame` 通知状态提供时机，但运行态统一归 `UADCombatCameraComponent`：`NotifyBegin` 用引擎生成的 Notify Instance ID 登记窗口、启动 Global Modifier Rig，并为可选的 `UADCameraParameterProvider` 创建独立运行实例；`NotifyTick` 每帧把角色、来源动画、Rig、DeltaTime、窗口时间/归一化进度与 `FBlueprintCameraEvaluationDataRef` 交给 Provider 动态计算；`NotifyEnd` 只停止同一实例和来源动画。被打断旧 Montage 的迟到回调不会停止新镜头，组件也会按所有重叠窗口汇总 `bFreezeLookInput`。
+连段/大招/震屏等动作期相机表现仍由 `AD Camera Frame` 通知状态提供时机，但运行态统一归 `UADCombatCameraComponent`：`NotifyBegin` 用引擎生成的 Notify Instance ID 登记窗口、以 `bForceActivate` 强制创建独立 Global Modifier Rig 实例（保留 Modifier 排序偏移与相机组件 EvaluationContext），并为可选的 `UADCameraParameterProvider` 创建独立运行实例；`NotifyTick` 每帧把角色、来源动画、Rig、DeltaTime、窗口时间/归一化进度与 `FBlueprintCameraEvaluationDataRef` 交给 Provider 动态计算；`NotifyEnd` 只停止同一实例和来源动画。相同 Rig 在旧窗口仍活跃或淡出时也可重新启动，避免 GCS 按 Rig、Context、OrderKey 判重而返回无效句柄；结束仍按实例句柄淡出。被打断旧 Montage 的迟到回调不会停止新镜头，组件也会按所有重叠窗口汇总 `bFreezeLookInput`。
 
 Provider 在 Blueprint 中对 Context 的 `CameraData` 调用对应 Rig 的 `Set Camera Rig Parameters` 节点；C++ Provider 可按 Rig 的 `FCameraObjectInterfaceParameterDefinition` 写入 `CameraData.GetResult()->VariableTable` 或 `ContextDataTable`。因此 Blendable 与 Data 参数都能消费逐帧计算值，包括目标 Actor。窗口结束且没有其他同 Rig 窗口时恢复 Rig 默认参数，避免上下文残留。UE 5.8 的公开写入目标属于 Camera Evaluation Context 而非单个 `FCameraRigInstanceID`，所以同一 Context 内同一 Rig 的并发实例会共享参数；确需并发不同值时使用独立 Evaluation Context 或自定义 Camera Node。锁敌的独立自定义节点正是后者，不能退回为单目标居中的 `AimAtActor`。
 
@@ -161,3 +161,13 @@ Slow Motion Track 改变世界 EffectiveTimeDilation 后，组件以进入特写
 Burst06 使用专用 `HoldParryAttack` Ability 的 Start/Loop/End Section，同一次动作持有相同 Serial。Start 与 Loop 正常松手均立即跳转 End，不等待当前段播放完；Start 松手不判定弹刀，只有 Loop 松手才预测未来 0.15 游戏秒。预输入启动前已松手也直接进入 End。成功时冻结最早来袭者为反击目标；成功和失败的 End 均正常命中。按压 Serial 与预输入 Revision 分离，消费缓冲不清除按住状态，异常释放取消等待且不奖励。
 
 SpAttack 与 SpAirAttack 第二、三段通过 `bParryOnStarted` 在 Commit、动作登记和 Montage 启动后判定一次。StateTree 的 `AbilityMechanics` 条件只读取目标 GA 的 ActivationConditions，使满 HeavyPower 的 Pro 与不足 3 的普通 Burst06 互斥，阈值只配置在 GA。
+
+## 命中卡肉与角色时间
+
+`UADCombatTimeComponent` 是角色 `CustomTimeDilation` 的唯一项目写入者，合成基础倍率、Sequence 补偿和活动卡肉的最小倍率。HitProfile 的 `HitStop` 在窗口 Begin 按值冻结，经连续 Sweep/投射物进入 `OnCombatHitConfirmed`；防御抵消后不广播，无敌接触仍触发，致死命中由死亡清理立即解除目标减速。
+
+请求按来源角色、Action Serial、通知与出现次数隔离。同窗口攻击者仅触发一次，各目标独立；请求独立到期，不相乘或累计时长。攻击者要求当前动作身份匹配，结束/取消只移除该动作的攻击者请求，受击请求独立到期；死亡与 EndPlay 清理自身全部请求。暂停期间不推进卡肉真实时间。Sequence 只领取、更新与释放自身补偿句柄，不再保存或恢复合成后的角色倍率。
+
+`ActionElapsedTime` 使用时间组件累计的角色有效游戏时间，倍率切换前先结算旧段；输入缓冲仍按单调真实时间过期。完美闪避的敌人动作冻结仍以世界游戏秒到期，其受击倒计时和普通角色组件随局部倍率推进。镜头输入和 HUD 不增加时间缩放，通知驱动的动作镜头与 Sequence 保留 Montage 时间语义；不额外冻结音效、Niagara 或独立物理模拟。设计边界见 [ADR-0039](../decisions/0039-character-hit-stop-time-ownership.md)。
+
+相机 Frame 与锁敌组件在退出 PIE/销毁时只向仍有效的相机 EvaluationContext 写入参数，避免相机先停用后的迟到清理访问。音频组件在公共播放入口更新最后选择的事件/变体诊断，覆盖 Montage、命中与防御成功音。

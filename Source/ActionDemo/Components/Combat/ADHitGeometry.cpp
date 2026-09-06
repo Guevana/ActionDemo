@@ -1,8 +1,8 @@
 #include "Components/Combat/ADHitGeometry.h"
 #include "Math/RotationMatrix.h"
-namespace { constexpr float MinHitShapeSize = 0.1f; }
 bool FADHitGeometry::Resolve(const FADHitVolumeDefinition& Definition, const FTransform& Owner, const FTransform& Snapshot, TFunctionRef<bool(FName, FTransform&)> GetAnchor, FADResolvedHitShape& OutShape)
 {
+	constexpr float MinHitShapeSize = 0.1f;
 	FTransform AnchorTransform = FTransform::Identity;
 
 	switch (Definition.AnchorMode)

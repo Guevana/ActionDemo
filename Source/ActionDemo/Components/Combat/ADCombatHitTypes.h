@@ -10,6 +10,32 @@ class UGameplayEffect;
 class UADCombatAudioProfile;
 class UADCombatVFXProfile;
 
+/** 命中窗口的局部停顿配方；秒数不受角色或世界时间倍率影响。 */
+USTRUCT(BlueprintType)
+struct ACTIONDEMO_API FADHitStopSpec
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Hit Stop")
+	bool bEnabled = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Hit Stop", meta=(EditCondition="bEnabled", ClampMin="0.01", ClampMax="1.0"))
+	float AttackerTimeScale = 0.1f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Hit Stop", meta=(EditCondition="bEnabled", ClampMin="0.0", ClampMax="0.2", Units="s"))
+	float AttackerDurationSeconds = 0.05f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Hit Stop", meta=(EditCondition="bEnabled", ClampMin="0.01", ClampMax="1.0"))
+	float TargetTimeScale = 0.1f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Hit Stop", meta=(EditCondition="bEnabled", ClampMin="0.0", ClampMax="0.2", Units="s"))
+	float TargetDurationSeconds = 0.05f;
+	bool IsValid() const
+	{
+		return FMath::IsFinite(AttackerTimeScale) && FMath::IsFinite(TargetTimeScale)
+			&& FMath::IsFinite(AttackerDurationSeconds) && FMath::IsFinite(TargetDurationSeconds)
+			&& AttackerTimeScale >= 0.01f && AttackerTimeScale <= 1.f
+			&& TargetTimeScale >= 0.01f && TargetTimeScale <= 1.f
+			&& AttackerDurationSeconds >= 0.f && AttackerDurationSeconds <= 0.2f
+			&& TargetDurationSeconds >= 0.f && TargetDurationSeconds <= 0.2f;
+	}
+};
+
 /**
  * 命中强度等级，由 HitProfile 配置并在命中窗口开启时冻结进来源上下文。
  * 音频与 VFX 组件用它选择命中表现事件；None 表示未配置，表现安全跳过。
@@ -72,6 +98,9 @@ struct FADHitSourceContext
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
 	FADTargetHitReactionSpec TargetReaction;
+
+	UPROPERTY(BlueprintReadOnly, Category="ActionDemo|Hit|Hit Stop")
+	FADHitStopSpec HitStop;
 
 	/** 命中窗口开启时冻结的战斗音频 Profile；投射物或异步命中不得再读取后来切换的动作。 */
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit|Audio")
@@ -136,6 +165,9 @@ struct FADCombatHitEventData
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
 	FADTargetHitReactionSpec TargetReaction;
+
+	UPROPERTY(BlueprintReadOnly, Category="ActionDemo|Hit|Hit Stop")
+	FADHitStopSpec HitStop;
 
 	/** 与来源动作一起冻结的音频 Profile；表现层只消费这份快照。 */
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit|Audio")

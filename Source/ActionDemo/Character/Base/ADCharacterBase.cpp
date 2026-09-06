@@ -13,6 +13,7 @@
 #include "GameplayEffectTypes.h"
 #include "Components/Combat/ADAerialCombatComponent.h"
 #include "Components/Combat/ADCombatComponent.h"
+#include "Components/Combat/ADCombatTimeComponent.h"
 #include "Components/Combat/ADHitDetectionComponent.h"
 #include "Components/Combat/ADMotionWarpingCollisionScopeComponent.h"
 #include "Components/Audio/ADCombatAudioComponent.h"
@@ -31,6 +32,7 @@ AADCharacterBase::AADCharacterBase(const FObjectInitializer& ObjectInitializer)
 	AbilitySystemComponent = CreateDefaultSubobject<UADAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
 	AttackPredictionComponent = CreateDefaultSubobject<UADAttackPredictionComponent>(TEXT("AttackPredictionComponent"));
 	DefenseComponent = CreateDefaultSubobject<UADDefenseComponent>(TEXT("DefenseComponent"));
+	CombatTimeComponent = CreateDefaultSubobject<UADCombatTimeComponent>(TEXT("CombatTimeComponent"));
 	CombatComponent = CreateDefaultSubobject<UADCombatComponent>(TEXT("CombatComponent"));
 	AerialCombatComponent = CreateDefaultSubobject<UADAerialCombatComponent>(TEXT("AerialCombatComponent"));
 	AbilityQueueComponent = CreateDefaultSubobject<UADAbilityQueueComponent>(TEXT("AbilityQueueComponent"));
@@ -463,6 +465,7 @@ void AADCharacterBase::HandleDeath_Implementation()
 	}
 
 	bIsDead = true;
+	CombatTimeComponent->ResetTimeState();
 
 	if (MotionWarpingCollisionScopeComponent != nullptr)
 	{
