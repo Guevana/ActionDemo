@@ -14,7 +14,6 @@
 
 namespace
 {
-	constexpr float MinHitShapeSize = 0.1f;
 	constexpr int32 HardMaxSubsteps = 16;
 
 	TAutoConsoleVariable<int32> CVarADHitDetectionDebug(
