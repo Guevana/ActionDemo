@@ -42,7 +42,7 @@ python -m pip install -r Tools/Docs/requirements.lock
 npm ci
 ```
 
-随后重新运行 `Verify-Docs.ps1`。Network 模式还需要安装 Lychee；Vale 属于可选的编辑期术语检查，强制项目术语已经由 contracts 检查覆盖。
+随后重新运行 `Verify-Docs.ps1`。Network 模式还需要安装 Lychee；Vale 属于可选的编辑期术语建议，不是 Fast 的执行步骤。Fast 检查事实清单、链接等可判定问题，不按正文关键词限制文档内容。
 
 ## UE MCP 不可用
 

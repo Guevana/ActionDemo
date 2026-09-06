@@ -35,6 +35,10 @@ try {
         throw "Python documentation dependencies are missing. Run: python -m pip install -r Tools/Docs/requirements.lock"
     }
 
+    Invoke-Checked "Documentation verifier regression tests" {
+        & $PythonExe -m unittest discover -s Tools/Docs -p "test_*.py"
+    }
+
     Invoke-Checked "Documentation contracts and repository facts" {
         & $PythonExe "Tools\Docs\verify_docs.py" --group all
     }

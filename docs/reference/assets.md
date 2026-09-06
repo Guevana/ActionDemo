@@ -45,7 +45,7 @@ Niagara 命名遵循 `NS_Feixue_*`（角色挂载类：双拖尾、HitSpark、Pe
 
 ### 战斗音频
 
-飞雪战斗音频遵循 [ADR-0033](../decisions/0033-combat-audio-profile-driven-dual-entry.md)。已导入的 SoundWave 位于 `audio/Feixue/`（254 个，保持导入命名，不再移动或重命名）；混音资产位于 `audio/Mix/`：`SC_Shared_Combat`（战斗 SoundClass）、`CN_Shared_CombatAttack` / `CN_Shared_CombatHit`（攻击/命中并发限流）、`ATN_Shared_CombatHit`（命中衰减）。
+飞雪战斗音频遵循 [ADR-0033](../decisions/0033-combat-audio-profile-driven-dual-entry.md)。已导入的 SoundWave 位于 `audio/Feixue/`，沿用导入命名；后续整理遵循本页的资产移动与引用检查要求。混音资产位于 `audio/Mix/`：`SC_Shared_Combat`（战斗 SoundClass）、`CN_Shared_CombatAttack` / `CN_Shared_CombatHit`（攻击/命中并发限流）、`ATN_Shared_CombatHit`（命中衰减）。
 
 `Characters/Feixue/GAS/DA_Feixue_CombatAudio` 是飞雪音频 Profile 的事实源：EventId 按音频资产命名机械派生（`role_FeixueBurst_bat_attack01_01__SFX_` → `FeixueBurst_Attack1`），攻击/释放/蓄力起止音为 2D 播放，命中事件 `Hit_Light/Medium/Heavy/Burst` 按 `role_Fuluoluo_hit_sword_L2/L3/L4` 与 `role_Fuluoluo_hit_Burst_sword_L3` 的强度分层在命中点 3D 播放。排除非飞雪攻击素材（`role_Chisa/Fuluoluo/Katixiya/Linnai/Younuo` 的攻击音）、UI（`ui_*`、gacha）、循环/持续音（`*_amb_*`、`*_hold_*`）、长 Foley（`*_foley_*`）；命中打击乐库与其他角色的攻击音是两类用途，只有后者被排除。各攻击 Montage 的出招事件由 `AD Combat Audio` 通知声明，飞雪全部攻击 Montage 已放置（`AM_Feixue_Attack_1..3` 等出招音、蓄力/切换起手音、多段动作分段事件）。
 

@@ -1,24 +1,6 @@
 schema_version: 1
 
-status_terms:
-  - 已验收
-  - 待验证
-  - C++ 首版
-  - 资产待配
-  - 计划中
-  - 已废弃
-
-status_locations:
-  - docs/plans/roadmap.md
-  - docs/reference/*.md
-
-legacy_doc_names:
-  - ProjectWiki.md
-  - ProjectContext.md
-
-legacy_name_locations:
-  - docs/decisions/0009-refactor-in-copy-and-docs-rebuild.md
-
+# 仅维护推荐拼写；进度与历史说明的边界由 maintain-docs.md 定义，不作全文词禁用。
 preferred_terms:
   product_english: ActionDemo
   engine: Unreal Engine

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-面向所有 AI 编码代理和人类贡献者的权威协作规范。
+面向本仓库 AI 编码代理和人类贡献者的协作入口。这里只保留跨任务规则；具体实现、资产和验证约束按链接进入对应指南。
 
 ## 项目一句话
 
@@ -10,29 +10,22 @@ ActionDemo：UE 5.8 高机动 ARPG 战斗 Demo，GAS 执行动作、StateTree �
 
 1. `README.md` 与 `docs/index.md`：入口和文档地图。
 2. `docs/_meta/contracts.yml`：本次修改会影响哪些文档与检查。
-3. 战斗逻辑：`docs/architecture/combat-runtime.md` + `docs/reference/modules.md`。
-4. 资产或动作：`docs/reference/assets.md` + `docs/guides/add-combat-action.md`。
-5. 设计原因：`docs/decisions/README.md`。
+3. 按任务读取：战斗逻辑看 `docs/architecture/combat-runtime.md` 与 `docs/reference/modules.md`；资产看 `docs/reference/assets.md`，新增动作再看 `docs/guides/add-combat-action.md`。
+4. 修改规范或设计边界时读取 `docs/guides/conventions.md` 与相关 ADR；无需为每个任务通读全部架构和决策。
 
-事实源优先级：**代码/资产 > docs/reference > 其他文档**。发现不符时以代码或资产为准，并在同一提交修正文档。
+当前行为的事实源优先级：**代码/资产 > docs/reference > 其他文档**。发现不符时先判断是实现缺陷还是文档过期，修正本次涉及的内容；代码现状不自动推翻设计约束。
 
 ## 实现规则
 
 - 不得虚构模块、类、函数、GameplayTag 或资产路径；不确定先查事实源。
-- 关键函数和不直观逻辑用中文注释；未定事项使用 `//TODO`。
-- UObject 成员使用 `TObjectPtr<T>`；日志只用 `LogActionDemo`。
-- 异步回调必须校验动作 Serial 或来源。
-- 取消和连段关系只配置在 `ActionData.CancelRules` 与 StateTree 资产，不写死在代码。
-- 资产移动或改名只在编辑器内完成并处理 Redirector；资产移动与逻辑修改不混提交。
+- C++、命名和提交规范见 [conventions](docs/guides/conventions.md)；战斗上下文与取消关系遵循对应架构文档。
+- 资产移动或改名使用编辑器或 AssetTools 并处理 Redirector，不直接在文件系统移动 UE 资产；细则见 [构建与验收](docs/guides/build-and-verify.md)。
+- 保留与任务无关的既有工作树修改。
 
 ## 文档规则
 
-- 文档分类、术语和状态位置以 `docs/guides/conventions.md` 与 `docs/_meta/terminology.yml` 为准。
-- 修改前读取 contracts 中匹配的事实源；修改后只更新受影响文档。
-- 可从源码或资产机械提取的事实不得复制成无人校验的手写清单。
-- 当前进度只进入 roadmap；已完成计划从 plans 删除，历史交给 Git。
-- 新的架构级决策新增 ADR；已接受 ADR 不直接重写，推翻时新增 ADR 并标记取代关系。
-- 不恢复旧 Wiki、项目上下文或手写变更台账体系。
+- 文档分类、事实同步、进度和 ADR 维护遵循 [文档维护指南](docs/guides/maintain-docs.md)；术语拼写见 `docs/_meta/terminology.yml`。
+- 修改前读取 contracts 中与本次判断有关的事实源，修改后更新受影响文档；契约是影响面索引，不是整个来源目录的必读清单。
 
 ## 验证
 
@@ -42,13 +35,13 @@ ActionDemo：UE 5.8 高机动 ARPG 战斗 Demo，GAS 执行动作、StateTree �
 .\Scripts\Docs\Verify-Docs.ps1 -Mode Fast
 ```
 
-涉及 UE 资产、战斗链路或合入验收时运行 `docs/guides/build-and-verify.md` 的完整清单；可用统一入口：
+其余检查按 [构建与验收](docs/guides/build-and-verify.md) 的改动范围选择。完整功能验收的自动化部分可用：
 
 ```powershell
 .\Scripts\Docs\Verify-Docs.ps1 -Mode Full
 ```
 
-验证没有完成时，不得把对应事项写成完成状态。
+Full 不包含手动 PIE 和需要真实 RHI 的测试。报告实际执行的检查与未覆盖项；未验证的行为不能标为已验收。
 
 ## Unreal Engine MCP
 

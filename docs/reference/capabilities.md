@@ -26,4 +26,4 @@
 | 分层空战 Ability、双入口空连、Jump 接入口与重力下落攻击 | 已验收 | 编辑器 PIE：Jump/上挑接入、普通空连、Landing Start 升空根运动→通知切重力，以及同高度与高台到低台落地进入 End |
 | 按住疾跑：按下加速、松开回步行速度 | 已验收 | `DevelopMap_1` PIE；`MoveSpeed` 属性驱动 `MaxWalkSpeed` |
 
-状态词的精确定义由 [`terminology.yml`](../_meta/terminology.yml) 维护。
+本表“已验收”限于所列验证范围；“待验证”表示仍有验证缺口；“首版”表示实现已存在但不代表完整链路通过。状态以验证证据为准，维护边界见 [文档维护](../guides/maintain-docs.md)。

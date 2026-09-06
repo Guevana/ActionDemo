@@ -1,40 +1,30 @@
 # 编码、命名与文档维护规范
 
-本文件保存长期稳定规则；改变规则需要明确共识，影响架构治理时新增 ADR。
+本文件保存可复用的实现约定。规则应说明适用范围；一次任务的路径、阶段安排或素材保留策略留在任务上下文中。影响架构或文档治理的变化使用 ADR，普通规范修正可随评审更新。
 
 ## C++
 
-- 类名使用 `AD` 前缀与完整单词；Ability 统一 `UADGameplayAbility_<动作>`；接口文件使用 `ADXxxInterface.h`；数据资产类以 `Data` 结尾。
-- UObject 成员使用 `UPROPERTY` 与 `TObjectPtr<T>`；运行态字段私有并通过访问器暴露。
+- 项目 C++ 类型在 UE 类型前缀后使用 `AD` 与完整单词；动作 Ability 使用 `UADGameplayAbility_<动作>`；接口文件使用 `ADXxxInterface.h`。数据资产沿用所属类型族的命名（如 `Data`、`Profile`、`Definition`），不为统一后缀改名既有类型。
+- 需要 GC 跟踪的 UObject 强引用成员使用 `UPROPERTY` 与 `TObjectPtr<T>`；观察引用使用 `TWeakObjectPtr<T>`，按需加载的资产引用可使用软引用。运行态字段优先封装；反射、StateTree 实例数据等按框架访问要求声明。
 - 日志只用 `LogActionDemo`；断言使用 `check/ensure` 表达不变量。
-- 关键函数、关键状态和不直观逻辑使用中文注释；未定事项使用 `//TODO`。
-- 迟到回调必须使用动作 Serial 或来源校验。
+- 用中文注释解释不直观的状态约束和设计原因，避免复述函数名；未定事项使用 `//TODO`。
+- 可能跨动作生命周期到达的回调须证明所属动作仍有效，具体身份校验与旧任务清理遵循 [战斗架构](../architecture/overview.md)；其他异步回调按所属对象或请求的生命周期校验，不强行引入战斗动作身份。
 - 新增可取消动作必须走 `ActionData.CancelRules`，不得在角色类硬编码取消关系。
 
 ## 资产命名
 
-前缀集合：`BP_ ABP_ AM_ AS_ BS_ SK_ SM_ PA_ M_ MI_ T_ NS_ GA_ GE_ DA_ ST_ IA_ IMC_ WBP_ SC_ CN_ ATN_`。
+常用前缀示例（非封闭集合）：`BP_ ABP_ AM_ AS_ BS_ SK_ SM_ PA_ M_ MI_ T_ NS_ GA_ GE_ DA_ ST_ IA_ IMC_ WBP_ SC_ CN_ ATN_`。其他资产类型沿用同类项目资产的前缀。
 
-格式：`<前缀>_<角色|Shared|Enemy>_<用途>[_<序号>]`。角色代号使用唯一拼写 `Feixue`、`BaseMan`；禁止供应商 SKU、DCC 默认名和大小写混乱的拼音进入项目命名。
+新建项目 Gameplay 资产建议使用 `<前缀>_<角色|Shared|Enemy>_<用途>[_<序号>]`，共享基础设施按用途命名。角色代号统一为 `Feixue`、`BaseMan`。第三方包与导入源素材可保留原名；不因命名规范批量重命名既有资产。
 
-音频混音资产：SoundClass 用 `SC_`，SoundConcurrency 用 `CN_`，SoundAttenuation 用 `ATN_`（例如 `SC_Shared_Combat`、`CN_Shared_CombatHit`、`ATN_Shared_CombatHit`）。已导入的 SoundWave 保持导入时命名，不再移动或重命名。
+音频混音资产：SoundClass 用 `SC_`，SoundConcurrency 用 `CN_`，SoundAttenuation 用 `ATN_`（例如 `SC_Shared_Combat`、`CN_Shared_CombatHit`、`ATN_Shared_CombatHit`）。SoundWave 不要求为满足上述格式而改名；确需整理时遵循资产引用与 Redirector 验证流程。
 
 ## 提交纪律
 
-- 每个阶段或功能独立提交，并运行 [构建与验收](build-and-verify.md)。
-- 资产移动与运行逻辑修改不混提交。
-- 大规模类移动、资产重定向、运行逻辑修改不在同一提交发生。
+- 以可评审、可回退的完整改动组织提交，验证范围见 [构建与验收](build-and-verify.md)。
+- 大规模纯移动与行为修改优先拆开；移动所必需的引用或配置修复应随迁移一起提交，避免中间版本失效。
 - 保留与当前任务无关的既有工作树修改。
 
 ## 文档维护
 
-1. 事实源优先级是代码/资产、reference、其他文档。
-2. 文档分区职责见 [文档中心](../index.md)，一份事实只维护一处。
-3. 文档与事实源映射由 [`contracts.yml`](../_meta/contracts.yml) 维护。
-4. 状态词与允许位置由 [`terminology.yml`](../_meta/terminology.yml) 维护。
-5. 已完成计划从 plans 删除；历史由 Git 保存。
-6. 新架构决策新增 ADR；不维护手写变更日志。
-7. 可机械提取的路径、标签、测试名和索引必须接受自动检查。
-8. 提交前运行 `Scripts/Docs/Verify-Docs.ps1 -Mode Fast`。
-
-完整操作流程见 [维护文档系统](maintain-docs.md)。
+文档分区职责见 [文档中心](../index.md)，事实同步、契约范围与 ADR 更新流程统一见 [维护文档系统](maintain-docs.md)。

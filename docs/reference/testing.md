@@ -49,7 +49,7 @@
 | `ActionDemo.Defense.PIE` | DevelopMap_1 的合格 Trigger 意图路由、提前释放、Loop 成功弹刀、音效与 Pro 优先；需要真实 RHI |
 <!-- contract:automation-tests:end -->
 
-改动动作上下文、窗口计数、取消规则或输入缓冲语义时，必须同步修改对应测试。当前覆盖缺口由 [roadmap](../plans/roadmap.md) 维护。
+改动动作上下文、窗口计数、取消规则或输入缓冲语义时，运行对应测试；现有断言未覆盖新行为或缺陷时补充测试，不要求为无行为变化的重构修改测试。当前覆盖缺口由 [roadmap](../plans/roadmap.md) 维护。
 
 自动化测试日志中的 `ActionBinding` Warning 按项目约定忽略，不改变测试结果判定；仍必须保证每个测试的 `Test Completed. Result={Success}`。
 
@@ -74,7 +74,7 @@
 
 `ActionDemo.Validation.DeliberateMisconfiguration` 使用瞬态测试对象注错，不保存测试资产；测试结束后项目内容不需要人工撤销。
 
-Full 验证只允许 [`contracts.yml`](../_meta/contracts.yml) 中逐资产登记的已知 Warning；出现未知 Warning、Error 或过期允许项都会失败。
+Full 的 AssetCheck 日志检查只允许 [`contracts.yml`](../_meta/contracts.yml) 中逐资产登记的已知 Warning；未知 Warning 或 Error 会失败。允许项是容许上限，告警消失不会使验证失败；确认不再需要的允许项随相关修复移除。
 
 `ActionDemo.AbilitySystem.CharacterMechanicConditions` 是 C++ 规则入口，不替代 Feixue 资产链路验收。`GA_Feixue_CommonAttack_3`、`GA_Feixue_CommonSkill`、`GA_Feixue_CommonAttack_4`、`GA_Feixue_SwitchAttack_Common`、Feixue Definition/AbilitySet 的接线仍需通过蓝图编译、DataValidation 和 PIE 回归后，才能在 [当前能力](capabilities.md) 中提升状态。
 

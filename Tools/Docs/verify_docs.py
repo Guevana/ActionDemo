@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import fnmatch
 import re
 import subprocess
 import sys
@@ -16,7 +15,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACTS_PATH = ROOT / "docs/_meta/contracts.yml"
-TERMINOLOGY_PATH = ROOT / "docs/_meta/terminology.yml"
 
 
 class Validation:
@@ -184,48 +182,6 @@ def check_local_links(validation: Validation) -> None:
         validation.ok(f"Local links resolve across {len(markdown_files())} Markdown files")
 
 
-def matches_any(path: str, patterns: list[str]) -> bool:
-    return any(fnmatch.fnmatch(path, pattern) for pattern in patterns)
-
-
-def check_status_scope(validation: Validation, terminology: dict) -> None:
-    terms = terminology.get("status_terms", [])
-    locations = terminology.get("status_locations", [])
-    violations: list[str] = []
-    for doc in markdown_files():
-        doc_name = relative(doc)
-        for line_number, line in enumerate(doc.read_text(encoding="utf-8").splitlines(), start=1):
-            found = [term for term in terms if term in line]
-            if not found:
-                continue
-            if not matches_any(doc_name, locations):
-                violations.append(f"{doc_name}:{line_number} ({', '.join(found)})")
-            elif doc_name.startswith("docs/reference/") and not line.lstrip().startswith("|"):
-                violations.append(f"{doc_name}:{line_number} status outside reference table")
-    if violations:
-        validation.fail("Status terms outside allowed locations: " + "; ".join(violations))
-    else:
-        validation.ok("Status vocabulary is scoped to roadmap and reference tables")
-
-
-def check_legacy_names(validation: Validation, terminology: dict) -> None:
-    names = terminology.get("legacy_doc_names", [])
-    locations = terminology.get("legacy_name_locations", [])
-    violations: list[str] = []
-    for doc in markdown_files():
-        doc_name = relative(doc)
-        if matches_any(doc_name, locations):
-            continue
-        text = doc.read_text(encoding="utf-8")
-        for name in names:
-            if name in text:
-                violations.append(f"{doc_name} -> {name}")
-    if violations:
-        validation.fail("Legacy documentation names escaped historical ADR: " + "; ".join(violations))
-    else:
-        validation.ok("Legacy documentation names are confined to their historical ADR")
-
-
 def check_data_validation_log(validation: Validation, contracts: dict, log_path: Path) -> None:
     if not log_path.is_file():
         validation.fail(f"DataValidation log does not exist: {log_path}")
@@ -247,13 +203,9 @@ def check_data_validation_log(validation: Validation, contracts: dict, log_path:
         for line in sorted(warning_lines)
         if not any(rule["asset"] in line and rule["contains"] in line for rule in allowlist)
     ]
-    missing = [
-        rule["asset"]
-        for rule in allowlist
-        if not any(rule["asset"] in line and rule["contains"] in line for line in warning_lines)
-    ]
-    if unknown or missing:
-        validation.fail(f"DataValidation warning allowlist mismatch; unknown={unknown}, missing={missing}")
+    # 允许项是告警上限；资产修复后不再告警不应导致验收失败。
+    if unknown:
+        validation.fail(f"DataValidation warnings outside allowlist: {unknown}")
     else:
         validation.ok(f"DataValidation completed with {len(warning_lines)} allowlisted warnings and no errors")
 
@@ -261,13 +213,10 @@ def check_data_validation_log(validation: Validation, contracts: dict, log_path:
 def execute(group: str, data_validation_log: Path | None = None) -> Validation:
     validation = Validation()
     contracts = load_yaml(CONTRACTS_PATH)
-    terminology = load_yaml(TERMINOLOGY_PATH)
 
     if group in {"all", "contracts"}:
         check_contract_sources(validation, contracts)
         check_local_links(validation)
-        check_status_scope(validation, terminology)
-        check_legacy_names(validation, terminology)
 
     if group in {"all", "references"}:
         check_gameplay_tags(validation)

@@ -1,6 +1,6 @@
 # 架构决策记录（ADR）
 
-一事一文，编号递增，**已接受的 ADR 不修改**；推翻时新建 ADR 并在旧文头部标注 `已被 ADR-XXXX 取代`。日常变更历史不进 ADR——git log 是唯一变更史。
+一事一文，编号递增，保留已接受 ADR 的原始决策与理由；推翻时新建 ADR 并在旧文头部标注取代关系。允许修正错字、失效链接及状态信息，详见 [文档维护](../guides/maintain-docs.md)。日常变更历史由 Git 保存。
 
 模板：
 
@@ -24,8 +24,8 @@
 | [0006](0006-weapon-facts-in-manager-component.md) | 武器运行时事实收口 WeaponManagerComponent | 已被 ADR-0018 取代 |
 | [0007](0007-statetree-activates-by-actiontag.md) | StateTree 只按 ActionTag 激活 Ability | 已接受 |
 | [0008](0008-dual-character-content.md) | 双角色内容拆分，Feixue 为主验证角色 | 已接受 |
-| [0009](0009-refactor-in-copy-and-docs-rebuild.md) | 重构在项目副本执行；文档系统重建 | 已接受 |
-| [0010](0010-docs-as-code-contracts.md) | 文档采用仓库内 Docs-as-Code 契约 | 已接受 |
+| [0009](0009-refactor-in-copy-and-docs-rebuild.md) | 重构在项目副本执行；文档系统重建 | 已接受（流程约束部分由 ADR-0038 取代） |
+| [0010](0010-docs-as-code-contracts.md) | 文档采用仓库内 Docs-as-Code 契约 | 已接受（检查与规则作用域由 ADR-0038 澄清） |
 | [0011](0011-definition-driven-character-assembly.md) | Definition 驱动统一角色装配 | 已接受 |
 | [0012](0012-retain-componentized-monolith.md) | R9 保留组件化单体 | 已接受 |
 | [0013](0013-aerial-combat-root-motion-session.md) | 空战会话组件与 Flying 根运动 | 已被 ADR-0014 取代 |
@@ -53,3 +53,4 @@
 | [0035](0035-transactional-player-input-buffer.md) | 玩家预输入采用真实时间最新意图与 Revision 消费 | 已接受 |
 | [0036](0036-confirmed-hit-payload-combat-vfx.md) | 命中特效消费冻结的确认命中 Payload | 已接受 |
 | [0037](0037-predicted-melee-defense.md) | 近战预测防御与窗口身份 | 已接受 |
+| [0038](0038-scoped-project-constraints.md) | 项目约束按作用域维护，验证按影响分层 | 已接受 |

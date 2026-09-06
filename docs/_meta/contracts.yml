@@ -1,6 +1,24 @@
 schema_version: 1
 
 documents:
+  docs/guides/maintain-docs.md:
+    kind: guide
+    sources:
+      - Tools/Docs/verify_docs.py
+      - Tools/Docs/test_verify_docs.py
+      - Scripts/Docs/Verify-Docs.ps1
+      - docs/decisions/0038-scoped-project-constraints.md
+    checks:
+      - sources_exist
+
+  docs/guides/build-and-verify.md:
+    kind: guide
+    sources:
+      - Scripts/Docs/Verify-Docs.ps1
+      - Tools/Docs/verify_docs.py
+    checks:
+      - sources_exist
+
   docs/architecture/combat-runtime.md:
     kind: explanation
     sources:
@@ -119,8 +137,6 @@ critical_asset_paths:
 
 global_checks:
   - local_markdown_links_resolve
-  - status_terms_are_scoped
-  - legacy_doc_names_are_scoped
 
 data_validation_warning_allowlist:
   - asset: Content/ActionDemo/Characters/BaseMan/GAS/DA_ActionData_LightAttack_1.uasset
