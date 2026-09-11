@@ -20,8 +20,10 @@ class ACTIONDEMO_API UADDefenseComponent : public UActorComponent
 public:
 	UFUNCTION(BlueprintPure, Category="ActionDemo|Defense") FADDefenseResult QueryIncomingHits(float Horizon) const;
 	/** 只有完成启动的 Ability 调用；普通 UI 查询不得登记抵消。 */
-	FADDefenseResult TryResolveDefense(float Horizon);
-	void CommitDefenseResult(const FADDefenseResult& Result);
+	FADDefenseResult TryResolveDefense(float Horizon, float SourceFreezeDuration = 0.f);
+	/** 返回实际新增登记的窗口，拒绝重放、过期和跨世界结果；奖励只消费这些窗口。 */
+	FADDefenseResult CommitDefenseResult(const FADDefenseResult& Result);
+	FADDefenseResult CommitPerfectDodge(const FADDefenseResult& Result, float Scale, float Duration);
 	bool IsSuppressed(AADCharacterBase* Source, const FADHitWindowIdentity& Window) const;
 	void ResetDefense() { Suppressed.Reset(); }
 private:

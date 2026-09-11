@@ -58,6 +58,11 @@
 | `Ability.Sprint` | 疾跑 Ability 身份 |
 | `Ability.StyleSwitch.EnterCommon` | 进入常规形态的切换攻击身份 |
 | `Ability.StyleSwitch.EnterBurst` | 进入爆发形态的切换攻击身份 |
+| `Ability.Enemy.Elite.Probe` | 强敌精英剑士试探斩 |
+| `Ability.Enemy.Elite.Combo2` | 强敌精英剑士二连斩 |
+| `Ability.Enemy.Elite.Combo3` | 强敌精英剑士三连斩 |
+| `Ability.Enemy.Elite.Heavy` | 强敌精英剑士重斩（带霸体窗口） |
+| `Ability.Enemy.Elite.Dash` | 强敌精英剑士突进斩（带霸体窗口） |
 
 ## Ability 资格失败原因
 

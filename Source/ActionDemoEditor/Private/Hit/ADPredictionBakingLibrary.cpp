@@ -52,6 +52,9 @@ bool UADPredictionBakingLibrary::Bake(UADCombatActionData* Action, const FString
 		{
 			FADAttackTrajectorySample Sample;
 			Sample.Time = FMath::Min(W.End, W.Start + I / 120.f);
+			// Float rounding can make ceil(duration * 120) emit the clamped endpoint
+			// twice. Prediction requires strictly increasing sample times.
+			if (!W.Samples.IsEmpty() && Sample.Time <= W.Samples.Last().Time) continue;
 			const auto* Segment = Montage->SlotAnimTracks[0].AnimTrack.GetSegmentAtTime(FMath::Min(Sample.Time, Montage->GetPlayLength() - KINDA_SMALL_NUMBER));
 			const auto* Sequence = Segment ? Cast<UAnimSequence>(Segment->GetAnimReference()) : nullptr;
 			if (!Sequence || Sequence->IsValidAdditive()) { Error = TEXT("Requires non-additive AnimSequence segments"); return false; }
@@ -73,6 +76,8 @@ bool UADPredictionBakingLibrary::Bake(UADCombatActionData* Action, const FString
 	}
 	if (Windows.IsEmpty()) { Error = TEXT("No Montage hit windows"); return false; }
 	UPackage* Package = CreatePackage(*PackagePath);
+	// 重烘焙已存在的包前完整加载，避免 SavePackage 拒绝覆盖未完整加载的包。
+	Package->FullyLoad();
 	auto* Data = FindObject<UADAttackPredictionData>(Package, *FPackageName::GetLongPackageAssetName(PackagePath));
 	if (!Data) Data = NewObject<UADAttackPredictionData>(Package, *FPackageName::GetLongPackageAssetName(PackagePath), RF_Public | RF_Standalone);
 	Data->Modify(); Data->Montage = Montage; Data->Windows = MoveTemp(Windows); Data->UnsupportedReason.Reset();
@@ -80,5 +85,7 @@ bool UADPredictionBakingLibrary::Bake(UADCombatActionData* Action, const FString
 	Action->Modify(); Action->AttackPredictionData = Data; Action->MarkPackageDirty();
 	Data->MarkPackageDirty();
 	FSavePackageArgs Args; Args.TopLevelFlags = RF_Public | RF_Standalone; Args.SaveFlags = SAVE_NoError;
-	return UPackage::SavePackage(Package, Data, *FPackageName::LongPackageNameToFilename(PackagePath, FPackageName::GetAssetPackageExtension()), Args);
+	const bool bSaved = UPackage::SavePackage(Package, Data, *FPackageName::LongPackageNameToFilename(PackagePath, FPackageName::GetAssetPackageExtension()), Args);
+	if (!bSaved) Error = FString::Printf(TEXT("Could not save prediction package: %s"), *PackagePath);
+	return bSaved;
 }

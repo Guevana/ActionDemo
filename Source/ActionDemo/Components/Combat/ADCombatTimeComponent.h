@@ -20,6 +20,9 @@ public:
 	uint64 AcquireSequenceCompensation();
 	void UpdateSequenceCompensation(uint64 Handle, float Scale);
 	void ReleaseSequenceCompensation(uint64 Handle);
+	/** 独立到期的局部减速；使用暂停安全真实时钟，不随动作取消撤销。 */
+	uint64 RequestTimedSlow(float Scale, float Duration);
+	void ReleaseTimedSlow(uint64 Handle);
 	void ResetTimeState();
 	void ClearAttackerRequests(int32 ActionSerial);
 	UFUNCTION()
@@ -51,6 +54,9 @@ private:
 	TArray<FRequest> Requests;
 	TArray<FRequest> ConsumedWindows;
 	TMap<uint64, float> SequenceCompensations;
+	struct FTimedSlow { float Scale = 1.f; double ExpiresAt = 0.; };
+	TMap<uint64, FTimedSlow> TimedSlows;
+	uint64 NextSlowHandle = 0;
 	uint64 NextSequenceHandle = 0;
 	float BaseTimeScale = 1.f;
 	double LastWorldTime = 0.;

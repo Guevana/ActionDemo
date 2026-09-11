@@ -86,11 +86,14 @@ void UADGameplayAbility_Dodge::ActivateAbility(
 	DodgeMontageTask->ReadyForActivation();
  if (!bIsAbilityEnding && Character && Character->GetMesh()->GetAnimInstance()->Montage_IsPlaying(ActiveDodgeMontage) && Prediction.bSucceeded)
  {
-  Character->GetDefenseComponent()->CommitDefenseResult(Prediction);
+  Prediction = Character->GetDefenseComponent()->CommitPerfectDodge(Prediction, PerfectDodgeTimeScale, PerfectDodgeSlowDuration);
+  if (Prediction.bSucceeded)
+  {
   bPerfectDodgeTriggered = true;
   ActorInfo->AbilitySystemComponent->AddLooseGameplayTag(ADGameplayTags::State_Dodge_Perfect);
   bPerfectDodgeTagAdded = true;
   K2_OnPerfectDodgeTriggered(Prediction);
+  }
  }
 	K2_OnAbilityActivated();
 }

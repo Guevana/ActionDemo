@@ -89,3 +89,12 @@
 ## 角色时间
 
 `UADCombatTimeComponent`（`Components/Combat`）持有角色基础倍率、Sequence 补偿句柄、卡肉请求与角色有效游戏时钟；`AADCharacterBase` 装配并在死亡时清理。`FADHitStopSpec` 是 HitProfile 内嵌配置，随命中上下文按值传递。`UADCombatComponent` 消费角色时间生成 `ActionElapsedTime`，在动作结束/重置时释放攻击者请求。
+
+## EliteSwordsman 实现入口
+
+- `UADEnemyCombatBehaviorComponent`：敌人局部时钟、招式冷却、上一成功招式、导航重试，以及选招权重与攻击距离的静态判定。
+- `UADStateTreeTask_EnemyTactics` / `UADStateTreeCondition_EnemyTactics`：战术选择、移动、对准与事实条件；攻击仍走 `PlayCombatAbility`。
+- `UADAnimNotifyState_AttackArmor` / `UADEnemyAnimInstance`：霸体窗口声明与只读动画快照；霸体窗口、动作冻结与局部反馈事实由 `UADEnemyHitReactionComponent` 保存。
+- `UADCombatTimeComponent::RequestTimedSlow` 与 `UADDefenseComponent::CommitPerfectDodge`：完美闪避双方独立到期的限时慢放句柄；`TryResolveDefense` 的第二个参数配置弹刀来源冻结时长。
+- `UADSetupEliteSwordsmanCommandlet`：独立配置、GAS、StateTree、动画和预测缓存的可重复装配，支持 Inspect、InspectDefense、RewardsOnly、RebakeOnly。
+- `UADAssetValidator_EliteSwordsman`：禁止局部反馈修改头颈以外骨骼，禁止武器预测锚点受头颈混合影响。

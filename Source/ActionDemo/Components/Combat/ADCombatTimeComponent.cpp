@@ -96,6 +96,24 @@ void UADCombatTimeComponent::ReleaseSequenceCompensation(uint64 Handle)
 	if (SequenceCompensations.Remove(Handle)) ApplyTimeScale();
 }
 
+uint64 UADCombatTimeComponent::RequestTimedSlow(float Scale, float Duration)
+{
+	const auto* Character = Cast<AADCharacterBase>(GetOwner());
+	if (!GetWorld() || !Character || Character->IsDead() || !FMath::IsFinite(Scale)
+		|| !FMath::IsFinite(Duration) || Scale <= 0.f || Scale >= 1.f || Duration <= 0.f) return 0;
+	InitializeClock();
+	AdvanceHitStopClock(FPlatformTime::Seconds(), GetWorld()->IsPaused());
+	const uint64 Handle = ++NextSlowHandle;
+	TimedSlows.Add(Handle, {Scale, HitStopTime + Duration});
+	ApplyTimeScale();
+	return Handle;
+}
+
+void UADCombatTimeComponent::ReleaseTimedSlow(uint64 Handle)
+{
+	if (TimedSlows.Remove(Handle)) ApplyTimeScale();
+}
+
 bool UADCombatTimeComponent::FRequest::Matches(const FRequest& Other) const
 {
 	return Source == Other.Source && Notify == Other.Notify && Serial == Other.Serial
@@ -161,6 +179,8 @@ void UADCombatTimeComponent::AdvanceHitStopClock(double Now, bool bPaused)
 	LastRealTime = Now;
 	bWasPaused = bPaused;
 	Requests.RemoveAll([this](const FRequest& Request) { return Request.ExpiresAt <= HitStopTime; });
+	for (auto It = TimedSlows.CreateIterator(); It; ++It)
+		if (It.Value().ExpiresAt <= HitStopTime) It.RemoveCurrent();
 }
 
 void UADCombatTimeComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction)
@@ -176,9 +196,10 @@ void UADCombatTimeComponent::ApplyTimeScale()
 	SettleCharacterClock();
 	float Scale = 1.f;
 	for (const FRequest& Request : Requests) Scale = FMath::Min(Scale, Request.Scale);
+	for (const auto& Slow : TimedSlows) Scale = FMath::Min(Scale, Slow.Value.Scale);
 	for (const auto& Compensation : SequenceCompensations) Scale *= Compensation.Value;
 	if (AActor* Owner = GetOwner()) Owner->CustomTimeDilation = BaseTimeScale * Scale;
-	SetComponentTickEnabled(!Requests.IsEmpty());
+	SetComponentTickEnabled(!Requests.IsEmpty() || !TimedSlows.IsEmpty());
 }
 
 void UADCombatTimeComponent::ClearAttackerRequests(int32 ActionSerial)
@@ -191,6 +212,7 @@ void UADCombatTimeComponent::ClearAttackerRequests(int32 ActionSerial)
 void UADCombatTimeComponent::ResetTimeState()
 {
 	Requests.Reset();
+	TimedSlows.Reset();
 	ConsumedWindows.Reset();
 	SequenceCompensations.Reset();
 	ApplyTimeScale();

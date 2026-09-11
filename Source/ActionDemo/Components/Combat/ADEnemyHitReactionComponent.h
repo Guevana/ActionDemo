@@ -5,11 +5,21 @@
 #include "Character/Enemy/ADEnemyHitReactionTypes.h"
 #include "Components/Combat/ADCombatHitTypes.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "AITypes.h"
 #include "ADEnemyHitReactionComponent.generated.h"
 
 class AADEnemyCharacter;
 class UADEnemyHitReactionConfigData;
 class UAnimMontage;
+
+USTRUCT(BlueprintType)
+struct FADEnemyArmorFeedbackSnapshot
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly) int32 FeedbackSerial = 0;
+	UPROPERTY(BlueprintReadOnly) float Time = .2f;
+	UPROPERTY(BlueprintReadOnly) float Weight = 0.f;
+};
 
 /**
  * 敌人受击流程的唯一运行时所有者。
@@ -49,6 +59,14 @@ public:
 	}
 
 	void Configure(UADEnemyHitReactionConfigData* InConfig);
+	void BeginArmorWindow(UAnimSequenceBase* Animation, int32 NotifyInstanceId, int32 MontageInstanceId);
+	void EndArmorWindow(UAnimSequenceBase* Animation, int32 NotifyInstanceId);
+	void ClearArmorForAction(int32 Serial);
+	void ReleaseForUnpossess();
+	UFUNCTION(BlueprintPure, Category="ActionDemo|Enemy|Armor") bool HasAttackArmor() const;
+	UFUNCTION(BlueprintPure, Category="ActionDemo|Enemy|Armor") float GetArmorHitTime() const { return ArmorHitTime; }
+	UFUNCTION(BlueprintPure, Category="ActionDemo|Enemy|Armor") float GetArmorHitWeight() const;
+	FADEnemyArmorFeedbackSnapshot GetArmorFeedbackSnapshot() const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -58,6 +76,12 @@ protected:
 	void HandleOwnerLanded(const FHitResult& Hit);
 
 private:
+	struct FArmorWindow { int32 Serial = INDEX_NONE; TWeakObjectPtr<UAnimSequenceBase> Animation; };
+	TMap<int32, FArmorWindow> ArmorWindows;
+	float ArmorHitTime = 0.2f;
+	int32 ArmorFeedbackSerial = 0;
+	FAIRequestID FrozenMoveRequest;
+	bool bMeshWasPaused = false;
 	const UADEnemyHitReactionConfigData* ResolveConfig() const;
 	AADEnemyCharacter* GetEnemyOwner() const;
 	void StartGroundHit(bool bWillKnockDown);

@@ -118,7 +118,7 @@ CommonMelee 的 `UADEnemyHitReactionComponent` 是受击流程唯一运行时所
 
 ## 攻击特效表现
 
-攻击瞬态与持续拖尾的时机归 Montage：`AD Combat VFX` 触发单次 Niagara，`AD Combat VFX Window` 管理持续窗口。两者只声明 EventId，实际资产、挂接 Socket 与生成模式来自 ActionData 引用的 `UADCombatVFXProfile`；Attached 事件优先解析角色主 Mesh，未命中时搜索其挂载的网格体组件，多个同名 Socket 必须用可选 `AttachComponentTag` 消除歧义，否则拒绝生成。Profile 将相对变换拆成 `RelativeLocation`、`RelativeRotation` 与 `RelativeScale`，使编辑器直接保存 `FRotator` 欧拉角，避免调参时因 `FTransform` 四元数回转产生 180 度跳变。Attached 与 `AtSocketSnapshot` 都继承 Socket 的位置和旋转，但最终缩放只取 Profile 的 `RelativeScale`，避免武器骨骼导入缩放把 Niagara 缩小；后者只冻结通知触发帧的 Socket 世界位置和旋转，生成后不再跟随武器，适用于刀光 Mesh。战斗通知生成关闭 Niagara 的静默预剔除，后续可见性与性能仍由 Effect Type 和系统可伸缩性控制，真实生成失败统一写入 `LogActionDemo`。Profile 还可配置 Float、Int、Bool、Vector、LinearColor 与 Object 类型的 `User.*` 参数，组件在 Niagara 首次激活前写入。`UADCombatVFXComponent` 以 ActionTag、Serial、来源动画和 Notify Instance ID 隔离实例，并在动作结束、取消、死亡或 EndPlay 时回收。Montage 编辑器的 `EditorPreview` 世界没有角色与 GAS 上下文，因此 Notify 改走独立的非池化预览实例：优先使用自身 `PreviewProfile`，未配置时从引用当前 Montage 的 ActionData 唯一解析 Profile，并在预览 Mesh 及其 Preview Attached Asset 中解析 Socket；PIE/Game 仍只走上述严格动作校验。Niagara 播放与生命周期系统已经 PIE 验收；当前 Profile 中的刀光事件仍是占位配置，正式资产和普攻 1–3 最终接线另行制作。
+攻击瞬态与持续拖尾的时机归 Montage：`AD Combat VFX` 触发单次 Niagara，`AD Combat VFX Window` 管理持续窗口。两者只声明 EventId，实际资产、挂接 Socket 与生成模式来自 ActionData 引用的 `UADCombatVFXProfile`；Attached 事件优先解析角色主 Mesh，未命中时搜索其挂载的网格体组件，多个同名 Socket 必须用可选 `AttachComponentTag` 消除歧义，否则拒绝生成。Profile 将相对变换拆成 `RelativeLocation`、`RelativeRotation` 与 `RelativeScale`，使编辑器直接保存 `FRotator` 欧拉角，避免调参时因 `FTransform` 四元数回转产生 180 度跳变。Attached 与 `AtSocketSnapshot` 都继承 Socket 的位置和旋转，但最终缩放只取 Profile 的 `RelativeScale`，避免武器骨骼导入缩放把 Niagara 缩小；后者只冻结通知触发帧的 Socket 世界位置和旋转，生成后不再跟随武器，适用于刀光 Mesh。战斗通知生成关闭 Niagara 的静默预剔除，后续可见性与性能仍由 Effect Type 和系统可伸缩性控制，真实生成失败统一写入 `LogActionDemo`。Profile 还可配置 Float、Int、Bool、Vector、LinearColor 与 Object 类型的 `User.*` 参数，组件在 Niagara 首次激活前写入。`UADCombatVFXComponent` 以 ActionTag、Serial、来源动画和 Notify Instance ID 隔离实例，并在动作结束、取消、死亡或 EndPlay 时回收。运行时窗口使用 ManualRelease 池化；不允许尾迹时先立即停止粒子再归还对象池，避免直接销毁仍由池持有的组件。Montage 编辑器的 `EditorPreview` 世界没有角色与 GAS 上下文，因此 Notify 改走独立的非池化预览实例：优先使用自身 `PreviewProfile`，未配置时从引用当前 Montage 的 ActionData 唯一解析 Profile，并在预览 Mesh 及其 Preview Attached Asset 中解析 Socket；PIE/Game 仍只走上述严格动作校验。Niagara 播放与生命周期系统已经 PIE 验收；当前 Profile 中的刀光事件仍是占位配置，正式资产和普攻 1–3 最终接线另行制作。
 
 真实命中特效复用同一 Profile 与确认命中 Payload：攻击者的 VFX Component 监听自身 `OnCombatHitConfirmed`，只消费窗口开始时冻结的 Profile 与 `ImpactStrength`，按 `Hit.Light/Medium/Heavy/Burst` 查找 `Hit + AtHitLocation` 事件。命中坐标系原点取 `HitLocation`，本地 +Z 对齐表面法线，本地 +X 优先对齐攻击方向在表面上的投影，再叠加 Profile 相对变换；实例以世界空间自动回收，不跟随受击目标。极限闪避、死亡目标、无效命中和挥空不会进入该广播。当前 Feixue Profile 尚未配置 `Hit.*` 事件，因此链路已启用但默认安全无表现。
 
@@ -164,10 +164,20 @@ SpAttack 与 SpAirAttack 第二、三段通过 `bParryOnStarted` 在 Commit、�
 
 ## 命中卡肉与角色时间
 
-`UADCombatTimeComponent` 是角色 `CustomTimeDilation` 的唯一项目写入者，合成基础倍率、Sequence 补偿和活动卡肉的最小倍率。HitProfile 的 `HitStop` 在窗口 Begin 按值冻结，经连续 Sweep/投射物进入 `OnCombatHitConfirmed`；防御抵消后不广播，无敌接触仍触发，致死命中由死亡清理立即解除目标减速。
+`UADCombatTimeComponent` 是角色 `CustomTimeDilation` 的唯一项目写入者，合成基础倍率、Sequence 补偿以及活动卡肉与限时局部慢放的最小倍率。HitProfile 的 `HitStop` 在窗口 Begin 按值冻结，经连续 Sweep/投射物进入 `OnCombatHitConfirmed`；防御抵消后不广播，无敌接触仍触发，致死命中由死亡清理立即解除目标减速。
 
 请求按来源角色、Action Serial、通知与出现次数隔离。同窗口攻击者仅触发一次，各目标独立；请求独立到期，不相乘或累计时长。攻击者要求当前动作身份匹配，结束/取消只移除该动作的攻击者请求，受击请求独立到期；死亡与 EndPlay 清理自身全部请求。暂停期间不推进卡肉真实时间。Sequence 只领取、更新与释放自身补偿句柄，不再保存或恢复合成后的角色倍率。
 
-`ActionElapsedTime` 使用时间组件累计的角色有效游戏时间，倍率切换前先结算旧段；输入缓冲仍按单调真实时间过期。完美闪避的敌人动作冻结仍以世界游戏秒到期，其受击倒计时和普通角色组件随局部倍率推进。镜头输入和 HUD 不增加时间缩放，通知驱动的动作镜头与 Sequence 保留 Montage 时间语义；不额外冻结音效、Niagara 或独立物理模拟。设计边界见 [ADR-0039](../decisions/0039-character-hit-stop-time-ownership.md)。
+`ActionElapsedTime` 使用时间组件累计的角色有效游戏时间，倍率切换前先结算旧段；输入缓冲仍按单调真实时间过期。弹刀的敌人动作冻结以世界游戏秒到期，其受击倒计时和普通角色组件随局部倍率推进。镜头输入和 HUD 不增加时间缩放，通知驱动的动作镜头与 Sequence 保留 Montage 时间语义；不额外冻结音效、Niagara 或独立物理模拟。设计边界见 [ADR-0039](../decisions/0039-character-hit-stop-time-ownership.md)。
 
 相机 Frame 与锁敌组件在退出 PIE/销毁时只向仍有效的相机 EvaluationContext 写入参数，避免相机先停用后的迟到清理访问。音频组件在公共播放入口更新最后选择的事件/变体诊断，覆盖 Montage、命中与防御成功音。
+
+## 单体强敌战术与防御时间奖励
+
+`UADEnemyConfigData.Attacks` 非空时启用独立战术链路。`UADEnemyCombatBehaviorComponent` 持有成功启动后的招式冷却、上次招式、移动重试和 Pawn 局部时钟；普通距离变化不会重启 StateTree。`UADStateTreeTask_EnemyTactics` 筛选距离、高度、视线、冷却与 ASC 基础资格后按权重选招，有替代候选时排除上一招；输出绑定至 `FaceTarget` 与 `PlayCombatAbility`。对准只在攻击提交前进行，提交后停止导航并只消费动画根运动。导航任务跟踪请求 ID，退出只取消自身请求，失败至少等待 `MoveRetryDelay` 局部秒再试。
+
+强敌树按 `Dead`、`HitReact`、`Combat`、`NoTarget` 选择，Ground/Air 反应继续由受击组件推进。冻结暂停树 Tick、Montage 与自己的路径请求，保留原攻击；UnPossess 清理攻击、霸体、路径和冻结，重新占有不能遗留禁用 Tick 或 `MOVE_None`。短暂失去视线时按 `TargetMemoryDuration` 保留目标，但不开始新攻击。
+
+霸体由 `AD Attack Armor` 通知窗口和 `UADEnemyHitReactionComponent` 持有，窗口内扣血而不进入普通受击，局部反馈只混合头颈。详见 [ADR-0040](../decisions/0040-elite-armor-hit-feedback.md)。
+
+`UADDefenseComponent` 只对本次新增登记的有效抵消窗口发放奖励：弹刀对本次去重后的每个来袭来源各冻结一次；完美闪避为自身与这些来源分别领取 `UADCombatTimeComponent` 的独立限时慢放句柄。完美闪避不冻结，不因闪避结束而解除；请求之间取最小倍率并独立到期，暂停不计入时长。Feixue 的配置目标为弹刀 0.6 世界游戏秒，以及完美闪避双方 0.2 倍、0.35 暂停安全真实秒；接线与验收状态见路线图和 [ADR-0041](../decisions/0041-defense-time-rewards.md)。

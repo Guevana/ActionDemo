@@ -127,3 +127,13 @@ Feixue 新增普通 Burst06 的 Hold Ability、ActionData、三 Section Montage 
 | `HP_Feixue_CommonAttack_4_Projectile` | 0.15 / 0.03 | 0.1 / 0.06 |
 
 `DA_Enemy_NormalAttackPrediction` 随 HitProfile 反射字段变化重新烘焙；预测几何和失效校验规则保持原有语义。配置操作见 [新增攻击动作](../guides/add-combat-action.md)。
+
+## EliteSwordsman
+
+独立内容在 `Enemies/EliteSwordsman/`：Config、Definition、AbilitySet、ST_EliteSwordsman、ABP_EliteSwordsman，以及 Probe、Combo2、Combo3、Heavy、Dash 各自的 GA/ActionData/Montage/预测缓存和逐刀 Profile。生成入口为 `-run=ADSetupEliteSwordsman`，完成后仍须执行蓝图编译、DataValidation、真实 RHI 与 PIE 验收。第三方源不修改，Samurai 使用项目副本，Insane 动画转换到共享 Mannequin Skeleton。
+
+武器复用 CommonMelee 的 SKM_Sword 和共享 Skeleton 的 Weapon_r Socket，刀刃沿 Socket 局部负 Z。攻击 Montage 单一 FullBodySlot，不使用 MotionWarping；修改通知、Profile 或动画后重新烘焙 120 Hz 缓存。AS_Elite_ArmorHit 是参考 Pose 加法，仅 neck_01/head 保留受击变化，保存期校验禁止其他骨骼贡献。
+
+生成通知必须持久化 GUID，并禁止并发 Montage 合并窗口生命周期。所有动画和 Profile 保存完成后才烘焙；仅重烘焙可运行 `-run=ADSetupEliteSwordsman -RebakeOnly`。采样终点去重，保证时间严格递增。2026-09-11 新进程中对 `Content/ActionDemo/Enemies/EliteSwordsman/` 的 57 个资产做目录校验，结果为 57 个有效、0 错误、0 警告；这不替代刀刃与出招提示的视觉校准。
+
+同次资产注册表递归审计包含 112 个项目包，没有依赖被 Git 忽略。既有 `CommonMelee/GAS/GA_Enemy_ReceiveHit` 的注册表仍记录指向缺失 `CommonMelee/Animations/Montages/Anim_ARPGSamurai_Hit2_Montage` 的硬包引用（`hard=True`），而全项目 DataValidation 对该资产报告"包含有效数据"——目录校验与逐资产校验都不足以证明这项遗留引用已修复。最后一次全项目 DataValidation（09-10，早于 09-11 重烘焙）报告 22 项 Error 与 5 项"未配置取消规则"Warning：Burst02 时长错误，加上 `EliteSwordsman/GAS/` 下 10 个 `DA_Elite_*` 与 `PD_Elite_*` 的"缺少有效预测缓存"。后者已由 `-RebakeOnly` 重新生成，但重烘焙之后没有重跑全项目校验来确认清零。

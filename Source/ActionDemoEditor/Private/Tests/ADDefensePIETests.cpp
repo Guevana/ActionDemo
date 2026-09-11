@@ -6,6 +6,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Character/Player/ADPlayerCharacter.h"
 #include "Character/Enemy/ADEnemyCharacter.h"
+#include "AI/ADEnemyAIController.h"
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "AbilitySystem/Attributes/ADFeixueAttributeSet.h"
 #include "AbilitySystem/Effects/ADGameplayEffect_CombatStyle.h"
@@ -13,6 +14,7 @@
 #include "AbilitySystem/Data/ADCombatActionData.h"
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Combat/ADDefenseComponent.h"
+#include "Components/Combat/ADEnemyHitReactionComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Components/Audio/ADCombatAudioComponent.h"
 #include "Components/StateTreeComponent.h"
@@ -30,7 +32,11 @@ namespace
 		virtual bool Update() override
 		{
 			UWorld* World = GEditor->PlayWorld;
-			if (FPlatformTime::Seconds() > Deadline) { Test->AddError(FString::Printf(TEXT("Defense PIE phase %d timeout"), Phase)); return true; }
+			if (FPlatformTime::Seconds() > Deadline)
+			{
+				Test->AddError(FString::Printf(TEXT("Defense PIE phase %d timeout: %s"), Phase, *LastDiagnostic));
+				return true;
+			}
 			if (!World) return false;
 			auto* Player = Cast<AADPlayerCharacter>(UGameplayStatics::GetPlayerCharacter(World, 0));
 			if (!Player || !Player->IsCharacterDefinitionAssembled() || !Player->GetMesh()->GetAnimInstance()) return false;
@@ -43,16 +49,27 @@ namespace
 			auto SendTrigger = [&]() { Queue->PressInput(Trigger); Queue->BufferInputTag(Trigger); Player->GetCombatStateTreeComponent()->SendStateTreeEvent(Trigger); };
 			auto Advance = [&]() { ++Phase; Deadline = FPlatformTime::Seconds() + 15; };
 			const auto Snapshot = Player->GetCombatComponent()->GetCombatSnapshot();
+			const auto States = Player->GetCombatStateTreeComponent()->GetActiveStateNames();
+			const bool bIdle = !States.IsEmpty() && States.Last() == FName(TEXT("BurstStyleIdle"));
+			const auto Availability = ASC->QueryAbilityAvailabilityByActionTag(Hold);
+			LastDiagnostic = FString::Printf(TEXT("Action=%s HoldGranted=%d Available=%d Stage=%d Tags=%s Tree=%s"), *Snapshot.CurrentActionTag.ToString(),
+				Availability.bIsGranted, Availability.bMechanicallyAvailable, int32(Availability.FailureStage),
+				*Availability.RelevantTags.ToStringSimple(), *Player->GetCombatStateTreeComponent()->GetDebugInfoString());
 			if (Phase == 0)
 			{
 				if (bPrepared)
 				{
 					// 先让风格事件和落地事实进入 StateTree，再模拟玩家的下一次输入。
-					if (FPlatformTime::Seconds() < PreparedAt + 1.0 || !ASC->HasMatchingGameplayTag(FGameplayTag::RequestGameplayTag(TEXT("State.OnGround")))) return false;
+					if (!bIdle || FPlatformTime::Seconds() < PreparedAt + 1.0 || !ASC->HasMatchingGameplayTag(FGameplayTag::RequestGameplayTag(TEXT("State.OnGround")))) return false;
 					SendTrigger(); Advance(); return false;
 				}
 				for (TActorIterator<AADEnemyCharacter> It(World); It; ++It)
 				{
+					if (auto* Controller = Cast<AADEnemyAIController>(It->GetController()))
+					{
+						Controller->GetCombatStateTreeComponent()->StopLogic(TEXT("Defense PIE fixture"));
+						Controller->StopMovement();
+					}
 					if (auto* Tree = It->FindComponentByClass<UStateTreeComponent>()) Tree->StopLogic(TEXT("Defense PIE fixture"));
 					It->GetADAbilitySystemComponent()->CancelAllAbilities(); It->GetCharacterMovement()->StopMovementImmediately();
 					Enemy = *It;
@@ -62,6 +79,8 @@ namespace
 				ASC->RemoveActiveEffectsWithGrantedTags(Style);
 				ASC->ApplyGameplayEffectToSelf(GetDefault<UADGameplayEffect_BurstStyle>(), 1, ASC->MakeEffectContext());
 				ASC->SetNumericAttributeBase(UADFeixueAttributeSet::GetHeavyPowerAttribute(), 0);
+				// 夹具直接改 GE，跳过了正常切换攻击的完成事件；重选一次再发送玩家输入。
+				Player->GetCombatStateTreeComponent()->RestartLogic();
 				bPrepared = true; PreparedAt = FPlatformTime::Seconds(); return false;
 			}
 			if (Phase == 1)
@@ -81,7 +100,7 @@ namespace
 			}
 			if (Phase == 3)
 			{
-				if (Snapshot.bHasActiveAction) return false;
+				if (Snapshot.bHasActiveAction || !bIdle) return false;
 				SendTrigger(); Advance(); return false;
 			}
 			if (Phase == 4)
@@ -97,12 +116,13 @@ namespace
 				Queue->ReleaseInput(Trigger, false);
 				Test->TestEqual(TEXT("Loop 松手立即 End"), Anim->Montage_GetCurrentSection(), FName(TEXT("End")));
 				Test->TestEqual(TEXT("成功弹刀播放特殊音"), Player->GetCombatAudioComponent()->DebugLastVariantEventId, FName(TEXT("Defense.Parry.Success")));
+				Test->TestTrue(TEXT("松手弹刀冻结来袭敌人"), Enemy->GetEnemyHitReactionComponent()->IsActionFrozen());
 				Test->TestFalse(TEXT("匹配窗口不能重复奖励"), Player->GetDefenseComponent()->QueryIncomingHits(.15f).bSucceeded);
 				Advance(); return false;
 			}
 			if (Phase == 5)
 			{
-				if (Snapshot.bHasActiveAction) return false;
+				if (Snapshot.bHasActiveAction || !bIdle) return false;
 				Enemy->GetADAbilitySystemComponent()->CancelAllAbilities();
 				ASC->SetNumericAttributeBase(UADFeixueAttributeSet::GetHeavyPowerAttribute(), 3);
 				SendTrigger(); Advance(); return false;
@@ -122,6 +142,7 @@ namespace
 		double Deadline;
 		bool bPrepared = false;
 		double PreparedAt = 0;
+		FString LastDiagnostic;
 		TWeakObjectPtr<AADEnemyCharacter> Enemy;
 	};
 }

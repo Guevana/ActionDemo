@@ -12,6 +12,7 @@
 #include "Core/Tags/ADGameplayTags.h"
 #include "Engine/SkeletalMesh.h"
 #include "Navigation/PathFollowingComponent.h"
+#include "Components/Combat/ADCombatComponent.h"
 
 UADEnemyHitReactionComponent::UADEnemyHitReactionComponent()
 {
@@ -62,6 +63,7 @@ void UADEnemyHitReactionComponent::TickComponent(
 		return;
 	}
 
+	ArmorHitTime = FMath::Min(0.2f, ArmorHitTime + FMath::Max(0.f, DeltaTime));
 	TickGroundCountWindow(DeltaTime);
 	if (Snapshot.ActiveMode == EADEnemyHitReactionMode::Ground)
 	{
@@ -82,6 +84,14 @@ void UADEnemyHitReactionComponent::ApplyResolvedHit(const FADResolvedCombatHit& 
 		return;
 	}
 
+	if (HasAttackArmor())
+	{
+		// 伤害已由 GAS 结算；霸体只改变反应，不改变攻击或武器轨迹。
+		ArmorHitTime = 0.f;
+		++ArmorFeedbackSerial;
+		UpdateTickEnabled();
+		return;
+	}
 	const bool bGroundProtected = Snapshot.ActiveMode == EADEnemyHitReactionMode::Ground
 		&& Snapshot.ActiveStep != EADEnemyHitReactionStep::GroundHit;
 	const bool bAirProtected = Snapshot.ActiveMode == EADEnemyHitReactionMode::Air
@@ -759,7 +769,7 @@ void UADEnemyHitReactionComponent::TickGroundCountWindow(const float DeltaTime)
 void UADEnemyHitReactionComponent::FreezeCurrentAction(const float Duration)
 {
 	AADEnemyCharacter* Enemy = GetEnemyOwner();
-	if (Enemy == nullptr || Enemy->IsDead() || Duration <= 0.0f)
+	if (Enemy == nullptr || Enemy->IsDead() || !FMath::IsFinite(Duration) || Duration <= 0.0f)
 	{
 		return;
 	}
@@ -772,6 +782,14 @@ void UADEnemyHitReactionComponent::FreezeCurrentAction(const float Duration)
 	bActionFrozen = true;
 	Snapshot.bActionFrozen = true;
 	FreezeRemaining = Duration;
+	FrozenMoveRequest = FAIRequestID::InvalidRequest;
+	if (auto* Mesh = Enemy->GetMesh())
+	{
+		bMeshWasPaused = Mesh->bPauseAnims;
+		// 只 Pause Montage 会让 UE 把活动 NotifyState 当作已离开并派发 End，
+		// 从而丢失霸体、命中窗口身份与已抵消记录。冻结整个动画更新保留这些窗口。
+		Mesh->bPauseAnims = true;
+	}
 	if (UCharacterMovementComponent* Movement = Enemy->GetCharacterMovement())
 	{
 		SavedMovementMode = Movement->MovementMode;
@@ -800,7 +818,8 @@ void UADEnemyHitReactionComponent::FreezeCurrentAction(const float Duration)
 			bPathFollowingPaused = Path->GetStatus() == EPathFollowingStatus::Moving;
 			if (bPathFollowingPaused)
 			{
-				Path->PauseMove(FAIRequestID::CurrentRequest, EPathFollowingVelocityMode::Keep);
+				FrozenMoveRequest = Path->GetCurrentRequestId();
+				Path->PauseMove(FrozenMoveRequest, EPathFollowingVelocityMode::Keep);
 			}
 		}
 	}
@@ -818,6 +837,7 @@ void UADEnemyHitReactionComponent::EndActionFreeze(const bool bRestoreState)
 	bActionFrozen = false;
 	Snapshot.bActionFrozen = false;
 	FreezeRemaining = 0.0f;
+	if (Enemy && Enemy->GetMesh()) Enemy->GetMesh()->bPauseAnims = bMeshWasPaused;
 	if (bRestoreState && Enemy != nullptr && !Enemy->IsDead())
 	{
 		if (UCharacterMovementComponent* Movement = Enemy->GetCharacterMovement())
@@ -844,7 +864,8 @@ void UADEnemyHitReactionComponent::EndActionFreeze(const bool bRestoreState)
 			{
 				if (UPathFollowingComponent* Path = Controller->GetPathFollowingComponent())
 				{
-					Path->ResumeMove(FAIRequestID::CurrentRequest);
+					if (FrozenMoveRequest.IsValid() && Path->GetCurrentRequestId() == FrozenMoveRequest)
+						Path->ResumeMove(FrozenMoveRequest);
 				}
 			}
 		}
@@ -853,6 +874,7 @@ void UADEnemyHitReactionComponent::EndActionFreeze(const bool bRestoreState)
 	PausedMontage = nullptr;
 	bStateTreeTickWasEnabled = false;
 	bPathFollowingPaused = false;
+	FrozenMoveRequest = FAIRequestID::InvalidRequest;
 	bReactionChangedDuringFreeze = false;
 	FrozenAirVelocity = FVector::ZeroVector;
 	UpdateHitReactTag();
@@ -861,6 +883,8 @@ void UADEnemyHitReactionComponent::EndActionFreeze(const bool bRestoreState)
 
 void UADEnemyHitReactionComponent::ResetReactionState()
 {
+	ArmorWindows.Reset();
+	ArmorHitTime = 0.2f;
 	EndActionFreeze(false);
 	StopReactionMontage(0.0f);
 	Snapshot = FADEnemyHitReactionSnapshot();
@@ -912,7 +936,72 @@ void UADEnemyHitReactionComponent::UpdateHitReactTag()
 
 void UADEnemyHitReactionComponent::UpdateTickEnabled()
 {
-	SetComponentTickEnabled(bActionFrozen || Snapshot.IsActive() || Snapshot.GroundHitCount > 0);
+	SetComponentTickEnabled(bActionFrozen || Snapshot.IsActive() || Snapshot.GroundHitCount > 0 || ArmorHitTime < 0.2f);
+}
+
+void UADEnemyHitReactionComponent::ReleaseForUnpossess()
+{
+	const bool bWasFrozen = bActionFrozen;
+	const auto MovementMode = SavedMovementMode;
+	const uint8 CustomMode = SavedCustomMovementMode;
+	StopCombatAndMovement();
+	ResetReactionState();
+	// 解除占有不续招、不恢复路径，但不能把活着的 Pawn 永久留在 MOVE_None。
+	if (auto* Enemy = GetEnemyOwner(); bWasFrozen && Enemy && !Enemy->IsDead())
+		Enemy->GetCharacterMovement()->SetMovementMode(MovementMode, CustomMode);
+}
+
+bool UADEnemyHitReactionComponent::HasAttackArmor() const
+{
+	const auto* Enemy = GetEnemyOwner();
+	if (!Enemy || Enemy->IsDead()) return false;
+	const auto Combat = Enemy->GetCombatComponent()->GetCombatSnapshot();
+	if (!Combat.bHasActiveAction) return false;
+	for (const auto& Window : ArmorWindows)
+		if (Window.Value.Serial == Combat.CurrentActionSerial && Window.Value.Animation.IsValid()) return true;
+	return false;
+}
+
+void UADEnemyHitReactionComponent::BeginArmorWindow(UAnimSequenceBase* Animation, int32 NotifyInstanceId, int32 MontageInstanceId)
+{
+	auto* Enemy = GetEnemyOwner();
+	auto* Anim = Enemy && Enemy->GetMesh() ? Enemy->GetMesh()->GetAnimInstance() : nullptr;
+	if (!Anim || Anim->GetCurrentActiveMontage() != Animation || Enemy->IsDead()) return;
+	const auto* Instance = Anim->GetActiveInstanceForMontage(Cast<UAnimMontage>(Animation));
+	if (!Instance || Instance->GetInstanceID() != MontageInstanceId) return;
+	const auto Combat = Enemy->GetCombatComponent()->GetCombatSnapshot();
+	if (!Combat.bHasActiveAction) return;
+	ArmorWindows.Add(NotifyInstanceId, {Combat.CurrentActionSerial, Animation});
+}
+
+void UADEnemyHitReactionComponent::EndArmorWindow(UAnimSequenceBase* Animation, int32 NotifyInstanceId)
+{
+	const auto* Window = ArmorWindows.Find(NotifyInstanceId);
+	if (Window && Window->Animation == Animation) ArmorWindows.Remove(NotifyInstanceId);
+}
+
+void UADEnemyHitReactionComponent::ClearArmorForAction(int32 Serial)
+{
+	bool bRemoved = false;
+	for (auto It = ArmorWindows.CreateIterator(); It; ++It)
+		if (It.Value().Serial == Serial) { It.RemoveCurrent(); bRemoved = true; }
+	// 迟到的旧动作清理不能擦掉新动作刚记录的局部反馈。
+	if (bRemoved && !HasAttackArmor()) ArmorHitTime = 0.2f;
+	UpdateTickEnabled();
+}
+
+float UADEnemyHitReactionComponent::GetArmorHitWeight() const
+{
+	if (!HasAttackArmor() || ArmorHitTime >= 0.2f) return 0.f;
+	return 0.35f * FMath::Min(FMath::Clamp(ArmorHitTime / 0.04f, 0.f, 1.f),
+		FMath::Clamp((0.2f - ArmorHitTime) / 0.06f, 0.f, 1.f));
+}
+
+FADEnemyArmorFeedbackSnapshot UADEnemyHitReactionComponent::GetArmorFeedbackSnapshot() const
+{
+	FADEnemyArmorFeedbackSnapshot Result;
+	Result.FeedbackSerial = ArmorFeedbackSerial; Result.Time = ArmorHitTime; Result.Weight = GetArmorHitWeight();
+	return Result;
 }
 
 void UADEnemyHitReactionComponent::ResumeReactionChangedDuringFreeze()

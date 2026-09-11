@@ -12,12 +12,16 @@
 #include "Perception/AIPerceptionComponent.h"
 #include "Perception/AIPerceptionTypes.h"
 #include "Perception/AISenseConfig_Sight.h"
+#include "Components/Combat/ADCombatComponent.h"
+#include "Components/Combat/ADEnemyCombatBehaviorComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 
 AADEnemyAIController::AADEnemyAIController()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
 	CombatStateTreeComponent = CreateDefaultSubobject<UStateTreeComponent>(TEXT("CombatStateTreeComponent"));
+	CombatStateTreeComponent->SetStartLogicAutomatically(false);
 
 	AIPerceptionComponent = CreateDefaultSubobject<UAIPerceptionComponent>(TEXT("AIPerceptionComponent"));
 	SightConfig = CreateDefaultSubobject<UAISenseConfig_Sight>(TEXT("SightConfig"));
@@ -67,12 +71,18 @@ void AADEnemyAIController::OnPossess(APawn* InPawn)
 
 	if (bHasRequiredDefinition && CombatStateTreeComponent != nullptr)
 	{
+		CombatStateTreeComponent->SetComponentTickEnabled(true);
 		CombatStateTreeComponent->StartLogic();
 	}
 }
 
 void AADEnemyAIController::OnUnPossess()
 {
+	if (auto* Enemy = GetControlledEnemy())
+	{
+		Enemy->GetEnemyHitReactionComponent()->ReleaseForUnpossess();
+		Enemy->GetCombatBehaviorComponent()->ResetBehavior();
+	}
 	// 死亡停机闩锁随占有关系一起复位，避免绕过 OnPossess 的重占有路径让 AI 永久停机。
 	bCombatLogicStoppedForDeath = false;
 	ClearCombatTarget();
@@ -178,6 +188,8 @@ void AADEnemyAIController::SetCombatTarget(AActor* NewTarget)
 	}
 
 	CombatTarget = NewTarget;
+	bTargetSensed = NewTarget != nullptr;
+	LostSightAt = -1.;
 
 	if (IsValid(CombatTarget))
 	{
@@ -197,7 +209,7 @@ void AADEnemyAIController::SetCombatTarget(AActor* NewTarget)
 
 	// 目标事实变化后立即让 StateTree 从 Root 重新选择；否则无任务的 NoTarget
 	// 会一直保持激活，后续感知到目标也无法进入追击/攻击分支。
-	if (CombatStateTreeComponent != nullptr && CombatStateTreeComponent->IsRunning() && !bCombatLogicStoppedForDeath)
+	if (!UsesCombatTactics() && CombatStateTreeComponent != nullptr && CombatStateTreeComponent->IsRunning() && !bCombatLogicStoppedForDeath)
 	{
 		CombatStateTreeComponent->RestartLogic();
 	}
@@ -212,12 +224,20 @@ void AADEnemyAIController::HandleTargetPerceptionUpdated(AActor* Actor, FAIStimu
 {
 	if (Stimulus.WasSuccessfullySensed() && IsValidCombatTarget(Actor))
 	{
+		bTargetSensed = true;
+		LostSightAt = -1.;
 		SetCombatTarget(Actor);
 		return;
 	}
 
 	if (Actor == CombatTarget)
 	{
+		if (UsesCombatTactics())
+		{
+			bTargetSensed = false;
+			if (LostSightAt < 0.) LostSightAt = GetWorld()->GetTimeSeconds();
+			return;
+		}
 		ClearCombatTarget();
 	}
 }
@@ -295,6 +315,13 @@ bool AADEnemyAIController::ConfigureFromEnemyConfig()
 
 	if (EnemyConfig != nullptr)
 	{
+		if (!EnemyConfig->Attacks.IsEmpty())
+		{
+			auto* MutableEnemy = GetControlledEnemy();
+			MutableEnemy->bUseControllerRotationYaw = false;
+			MutableEnemy->GetCharacterMovement()->bOrientRotationToMovement = false;
+			MutableEnemy->GetCharacterMovement()->bUseControllerDesiredRotation = false;
+		}
 		AttackRange = EnemyConfig->AttackRange;
 		LoseTargetDistance = EnemyConfig->LoseTargetDistance;
 
@@ -339,6 +366,11 @@ void AADEnemyAIController::SyncCombatTargetToPawn() const
 
 void AADEnemyAIController::ValidateCombatTarget()
 {
+	if (UsesCombatTactics() && LostSightAt >= 0. && GetWorld()->GetTimeSeconds() - LostSightAt >= GetControlledEnemy()->GetEnemyConfig()->TargetMemoryDuration)
+	{
+		ClearCombatTarget();
+		return;
+	}
 	if (!IsValid(CombatTarget))
 	{
 		if (CombatTarget != nullptr)
@@ -352,6 +384,17 @@ void AADEnemyAIController::ValidateCombatTarget()
 	{
 		ClearCombatTarget();
 	}
+}
+
+bool AADEnemyAIController::UsesCombatTactics() const
+{
+	const auto* Enemy = GetControlledEnemy();
+	return Enemy && Enemy->GetEnemyConfig() && !Enemy->GetEnemyConfig()->Attacks.IsEmpty();
+}
+
+bool AADEnemyAIController::HasAttackLineOfSight() const
+{
+	return IsValid(CombatTarget) && bTargetSensed && LineOfSightTo(CombatTarget);
 }
 
 void AADEnemyAIController::StopCombatLogicForDeath()

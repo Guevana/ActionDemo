@@ -21,6 +21,8 @@ class ACTIONDEMO_API AADEnemyAIController : public AAIController
 	GENERATED_BODY()
 
 public:
+	bool UsesCombatTactics() const;
+	bool HasAttackLineOfSight() const;
 	AADEnemyAIController();
 
 	virtual void Tick(float DeltaSeconds) override;
@@ -99,4 +101,6 @@ protected:
 	float LoseTargetDistance = 2400.0f;
 
 	bool bCombatLogicStoppedForDeath = false;
+	bool bTargetSensed = false;
+	double LostSightAt = -1.;
 };

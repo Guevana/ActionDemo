@@ -7,6 +7,8 @@
 #include "Tree/StateTree/ADStateTreeContextHelpers.h"
 #include "StateTreeExecutionContext.h"
 #include "StateTreeNodeBase.h"
+#include "Character/Enemy/ADEnemyCharacter.h"
+#include "Components/Combat/ADEnemyCombatBehaviorComponent.h"
 
 UADStateTreeTask_PlayCombatAbility::UADStateTreeTask_PlayCombatAbility(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -63,6 +65,8 @@ EStateTreeRunStatus UADStateTreeTask_PlayCombatAbility::EnterState(FStateTreeExe
 
 	TrackedActionTag = CombatSnapshot.CurrentActionTag;
 	TrackedActionSerial = CombatSnapshot.CurrentActionSerial;
+	if (auto* Enemy = Cast<AADEnemyCharacter>(Character))
+		Enemy->GetCombatBehaviorComponent()->RecordStarted(TrackedActionTag, TrackedActionSerial);
 	return EStateTreeRunStatus::Running;
 }
 

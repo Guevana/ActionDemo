@@ -50,6 +50,8 @@ public:
 	bool bParryOnStarted = false;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ActionDemo|Defense", meta=(ClampMin="0.0", ClampMax="1.0"))
 	float ParryPredictionHorizon = 0.15f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ActionDemo|Defense", meta=(ClampMin="0.0"))
+	float ParryFreezeDuration = 0.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="ActionDemo|Defense")
 	FName ParrySuccessEventId = TEXT("Defense.Parry.Success");
 
@@ -69,7 +71,7 @@ protected:
 
 	/** Montage Task 启动后执行派生编排；返回 false 会安全取消 Ability。 */
 	virtual bool HandleAttackMontageStarted();
-	virtual bool RequiresStartedAttackMontage() const { return false; }
+	virtual bool RequiresStartedAttackMontage() const;
 
 	/** 来源 Montage 已匹配后，派生 Ability 可进一步限制完成通知的合法时机。 */
 	virtual bool CanConsumeAttackFinishedEvent(const FGameplayEventData& Payload) const;

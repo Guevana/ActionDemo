@@ -3,6 +3,8 @@
 #include "Character/Enemy/ADEnemyCharacter.h"
 #include "UObject/UObjectIterator.h"
 #include "Core/ADLog.h"
+#include "Components/Combat/ADActionFreezableInterface.h"
+#include "Components/Combat/ADCombatTimeComponent.h"
 
 FADDefenseResult UADDefenseComponent::QueryIncomingHits(float Horizon) const
 {
@@ -22,14 +24,21 @@ FADDefenseResult UADDefenseComponent::QueryIncomingHits(float Horizon) const
 	else if (Result.FailureReason.IsEmpty()) Result.FailureReason = TEXT("No incoming hit");
 	return Result;
 }
-FADDefenseResult UADDefenseComponent::TryResolveDefense(float Horizon)
+FADDefenseResult UADDefenseComponent::TryResolveDefense(float Horizon, float SourceFreezeDuration)
 {
 	Suppressed.RemoveAll([](const FADPredictedHit& H)
 	{
 		return !IsValid(H.Source) || !H.Source->GetAttackPredictionComponent()->IsWindowLive(H.Window);
 	});
-	FADDefenseResult Result = QueryIncomingHits(Horizon);
-	CommitDefenseResult(Result);
+	FADDefenseResult Result = CommitDefenseResult(QueryIncomingHits(Horizon));
+	TSet<AADCharacterBase*> Sources;
+	for (const auto& Hit : Result.Hits)
+	{
+		if (Sources.Contains(Hit.Source) || !Hit.Source->GetClass()->ImplementsInterface(UADActionFreezableInterface::StaticClass())) continue;
+		Sources.Add(Hit.Source);
+		if (FMath::IsFinite(SourceFreezeDuration) && SourceFreezeDuration > 0.f)
+			IADActionFreezableInterface::Execute_FreezeCurrentAction(Hit.Source, SourceFreezeDuration);
+	}
 	UE_LOG(LogActionDemo, Verbose, TEXT("Defense: %s Hits=%d Reason=%s"), *GetNameSafe(GetOwner()), Result.Hits.Num(), *Result.FailureReason);
 	return Result;
 }
@@ -39,8 +48,30 @@ bool UADDefenseComponent::IsSuppressed(AADCharacterBase* Source, const FADHitWin
 		&& Suppressed.ContainsByPredicate([&](const FADPredictedHit& H){ return H.Source == Source && H.Window == Window; });
 }
 
-void UADDefenseComponent::CommitDefenseResult(const FADDefenseResult& Result)
+FADDefenseResult UADDefenseComponent::CommitDefenseResult(const FADDefenseResult& Result)
 {
- for (const auto& Hit : Result.Hits)
-  if (IsValid(Hit.Source) && Hit.Source->GetAttackPredictionComponent()->IsWindowLive(Hit.Window) && !IsSuppressed(Hit.Source, Hit.Window)) Suppressed.Add(Hit);
+	FADDefenseResult Committed;
+	const auto* Defender = Cast<AADCharacterBase>(GetOwner());
+	if (!Defender || Defender->IsDead() || !Result.bSucceeded) return Committed;
+	for (const auto& Hit : Result.Hits)
+		if (IsValid(Hit.Source) && !Hit.Source->IsDead() && Hit.Source != Defender && Hit.Source->GetWorld() == GetWorld()
+			&& Hit.Source->GetAttackPredictionComponent()->IsWindowLive(Hit.Window) && !IsSuppressed(Hit.Source, Hit.Window))
+		{
+			Suppressed.Add(Hit);
+			Committed.Hits.Add(Hit);
+		}
+	Committed.bSucceeded = !Committed.Hits.IsEmpty();
+	Committed.FailureReason = Committed.bSucceeded ? FString() : TEXT("No new live defense windows");
+	return Committed;
+}
+
+FADDefenseResult UADDefenseComponent::CommitPerfectDodge(const FADDefenseResult& Result, float Scale, float Duration)
+{
+	FADDefenseResult Committed = CommitDefenseResult(Result);
+	if (!Committed.bSucceeded) return Committed;
+	TSet<AADCharacterBase*> Participants;
+	Participants.Add(CastChecked<AADCharacterBase>(GetOwner()));
+	for (const auto& Hit : Committed.Hits) Participants.Add(Hit.Source);
+	for (auto* Participant : Participants) Participant->GetCombatTimeComponent()->RequestTimedSlow(Scale, Duration);
+	return Committed;
 }

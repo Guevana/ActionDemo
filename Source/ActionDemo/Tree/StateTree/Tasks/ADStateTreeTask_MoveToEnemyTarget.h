@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/StateTreeTaskBlueprintBase.h"
+#include "AITypes.h"
 #include "ADStateTreeTask_MoveToEnemyTarget.generated.h"
 
 class AADEnemyAIController;
@@ -21,6 +22,8 @@ public:
 protected:
 	virtual EStateTreeRunStatus EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) override;
 	virtual EStateTreeRunStatus Tick(FStateTreeExecutionContext& Context, const float DeltaTime) override;
+	virtual void ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) override;
+	EStateTreeRunStatus UpdateMove(FStateTreeExecutionContext& Context);
 
 	AADEnemyAIController* ResolveEnemyController(FStateTreeExecutionContext& Context) const;
 
@@ -29,4 +32,6 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ActionDemo|StateTree")
 	bool bUseAttackRangeAsAcceptanceRadius = true;
+	FAIRequestID MoveRequest;
+	FVector LastTargetLocation = FVector::ZeroVector;
 };

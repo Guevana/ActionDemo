@@ -9,6 +9,12 @@ public class ActionDemoEditor : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"ActionDemo",
+			"AssetTools",
+			"AnimGraph",
+			"AnimGraphRuntime",
+			"BlueprintGraph",
+			"ControlRig",
+			"Niagara",
 			"Core",
 			"CoreUObject",
 			"DataValidation",

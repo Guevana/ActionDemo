@@ -1,110 +1,60 @@
 #include "Tree/StateTree/Tasks/ADStateTreeTask_MoveToEnemyTarget.h"
-
 #include "AI/ADEnemyAIController.h"
 #include "Navigation/PathFollowingComponent.h"
 #include "StateTreeExecutionContext.h"
-#include "Character/Base/ADCharacterBase.h"
+#include "Character/Enemy/ADEnemyCharacter.h"
+#include "Components/Combat/ADEnemyCombatBehaviorComponent.h"
+#include "Components/Combat/ADEnemyHitReactionComponent.h"
 #include "Tree/StateTree/ADStateTreeContextHelpers.h"
 
-UADStateTreeTask_MoveToEnemyTarget::UADStateTreeTask_MoveToEnemyTarget(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+UADStateTreeTask_MoveToEnemyTarget::UADStateTreeTask_MoveToEnemyTarget(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
 {
 	bShouldCallTick = true;
 }
-
 AADEnemyAIController* UADStateTreeTask_MoveToEnemyTarget::ResolveEnemyController(FStateTreeExecutionContext& Context) const
 {
-	AActor* OwnerActor = GetOwnerActor(Context);
-	if (AADEnemyAIController* EnemyController = Cast<AADEnemyAIController>(OwnerActor))
-	{
-		return EnemyController;
-	}
-
-	const AADCharacterBase* Character = ADStateTreeContextHelpers::ResolveCharacter(OwnerActor);
-	return Character != nullptr ? Cast<AADEnemyAIController>(Character->GetController()) : nullptr;
+	AActor* Owner = GetOwnerActor(Context);
+	if (auto* Controller = Cast<AADEnemyAIController>(Owner)) return Controller;
+	const auto* Character = ADStateTreeContextHelpers::ResolveCharacter(Owner);
+	return Character ? Cast<AADEnemyAIController>(Character->GetController()) : nullptr;
 }
-
 EStateTreeRunStatus UADStateTreeTask_MoveToEnemyTarget::EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition)
 {
-	Super::EnterState(Context, Transition);
-
-	AADEnemyAIController* EnemyController = ResolveEnemyController(Context);
-	if (EnemyController == nullptr || !EnemyController->HasCombatTarget())
-	{
-		return EStateTreeRunStatus::Failed;
-	}
-
-	if (EnemyController->IsControlledEnemyDead())
-	{
-		EnemyController->StopMovement();
-		return EStateTreeRunStatus::Failed;
-	}
-
-	if (EnemyController->IsControlledEnemyHitReacting())
-	{
-		EnemyController->StopMovement();
-		return EStateTreeRunStatus::Running;
-	}
-
-	if (EnemyController->IsTargetInAttackRange())
-	{
-		EnemyController->StopMovement();
-		return EStateTreeRunStatus::Succeeded;
-	}
-
-	const float MoveAcceptanceRadius = bUseAttackRangeAsAcceptanceRadius ? EnemyController->GetAttackRange() : AcceptanceRadius;
-	// 攻击范围按两名 Actor 的中心距离判断；StopOnOverlap 会再叠加代理胶囊半径，
-	// 导致寻路提前约 50 cm 停止并永远无法满足攻击条件。
-	const EPathFollowingRequestResult::Type MoveResult = EnemyController->MoveToActor(
-		EnemyController->GetCombatTarget(),
-		MoveAcceptanceRadius,
-		false,
-		true,
-		true,
-		nullptr,
-		true);
-
-	return MoveResult == EPathFollowingRequestResult::Failed ? EStateTreeRunStatus::Failed : EStateTreeRunStatus::Running;
+	Super::EnterState(Context, Transition); MoveRequest = FAIRequestID::InvalidRequest;
+	return UpdateMove(Context);
 }
-
-EStateTreeRunStatus UADStateTreeTask_MoveToEnemyTarget::Tick(FStateTreeExecutionContext& Context, const float DeltaTime)
+EStateTreeRunStatus UADStateTreeTask_MoveToEnemyTarget::Tick(FStateTreeExecutionContext& Context, float DeltaTime)
 {
-	Super::Tick(Context, DeltaTime);
-
-	AADEnemyAIController* EnemyController = ResolveEnemyController(Context);
-	if (EnemyController == nullptr || !EnemyController->HasCombatTarget())
-	{
-		return EStateTreeRunStatus::Failed;
-	}
-
-	if (EnemyController->IsControlledEnemyDead())
-	{
-		EnemyController->StopMovement();
-		return EStateTreeRunStatus::Failed;
-	}
-
-	if (EnemyController->IsControlledEnemyHitReacting())
-	{
-		EnemyController->StopMovement();
-		return EStateTreeRunStatus::Running;
-	}
-
-	if (EnemyController->IsTargetInAttackRange())
-	{
-		EnemyController->StopMovement();
-		return EStateTreeRunStatus::Succeeded;
-	}
-
-	const float MoveAcceptanceRadius = bUseAttackRangeAsAcceptanceRadius ? EnemyController->GetAttackRange() : AcceptanceRadius;
-	// 与 EnterState 保持完全相同的接受半径语义，避免 Tick 重发请求后再次提前停步。
-	EnemyController->MoveToActor(
-		EnemyController->GetCombatTarget(),
-		MoveAcceptanceRadius,
-		false,
-		true,
-		true,
-		nullptr,
-		true);
-
+	Super::Tick(Context, DeltaTime); return UpdateMove(Context);
+}
+EStateTreeRunStatus UADStateTreeTask_MoveToEnemyTarget::UpdateMove(FStateTreeExecutionContext& Context)
+{
+	auto* Controller = ResolveEnemyController(Context);
+	auto* Enemy = Controller ? Cast<AADEnemyCharacter>(Controller->GetPawn()) : nullptr;
+	if (!Enemy || !Controller->HasCombatTarget() || Enemy->IsDead()) return EStateTreeRunStatus::Failed;
+	if (Enemy->GetEnemyHitReactionComponent()->IsActionFrozen()) return EStateTreeRunStatus::Running;
+	if (Controller->IsControlledEnemyHitReacting()) return EStateTreeRunStatus::Failed;
+	if (Controller->IsTargetInAttackRange()) return EStateTreeRunStatus::Succeeded;
+	auto* Behavior = Enemy->GetCombatBehaviorComponent();
+	const FVector TargetLocation = Controller->GetCombatTarget()->GetActorLocation();
+	const bool bMoving = MoveRequest.IsValid() && Controller->GetPathFollowingComponent()->GetCurrentRequestId() == MoveRequest
+		&& Controller->GetMoveStatus() == EPathFollowingStatus::Moving;
+	if (bMoving && FVector::DistSquared2D(TargetLocation, LastTargetLocation) <= FMath::Square(100.f)) return EStateTreeRunStatus::Running;
+	if (!Behavior->CanRetryMovement()) return EStateTreeRunStatus::Running;
+	FAIMoveRequest Request(TargetLocation);
+	Request.SetAcceptanceRadius(bUseAttackRangeAsAcceptanceRadius ? Controller->GetAttackRange() : AcceptanceRadius);
+	Request.SetUsePathfinding(true); Request.SetAllowPartialPath(false);
+	// 决策使用中心距离，导航不能再叠加角色胶囊半径。
+	Request.SetReachTestIncludesAgentRadius(false); Request.SetReachTestIncludesGoalRadius(false);
+	const auto Result = Controller->MoveTo(Request);
+	MoveRequest = Result.MoveId; LastTargetLocation = TargetLocation;
+	Behavior->DelayMovement(.5f);
 	return EStateTreeRunStatus::Running;
+}
+void UADStateTreeTask_MoveToEnemyTarget::ExitState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition)
+{
+	if (auto* Controller = ResolveEnemyController(Context))
+		if (auto* Path = Controller->GetPathFollowingComponent(); Path && MoveRequest.IsValid() && Path->GetCurrentRequestId() == MoveRequest)
+			Path->AbortMove(*this, FPathFollowingResultFlags::OwnerFinished, MoveRequest);
+	MoveRequest = FAIRequestID::InvalidRequest; Super::ExitState(Context, Transition);
 }

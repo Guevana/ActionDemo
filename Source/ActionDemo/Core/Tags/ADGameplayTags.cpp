@@ -2,6 +2,11 @@
 
 namespace ADGameplayTags
 {
+	UE_DEFINE_GAMEPLAY_TAG(Ability_Enemy_Elite_Probe, "Ability.Enemy.Elite.Probe");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_Enemy_Elite_Combo2, "Ability.Enemy.Elite.Combo2");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_Enemy_Elite_Combo3, "Ability.Enemy.Elite.Combo3");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_Enemy_Elite_Heavy, "Ability.Enemy.Elite.Heavy");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_Enemy_Elite_Dash, "Ability.Enemy.Elite.Dash");
 	UE_DEFINE_GAMEPLAY_TAG(State_Dead, "State.Dead");
 	UE_DEFINE_GAMEPLAY_TAG(State_Idle, "State.Idle");
 	UE_DEFINE_GAMEPLAY_TAG(State_Combat, "State.Combat");

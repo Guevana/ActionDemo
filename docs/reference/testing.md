@@ -52,7 +52,13 @@
 | `ActionDemo.Time.Runtime.Requests` | 真实角色组件的群攻去重、交叠请求、Sequence 合成、取消、抵消和死亡清理（NonNullRHI） |
 | `ActionDemo.Time.Runtime.Clocks` | 暂停安全计时、无 World 清理、倍率切换前动作时间结算、30/60/120 FPS 到期边界（NonNullRHI，确定性时钟） |
 | `ActionDemo.Time.PIE.Samples` | DevelopMap_1 的飞雪地面/空中/投射物样例，30/60/120 FPS、无敌与挥空，真实 Montage 命中和倍率恢复（NonNullRHI） |
+| `ActionDemo.Enemy.Elite.Selection` | 强敌权重、禁止立即重复、无候选、配置距离和重复标签校验 |
+| `ActionDemo.Enemy.Elite.PIE.Lifecycle` | 独立强敌五招在 30/60/120 FPS 上限下的真实 Montage、冻结续招、局部慢放、霸体内 GAS 扣血与连续反馈、迟到通知隔离、UnPossess 和死亡（NonNullRHI） |
+| `ActionDemo.Enemy.Elite.PIE.Endurance` | 临时生成强敌，三分钟自主攻击和招式多样性检查（NonNullRHI） |
+| `ActionDemo.Enemy.Elite.PIE.DefenseMatrix` | 五招在 30/60/120 FPS 下的提前/迟到拒绝、逐刀预测窗口身份、正确时机弹刀冻结与完美闪避双方慢放、重放拒绝和奖励到期；使用地面接触夹具，不替代玩家输入与视觉验收（NonNullRHI） |
 <!-- contract:automation-tests:end -->
+
+`ActionDemo.Enemy.Elite.Selection` 覆盖权重边界、无候选、禁止立即重复与唯一候选重复、无效索引及 Config 距离/重复标签校验。时间 Clocks 测试追加慢放独立到期、暂停、动作结束保留奖励及 Sequence 合成；新增断言的实际运行结果见路线图，不能沿用先前卡肉验收结论。
 
 改动动作上下文、窗口计数、取消规则或输入缓冲语义时，运行对应测试；现有断言未覆盖新行为或缺陷时补充测试，不要求为无行为变化的重构修改测试。当前覆盖缺口由 [roadmap](../plans/roadmap.md) 维护。
 
@@ -74,6 +80,7 @@
 | `UADCharacterDefinition` | 缺 AttributeSet、空/重复授予、敌人 Definition 引用玩家角色目录 Ability、DirectAbility 无授予闭环、AbilitySet 动作映射缺失/不一致、已授予 Ability 配置无效、空启动 GE | — |
 | `UADCombatUIConfigData` | 同类条目 `ViewId` 为空或重复、显示名为空、资源 Attribute 无效或 Current/Max 相同、Ability ActionTag 无效或重复 | — |
 | `UADEnemyHitReactionConfigData` | 缺 Air/Ground Montage、两者 Skeleton 不一致、非 FullBodySlot、开启 Auto Blend Out、配置 Section 缺失/重名、Hold 不自循环、未启用 Force Root Lock 或不是两帧稳定 Pose、LandingDown 未连接 DownHold、其他动作 Section 存在 Next | — |
+| EliteSwordsman Montage / `AS_Elite_ArmorHit` | 通知 GUID 无效或允许并发窗口合并；反馈非参考 Pose 局部加法、开启根运动或修改 neck_01/head 以外骨骼；命中体积未跟随武器骨骼/Socket、锚点不存在、混合骨骼包含武器锚点祖先 | — |
 
 新增“配错会静默失效”的资产字段时，应同步增加校验规则，并把规则写入本表和文档契约。
 

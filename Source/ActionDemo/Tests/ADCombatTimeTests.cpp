@@ -98,11 +98,14 @@ bool FADCombatTimeRequestsTest::RunTest(const FString& Parameters)
 	Combat->HandleHitConfirmed(Hit);
 	TestEqual(TEXT("迟到命中不能拖慢新动作"), Source->CustomTimeDilation, 0.75f);
 	Hit.SourceActionSerial = NewSerial; Hit.WindowIdentity.ActionSerial = NewSerial;
+	Hit.WindowIdentity = Source->GetAttackPredictionComponent()->BeginWindow(Hit.WindowIdentity.Notify.Get(), NewSerial);
 	Hit.TargetCharacter = Target;
 	FADDefenseResult Defense;
+	Defense.bSucceeded = true;
 	FADPredictedHit Predicted; Predicted.Source = Source; Predicted.Window = Hit.WindowIdentity;
 	Defense.Hits.Add(Predicted);
 	Target->GetDefenseComponent()->CommitDefenseResult(Defense);
+	TestFalse(TEXT("已抵消窗口不能再次发奖"), Target->GetDefenseComponent()->CommitPerfectDodge(Defense, .2f, .35f).bSucceeded);
 	Combat->HandleHitConfirmed(Hit);
 	TestEqual(TEXT("抵消命中不产生来源卡肉"), Source->CustomTimeDilation, 0.75f);
 	Hit.WindowIdentity.Occurrence++;
@@ -112,6 +115,7 @@ bool FADCombatTimeRequestsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("致死接触保留来源反馈"), Source->CustomTimeDilation < 0.75f);
 	Source->HandleDeath();
 	TestEqual(TEXT("来源死亡恢复基值"), Source->CustomTimeDilation, 0.75f);
+	TestEqual(TEXT("死亡角色不接受新慢放"), Time->RequestTimedSlow(.2f, .35f), uint64(0));
 	return true;
 }
 
@@ -157,6 +161,51 @@ bool FADCombatTimeClockTest::RunTest(const FString& Parameters)
 		}
 		TestTrue(TEXT("各帧率到期误差不超过一帧"), Time->HitStopTime >= 0.05 && Time->HitStopTime <= 0.05 + 1. / FPS);
 	}
+	Time->ResetTimeState();
+	Time->LastRealTime = FPlatformTime::Seconds();
+	Time->SetBaseTimeScale(.75f);
+	const uint64 First = Time->RequestTimedSlow(.2f, .35f);
+	const uint64 Second = Time->RequestTimedSlow(.4f, .7f);
+	TestTrue(TEXT("慢放请求具有独立身份"), First && Second && First != Second);
+	TestTrue(TEXT("重叠慢放取最小值"), FMath::IsNearlyEqual(Source->CustomTimeDilation, .15f));
+	Time->ClearAttackerRequests(1);
+	TestTrue(TEXT("动作结束保留防御奖励"), FMath::IsNearlyEqual(Source->CustomTimeDilation, .15f));
+	const uint64 Compensation = Time->AcquireSequenceCompensation();
+	Time->UpdateSequenceCompensation(Compensation, 5.f);
+	TestTrue(TEXT("Sequence 补偿仍合成慢放"), FMath::IsNearlyEqual(Source->CustomTimeDilation, .75f));
+	Time->ReleaseSequenceCompensation(Compensation);
+	const double BeforePause = Time->HitStopTime;
+	Time->AdvanceHitStopClock(Time->LastRealTime + 5., true);
+	Time->AdvanceHitStopClock(Time->LastRealTime + 5., false);
+	TestEqual(TEXT("慢放暂停安全"), Time->HitStopTime, BeforePause);
+	Time->AdvanceHitStopClock(Time->LastRealTime + .36, false); Time->ApplyTimeScale();
+	TestTrue(TEXT("第一请求到期不释放第二请求"), FMath::IsNearlyEqual(Source->CustomTimeDilation, .3f));
+	Time->ReleaseTimedSlow(First);
+	TestTrue(TEXT("迟到释放不影响存活请求"), FMath::IsNearlyEqual(Source->CustomTimeDilation, .3f));
+	Time->AdvanceHitStopClock(Time->LastRealTime + .35, false); Time->ApplyTimeScale();
+	TestEqual(TEXT("全部到期恢复基础倍率"), Source->CustomTimeDilation, .75f);
+	TestEqual(TEXT("拒绝零倍率"), Time->RequestTimedSlow(0, .35f), uint64(0));
+	TestEqual(TEXT("拒绝非有限时长"), Time->RequestTimedSlow(.2f, std::numeric_limits<float>::infinity()), uint64(0));
+	// 多个预测窗口属于同一来袭角色时，只给双方各一个独立奖励请求。
+	auto* Defender = World->SpawnActor<AADCharacterBase>();
+	const int32 AttackSerial = Source->GetCombatComponent()->NotifyActionStartedWithContext(ADGameplayTags::Ability_Enemy_Elite_Probe, nullptr);
+	FADDefenseResult Result; Result.bSucceeded = true;
+	for (int32 I = 0; I < 2; ++I)
+	{
+		FADPredictedHit Hit; Hit.Source = Source;
+		Hit.Window = Source->GetAttackPredictionComponent()->BeginWindow(NewObject<UADAnimNotifyState_HitDetection>(), AttackSerial);
+		Result.Hits.Add(Hit); Result.Hits.Add(Hit);
+	}
+	Time->LastRealTime = FPlatformTime::Seconds();
+	const auto Committed = Defender->GetDefenseComponent()->CommitPerfectDodge(Result, .2f, .35f);
+	TestEqual(TEXT("重复窗口只登记一次"), Committed.Hits.Num(), 2);
+	TestEqual(TEXT("同一来袭来源去重"), Time->TimedSlows.Num(), 1);
+	TestEqual(TEXT("防御方只领取一次"), Defender->GetCombatTimeComponent()->TimedSlows.Num(), 1);
+	TestFalse(TEXT("重复防御回调不奖励"), Defender->GetDefenseComponent()->CommitPerfectDodge(Result, .2f, .35f).bSucceeded);
+	Source->GetCombatComponent()->NotifyActionEndedByContext(ADGameplayTags::Ability_Enemy_Elite_Probe, AttackSerial);
+	TestEqual(TEXT("来源动作结束不提前撤销慢放奖励"), Time->TimedSlows.Num(), 1);
+	Defender->HandleDeath(); TestEqual(TEXT("防御方死亡只清理自身"), Defender->GetCombatTimeComponent()->TimedSlows.Num(), 0);
+	TestEqual(TEXT("另一角色请求仍独立存活"), Time->TimedSlows.Num(), 1);
 	return true;
 }
 #endif

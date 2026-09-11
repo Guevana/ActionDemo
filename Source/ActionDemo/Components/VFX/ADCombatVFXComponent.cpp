@@ -326,7 +326,13 @@ void UADCombatVFXComponent::StopWindow(FWindowInstance& Instance)
 	}
 	else
 	{
-		Instance.Component->DestroyComponent();
+		// Window components use ManualRelease pooling. End particles immediately, then
+		// return ownership to the pool instead of destroying a still-pooled component.
+		Instance.Component->DeactivateImmediate();
+		if (Instance.Component->PoolingMethod == ENCPoolMethod::ManualRelease)
+			Instance.Component->ReleaseToPool();
+		else
+			Instance.Component->DestroyComponent();
 	}
 }
 

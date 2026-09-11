@@ -75,6 +75,8 @@ nav:
       - ADR-0037: decisions/0037-predicted-melee-defense.md
       - ADR-0038: decisions/0038-scoped-project-constraints.md
       - ADR-0039: decisions/0039-character-hit-stop-time-ownership.md
+      - ADR-0040: decisions/0040-elite-armor-hit-feedback.md
+      - ADR-0041: decisions/0041-defense-time-rewards.md
   - 计划:
       - 路线图: plans/roadmap.md
 

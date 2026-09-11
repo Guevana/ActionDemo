@@ -1,5 +1,11 @@
 #include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
 #include "Components/Combat/ADDefenseComponent.h"
+#include "Character/Enemy/ADEnemyCharacter.h"
+#include "Character/Enemy/ADEnemyConfigData.h"
+#include "Components/Combat/ADEnemyCombatBehaviorComponent.h"
+#include "AIController.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Components/Combat/ADEnemyHitReactionComponent.h"
 #include "Components/Audio/ADCombatAudioComponent.h"
 
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
@@ -95,6 +101,16 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 	}
 
 	StartAttackFinishedEventTask();
+	if (auto* Enemy = Cast<AADEnemyCharacter>(GetAvatarActorFromActorInfo());
+		Enemy && Enemy->GetEnemyConfig() && !Enemy->GetEnemyConfig()->Attacks.IsEmpty())
+	{
+		// 已提交攻击接管运动；之后只消费 Montage 根运动，导航与 Controller 不再追刀。
+		if (auto* Controller = Cast<AAIController>(Enemy->GetController()))
+		{
+			Controller->StopMovement(); Controller->ClearFocus(EAIFocusPriority::Gameplay);
+		}
+		Enemy->GetCharacterMovement()->StopMovementImmediately();
+	}
 	const bool bMontageTaskStarted = ActionData->bAutoPlayMontage && PlayAttackMontage();
 	if (bIsAbilityEnding)
 	{
@@ -127,11 +143,14 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 	{
 		StartAttackTimelineTasks(ActionData->DefaultAttackDuration);
 	}
+	if (bMontageTaskStarted)
+		if (auto* Enemy = Cast<AADEnemyCharacter>(GetAvatarActorFromActorInfo()))
+			Enemy->GetCombatBehaviorComponent()->RecordStarted(AbilityTag, RegisteredActionSerial);
 
 	if (bMontageTaskStarted && bParryOnStarted && IsRegisteredActionCurrent())
 	{
 	 auto* Character = Cast<AADCharacterBase>(GetAvatarActorFromActorInfo());
-	 if (Character && Character->GetDefenseComponent()->TryResolveDefense(ParryPredictionHorizon).bSucceeded)
+	 if (Character && Character->GetDefenseComponent()->TryResolveDefense(ParryPredictionHorizon, ParryFreezeDuration).bSucceeded)
 	  Character->GetCombatAudioComponent()->PlayDefenseSuccess(ActionData->CombatAudioProfile, ParrySuccessEventId);
 	}
 	K2_OnAbilityActivated();
@@ -180,6 +199,12 @@ bool UADGameplayAbility_AttackBase::CanActivateAttackSpecialization(const FGamep
 bool UADGameplayAbility_AttackBase::BeginAttackSpecialization()
 {
 	return true;
+}
+
+bool UADGameplayAbility_AttackBase::RequiresStartedAttackMontage() const
+{
+	const auto* Enemy = Cast<AADEnemyCharacter>(GetAvatarActorFromActorInfo());
+	return Enemy && Enemy->GetEnemyConfig() && !Enemy->GetEnemyConfig()->Attacks.IsEmpty();
 }
 
 FName UADGameplayAbility_AttackBase::ResolveAttackMontageStartSection() const
@@ -263,6 +288,8 @@ void UADGameplayAbility_AttackBase::NotifyAttackStarted()
 
 void UADGameplayAbility_AttackBase::NotifyAttackEnded()
 {
+	if (auto* Enemy = Cast<AADEnemyCharacter>(GetAvatarActorFromActorInfo()))
+		Enemy->GetEnemyHitReactionComponent()->ClearArmorForAction(RegisteredActionSerial);
 	if (!bCombatStateRegistered)
 	{
 		return;

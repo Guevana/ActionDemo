@@ -81,8 +81,11 @@ documents:
       - Source/ActionDemo/Tests/ADDefenseTests.cpp
       - Source/ActionDemo/Tests/ADCombatVFXTests.cpp
       - Source/ActionDemo/Tests/ADCombatTimeTests.cpp
+      - Source/ActionDemo/Tests/ADEliteSwordsmanTests.cpp
       - Source/ActionDemoEditor/Private/Tests/ADCombatAssetValidatorTests.cpp
       - Source/ActionDemoEditor/Private/Tests/ADDefensePIETests.cpp
+      - Source/ActionDemoEditor/Private/Tests/ADEliteSwordsmanPIETests.cpp
+      - Source/ActionDemoEditor/Private/Validation/ADEliteSwordsmanValidator.cpp
       - Source/ActionDemoEditor/Private/Tests/ADHitStopPIETests.cpp
       - Source/ActionDemoEditor/Private/Validation/ADCombatAssetValidators.cpp
     checks:
@@ -138,6 +141,12 @@ critical_asset_paths:
   - Content/ActionDemo/Characters/Shared/GAS/GA_Dodge.uasset
   - Content/ActionDemo/Characters/Shared/GAS/GA_LockTarget.uasset
   - Content/ActionDemo/Enemies/CommonMelee/Animations/Montages/AM_Enemy_NormalAttack.uasset
+  - Content/ActionDemo/Enemies/EliteSwordsman/Blueprints/BP_EliteSwordsman.uasset
+  - Content/ActionDemo/Enemies/EliteSwordsman/Animations/ABP_EliteSwordsman.uasset
+  - Content/ActionDemo/Enemies/EliteSwordsman/StateTree/ST_EliteSwordsman.uasset
+  - Content/ActionDemo/Enemies/EliteSwordsman/GAS/DA_EliteSwordsmanDefinition.uasset
+  - Content/ActionDemo/Enemies/EliteSwordsman/GAS/DA_EliteSwordsmanConfig.uasset
+  - Content/ActionDemo/Enemies/EliteSwordsman/GAS/DA_EliteSwordsmanAbilitySet.uasset
 
 global_checks:
   - local_markdown_links_resolve

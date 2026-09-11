@@ -9,6 +9,11 @@
  */
 namespace ADGameplayTags
 {
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Enemy_Elite_Probe);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Enemy_Elite_Combo2);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Enemy_Elite_Combo3);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Enemy_Elite_Heavy);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Enemy_Elite_Dash);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dead);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Idle);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Combat);

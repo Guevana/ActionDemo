@@ -27,8 +27,9 @@ public class ActionDemo : ModuleRules
 			"Niagara",
 			"StateTreeModule",
 			"UMG",
-			"AIModule"
-			,"MotionWarping"
+			"AIModule",
+			"NavigationSystem",
+			"MotionWarping"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]

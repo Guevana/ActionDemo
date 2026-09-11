@@ -5,6 +5,7 @@
 #include "Character/Enemy/ADEnemyConfigData.h"
 #include "Character/Enemy/ADEnemyHitReactionConfigData.h"
 #include "Components/Combat/ADEnemyHitReactionComponent.h"
+#include "Components/Combat/ADEnemyCombatBehaviorComponent.h"
 
 AADEnemyCharacter::AADEnemyCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -13,6 +14,7 @@ AADEnemyCharacter::AADEnemyCharacter(const FObjectInitializer& ObjectInitializer
 	AIControllerClass = AADEnemyAIController::StaticClass();
 	AttributeSetClass = UADEnemyAttributeSet::StaticClass();
 	EnemyHitReactionComponent = CreateDefaultSubobject<UADEnemyHitReactionComponent>(TEXT("EnemyHitReactionComponent"));
+	CombatBehaviorComponent = CreateDefaultSubobject<UADEnemyCombatBehaviorComponent>(TEXT("CombatBehaviorComponent"));
 }
 
 void AADEnemyCharacter::BeginPlay()
@@ -72,6 +74,7 @@ void AADEnemyCharacter::HandleDeath_Implementation()
 	const bool bWasDead = IsDead();
 	if (!bWasDead && EnemyHitReactionComponent != nullptr)
 	{
+		CombatBehaviorComponent->ResetBehavior();
 		EnemyHitReactionComponent->ResetReactionState();
 	}
 	Super::HandleDeath_Implementation();

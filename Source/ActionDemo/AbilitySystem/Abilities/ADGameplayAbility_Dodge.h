@@ -98,6 +98,10 @@ protected:
 	/** 操作瞬间预测未来命中的时长（游戏秒）。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Defense", meta = (ClampMin = "0.0"))
 	float PerfectDodgePredictionHorizon = 0.20f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Defense", meta=(ClampMin="0.01", ClampMax="1.0"))
+	float PerfectDodgeTimeScale = 0.2f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Defense", meta=(ClampMin="0.0"))
+	float PerfectDodgeSlowDuration = 0.f;
 
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "ActionDemo|Dodge|Direction")
 	bool bHasDodgeInputDirection = false;

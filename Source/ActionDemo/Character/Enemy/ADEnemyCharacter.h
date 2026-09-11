@@ -11,6 +11,7 @@ class UADEnemyHitReactionConfigData;
 class UADEnemyHitReactionComponent;
 class UADEnemyAttributeSet;
 class AADEnemyCharacter;
+class UADEnemyCombatBehaviorComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FADEnemyDeathSignature, AADEnemyCharacter*, DeadEnemy);
 
@@ -24,6 +25,7 @@ class ACTIONDEMO_API AADEnemyCharacter : public AADCharacterBase, public IADComb
 	GENERATED_BODY()
 
 public:
+	UFUNCTION(BlueprintPure, Category="ActionDemo|Enemy") UADEnemyCombatBehaviorComponent* GetCombatBehaviorComponent() const { return CombatBehaviorComponent; }
 	AADEnemyCharacter(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Enemy")
@@ -46,6 +48,7 @@ public:
 	FADEnemyDeathSignature OnEnemyDeath;
 
 protected:
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="ActionDemo|Components") TObjectPtr<UADEnemyCombatBehaviorComponent> CombatBehaviorComponent;
 	virtual void BeginPlay() override;
 	virtual void PossessedBy(AController* NewController) override;
 

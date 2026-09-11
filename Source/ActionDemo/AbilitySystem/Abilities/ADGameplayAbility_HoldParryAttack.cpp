@@ -43,7 +43,7 @@ void UADGameplayAbility_HoldParryAttack::HandleRelease(FGameplayTag Tag, uint64 
 	}
 	if (Section != LoopSection) return;
 	auto* Character = CastChecked<AADCharacterBase>(GetAvatarActorFromActorInfo());
-	const auto Result = Character->GetDefenseComponent()->TryResolveDefense(ParryPredictionHorizon);
+	const auto Result = Character->GetDefenseComponent()->TryResolveDefense(ParryPredictionHorizon, ParryFreezeDuration);
 	if (Result.bSucceeded)
 	{
 		AttackWarpTarget = Result.Hits[0].Source;
