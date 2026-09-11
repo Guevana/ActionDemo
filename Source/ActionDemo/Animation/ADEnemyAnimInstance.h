@@ -12,7 +12,6 @@ public:
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
 	UPROPERTY(BlueprintReadOnly, Category="Enemy") float MoveForward = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category="Enemy") float MoveRight = 0.f;
-	UPROPERTY(BlueprintReadOnly, Category="Enemy") float Speed = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category="Enemy") float ArmorHitTime = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category="Enemy") float ArmorHitWeight = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category="Enemy") bool bDead = false;

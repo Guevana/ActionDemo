@@ -2,7 +2,6 @@
 #include "Components/Combat/ADDefenseComponent.h"
 #include "Character/Enemy/ADEnemyCharacter.h"
 #include "Character/Enemy/ADEnemyConfigData.h"
-#include "Components/Combat/ADEnemyCombatBehaviorComponent.h"
 #include "AIController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/Combat/ADEnemyHitReactionComponent.h"
@@ -143,9 +142,7 @@ void UADGameplayAbility_AttackBase::ActivateAbility(
 	{
 		StartAttackTimelineTasks(ActionData->DefaultAttackDuration);
 	}
-	if (bMontageTaskStarted)
-		if (auto* Enemy = Cast<AADEnemyCharacter>(GetAvatarActorFromActorInfo()))
-			Enemy->GetCombatBehaviorComponent()->RecordStarted(AbilityTag, RegisteredActionSerial);
+	// 成功启动的招式冷却归战术链路登记：StateTree 走 PlayCombatAbility，直接执行 Ability 的路径不产生冷却。
 
 	if (bMontageTaskStarted && bParryOnStarted && IsRegisteredActionCurrent())
 	{

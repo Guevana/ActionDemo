@@ -40,19 +40,29 @@ bool UADEnemyCombatBehaviorComponent::IsReady(FGameplayTag Tag) const
 }
 int32 UADEnemyCombatBehaviorComponent::SelectWeighted(const TArray<FADEnemyAttackOption>& Options, const TArray<int32>& Candidates, FGameplayTag Previous, float UnitRandom)
 {
+	TArray<int32, TInlineAllocator<8>> Usable;
 	bool bHasAlternative = false;
-	for (int32 Index : Candidates)
-		if (Options.IsValidIndex(Index) && Options[Index].Weight > 0.f && Options[Index].ActionTag != Previous) bHasAlternative = true;
 	float Total = 0.f;
 	for (int32 Index : Candidates)
-		if (Options.IsValidIndex(Index) && (!bHasAlternative || Options[Index].ActionTag != Previous)) Total += FMath::Max(0.f, Options[Index].Weight);
+	{
+		if (!Options.IsValidIndex(Index)) continue;
+		Usable.Add(Index);
+		if (Options[Index].ActionTag != Previous) bHasAlternative = true;
+	}
+	if (!bHasAlternative) return Usable.IsEmpty() ? INDEX_NONE : Usable[0];
+	for (int32 Index : Usable)
+	{
+		if (Options[Index].ActionTag == Previous) continue;
+		const float Weight = FMath::Max(0.f, Options[Index].Weight);
+		Total += Weight;
+	}
 	if (Total <= 0.f || !FMath::IsFinite(Total)) return INDEX_NONE;
 	float Draw = FMath::Clamp(UnitRandom, 0.f, 0.999999f) * Total;
-	for (int32 Index : Candidates)
-		if (Options.IsValidIndex(Index) && (!bHasAlternative || Options[Index].ActionTag != Previous))
-		{
-			Draw -= FMath::Max(0.f, Options[Index].Weight);
-			if (Draw < 0.f) return Index;
-		}
+	for (int32 Index : Usable)
+	{
+		if (Options[Index].ActionTag == Previous) continue;
+		Draw -= FMath::Max(0.f, Options[Index].Weight);
+		if (Draw < 0.f) return Index;
+	}
 	return INDEX_NONE;
 }

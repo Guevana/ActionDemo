@@ -27,16 +27,16 @@ EStateTreeRunStatus UADStateTreeTask_EnemyTactics::EnterState(FStateTreeExecutio
 	MoveRequest = FAIRequestID::InvalidRequest; bMoveFailed = false;
 	auto* Controller = Resolve(Context);
 	auto* Enemy = Controller ? Cast<AADEnemyCharacter>(Controller->GetPawn()) : nullptr;
-	if (!Enemy || !Controller->HasCombatTarget() || !Controller->UsesCombatTactics()) return EStateTreeRunStatus::Failed;
+	auto* Target = Controller ? Controller->GetCombatTarget() : nullptr;
+	if (!Enemy || !Target || !Controller->UsesCombatTactics()) return EStateTreeRunStatus::Failed;
 	LastClock = Enemy->GetCombatBehaviorComponent()->GetBehaviorTime();
 	EndAt = LastClock + (Tactic == EADEnemyTactic::Reposition ? FMath::FRandRange(0.6f, 1.f) : 2.f);
 	if (Tactic == EADEnemyTactic::SelectAttack)
 	{
 		SelectedAction = FGameplayTag();
-		const auto* Target = Controller->GetCombatTarget();
 		const auto* Config = Enemy->GetEnemyConfig();
 		const FVector ToTarget = Target->GetActorLocation() - Enemy->GetActorLocation();
-		if (!Controller->HasAttackLineOfSight() || FMath::Abs(Enemy->GetActorLocation().Z - Target->GetActorLocation().Z) > Config->MaxAttackHeightDifference)
+		if (!Controller->HasAttackLineOfSight() || FMath::Abs(ToTarget.Z) > Config->MaxAttackHeightDifference)
 			return EStateTreeRunStatus::Failed;
 		TArray<int32> Candidates;
 		for (int32 Index = 0; Index < Config->Attacks.Num(); ++Index)
@@ -58,14 +58,14 @@ EStateTreeRunStatus UADStateTreeTask_EnemyTactics::EnterState(FStateTreeExecutio
 	{
 		Enemy->GetCharacterMovement()->MaxWalkSpeed = Tactic == EADEnemyTactic::Approach ? Enemy->GetEnemyConfig()->ChaseSpeed : Enemy->GetEnemyConfig()->WalkSpeed;
 		if (!Enemy->GetCombatBehaviorComponent()->CanRetryMovement()) bMoveFailed = true;
-		else if (!RequestMove(Controller, Enemy, Tactic == EADEnemyTactic::Reposition)) bMoveFailed = true;
+		else if (!RequestMove(Controller, Enemy, Tactic == EADEnemyTactic::Reposition, Target->GetActorLocation())) bMoveFailed = true;
 	}
 	return EStateTreeRunStatus::Running;
 }
-bool UADStateTreeTask_EnemyTactics::RequestMove(AADEnemyAIController* Controller, AADEnemyCharacter* Enemy, bool bReposition)
+bool UADStateTreeTask_EnemyTactics::RequestMove(AADEnemyAIController* Controller, AADEnemyCharacter* Enemy, bool bReposition, const FVector& TargetLocation)
 {
 	const auto* Config = Enemy->GetEnemyConfig();
-	LastTargetLocation = Controller->GetCombatTarget()->GetActorLocation();
+	LastTargetLocation = TargetLocation;
 	FVector Radial = (Enemy->GetActorLocation() - LastTargetLocation).GetSafeNormal2D();
 	if (Radial.IsNearlyZero()) Radial = -Enemy->GetActorForwardVector();
 	const float Radius = bReposition ? FMath::FRandRange(Config->ObserveMinDistance, Config->ObserveMaxDistance) : Config->ApproachDistance;
@@ -94,13 +94,14 @@ EStateTreeRunStatus UADStateTreeTask_EnemyTactics::Update(FStateTreeExecutionCon
 {
 	auto* Controller = Resolve(Context);
 	auto* Enemy = Controller ? Cast<AADEnemyCharacter>(Controller->GetPawn()) : nullptr;
-	if (!Enemy || Enemy->IsDead() || !Controller->HasCombatTarget()) return EStateTreeRunStatus::Failed;
+	auto* Target = Controller ? Controller->GetCombatTarget() : nullptr;
+	if (!Enemy || !Target || Enemy->IsDead()) return EStateTreeRunStatus::Failed;
 	if (Enemy->GetEnemyHitReactionComponent()->IsActionFrozen()) return EStateTreeRunStatus::Running;
 	if (Enemy->GetEnemyHitReactionComponent()->GetReactionSnapshot().IsActive()) return EStateTreeRunStatus::Failed;
 	const double Now = Enemy->GetCombatBehaviorComponent()->GetBehaviorTime();
 	const float Delta = FMath::Max(0.f, float(Now - LastClock)); LastClock = Now;
 	const auto* Config = Enemy->GetEnemyConfig();
-	const FVector ToTarget = Controller->GetCombatTarget()->GetActorLocation() - Enemy->GetActorLocation();
+	const FVector ToTarget = Target->GetActorLocation() - Enemy->GetActorLocation();
 	if (!Enemy->GetCombatComponent()->HasActiveAction())
 	{
 		const float Yaw = FMath::FixedTurn(Enemy->GetActorRotation().Yaw, ToTarget.Rotation().Yaw, Config->TurnSpeed * Delta);
@@ -120,8 +121,8 @@ EStateTreeRunStatus UADStateTreeTask_EnemyTactics::Update(FStateTreeExecutionCon
 	{
 		if (ToTarget.Size2D() <= Config->ApproachDistance + 20.f && Controller->HasAttackLineOfSight()) return EStateTreeRunStatus::Succeeded;
 		if (Enemy->GetCombatBehaviorComponent()->CanRetryMovement()
-			&& (Controller->GetMoveStatus() != EPathFollowingStatus::Moving || FVector::DistSquared2D(LastTargetLocation, Controller->GetCombatTarget()->GetActorLocation()) > FMath::Square(100.f)))
-			bMoveFailed = !RequestMove(Controller, Enemy, false);
+			&& (Controller->GetMoveStatus() != EPathFollowingStatus::Moving || FVector::DistSquared2D(LastTargetLocation, Target->GetActorLocation()) > FMath::Square(100.f)))
+			bMoveFailed = !RequestMove(Controller, Enemy, false, Target->GetActorLocation());
 	}
 	return EStateTreeRunStatus::Running;
 }

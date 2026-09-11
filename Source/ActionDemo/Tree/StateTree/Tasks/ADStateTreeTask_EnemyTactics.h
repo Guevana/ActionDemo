@@ -28,7 +28,7 @@ protected:
 private:
 	AADEnemyAIController* Resolve(FStateTreeExecutionContext& Context) const;
 	EStateTreeRunStatus Update(FStateTreeExecutionContext& Context);
-	bool RequestMove(AADEnemyAIController* Controller, AADEnemyCharacter* Enemy, bool bReposition);
+	bool RequestMove(AADEnemyAIController* Controller, AADEnemyCharacter* Enemy, bool bReposition, const FVector& TargetLocation);
 	FAIRequestID MoveRequest;
 	FVector LastTargetLocation = FVector::ZeroVector;
 	double LastClock = 0.;

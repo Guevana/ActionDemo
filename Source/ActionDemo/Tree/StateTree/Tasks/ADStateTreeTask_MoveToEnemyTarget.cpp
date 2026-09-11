@@ -37,7 +37,8 @@ EStateTreeRunStatus UADStateTreeTask_MoveToEnemyTarget::UpdateMove(FStateTreeExe
 	if (Controller->IsTargetInAttackRange()) return EStateTreeRunStatus::Succeeded;
 	auto* Behavior = Enemy->GetCombatBehaviorComponent();
 	const FVector TargetLocation = Controller->GetCombatTarget()->GetActorLocation();
-	const bool bMoving = MoveRequest.IsValid() && Controller->GetPathFollowingComponent()->GetCurrentRequestId() == MoveRequest
+	const auto* Path = Controller->GetPathFollowingComponent();
+	const bool bMoving = Path && MoveRequest.IsValid() && Path->GetCurrentRequestId() == MoveRequest
 		&& Controller->GetMoveStatus() == EPathFollowingStatus::Moving;
 	if (bMoving && FVector::DistSquared2D(TargetLocation, LastTargetLocation) <= FMath::Square(100.f)) return EStateTreeRunStatus::Running;
 	if (!Behavior->CanRetryMovement()) return EStateTreeRunStatus::Running;
