@@ -27,7 +27,7 @@ Feixue 的角色材质集中在 `Characters/Feixue/TextureV2/`：公共材质函
 
 ### 战斗 UI
 
-主战斗 Widget 为 `UI/WBP_MainCombatWidget`，由 Feixue Controller 在本地玩家创建；当前是验证机制联动的最小文本 HUD。`Characters/Feixue/UI/DA_Feixue_CombatUI` 配置四组 Feixue 专属资源与八个关键机制 ActionTag 的观察顺序，`Characters/Feixue/Blueprints/BP_FeixueController` 持有两项引用。UI 配置不保存资源阈值、形态要求、GameplayEffect 或 Cost，资格事实仍以 GA 与 ASC 为准。
+主战斗 Widget 为 `UI/WBP_MainCombatWidget`，由 Feixue Controller 在本地玩家创建。C++ 侧 `UI/Widgets/ADCombatHUDWidget` 只订阅 ViewModel 并把 `OnCombatSnapshotReady`、`OnAttributeSlotChanged`、`OnAbilitySlotChanged`、`OnCombatSnapshotCleared` 四个事件与 `FindAttributeState`/`FindAbilityState` 查询转发给蓝图；槽位映射、控件创建与布局全部由 WBP 负责，C++ 不生成任何行控件。`Characters/Feixue/UI/DA_Feixue_CombatUI` 配置四组 Feixue 专属资源与八个关键机制 ActionTag 的观察顺序，`Characters/Feixue/Blueprints/BP_FeixueController` 持有两项引用。UI 配置不保存资源阈值、形态要求、GameplayEffect 或 Cost，资格事实仍以 GA 与 ASC 为准。
 
 ### Feixue 攻击资产模组
 

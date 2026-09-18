@@ -5,15 +5,25 @@
 #include "InputActionValue.h"
 #include "InputTriggers.h"
 #include "Components/SlateWrapperTypes.h"
+#include "Input/Data/ADInputConfigData.h"
 #include "ADPlayerController.generated.h"
 
-class UADInputConfigData;
 class UADCombatHUDWidget;
 class UADCombatUIConfigData;
 class UADCombatUIViewModel;
 class UInputAction;
 class UInputMappingContext;
-struct FADAbilityInputBinding;
+
+/**
+ * 一次战斗输入意图的只读观察，供 UI 做按下/接受/拒绝反馈。
+ * 只是意图事实，不代表 Ability 一定执行成功；执行资格仍以 ASC 为准。
+ * 拆成标量而非结构体，避免 ViewModel 头文件依赖本类的完整定义。
+ */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(
+	FADCombatInputObservedSignature,
+	FGameplayTag, InputTag,
+	EADInputDispatchMode, DispatchMode,
+	bool, bAccepted);
 
 UENUM(BlueprintType)
 enum class EADPlayerMovementMode : uint8
@@ -70,6 +80,10 @@ public:
 
 	/** Pawn 装配完成或切换时刷新本地战斗 UI 的只读数据绑定。 */
 	void RefreshCombatUIBinding();
+
+	/** 每次经配置分发的战斗输入都会广播一次，被早退守卫拒绝的输入不广播。 */
+	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|Input")
+	FADCombatInputObservedSignature OnCombatInputObserved;
 
 	/** 大招电影镜头的 HUD 隐藏理由；退出时恢复进入前可见性。 */
 	void SetCombatHUDHiddenByCinematic(bool bShouldHide);

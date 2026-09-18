@@ -57,3 +57,4 @@
 | [0039](0039-character-hit-stop-time-ownership.md) | 命中卡肉与角色时间写入所有权 | 已接受（完美闪避部分由 ADR-0041 取代） |
 | [0040](0040-elite-armor-hit-feedback.md) | 强敌霸体与局部受击反馈 | 已接受 |
 | [0041](0041-defense-time-rewards.md) | 防御成功后的来源时间奖励 | 已接受 |
+| [0042](0042-ui-observes-input-intent.md) | UI 观察输入意图而非执行结果 | 已接受 |

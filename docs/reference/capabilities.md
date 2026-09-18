@@ -19,7 +19,7 @@
 | CombatTestMap 基础战斗场地 | 已验收 | 地图加载、NavMesh 与三名敌人 PIE 冒烟 |
 | ActionData、InputConfig、StateTree、GameplayAbility、CharacterDefinition 资产校验规则 | C++ 首版 | DataValidation；规则见 [testing.md](testing.md) |
 | 可扩展角色机制层：Tag/Attribute/Active GE 激活条件与 Commit 成功/正常结束 GE 规则 | C++ 首版 | `ActionDemo.AbilitySystem.CharacterMechanicConditions`；完整自动化与资产链路仍需验证 |
-| Feixue 本地战斗 UI：四项机制资源与八个关键 GA 的基础机制资格只读联动 | 已验收 | `DevelopMap_1` PIE；`ActionDemo.AbilitySystem.AbilityAvailabilityQuery`、`ActionDemo.UI.CombatUIViewModel`；全量蓝图编译与 DataValidation |
+| Feixue 本地战斗 UI：四项机制资源与八个关键 GA 的基础机制资格只读联动 | 待验证 | `ActionDemo.AbilitySystem.AbilityAvailabilityQuery`、`ActionDemo.UI.CombatUIViewModel`；C++ 观察层已验证，WBP 尚未接线新的槽位事件，需完成接线后重跑 `DevelopMap_1` PIE |
 | Feixue 首期心念→重击→Liberation 解锁链路 | 待验证 | CommonAttack_3/CommonSkill/CommonAttack_4/SwitchAttack_Common、Feixue Definition/AbilitySet；需经蓝图编译、DataValidation 与 PIE 链路验收 |
 | Feixue Common Liberation Level Sequence 特写 | C++/资产首版 | `AM_Feixue_Burst01`、`LS_Feixue_Liberation_Common`、`ActionDemo.Camera.CombatSequence.RuntimeRules`；需完成自由/锁敌、正常结束、取消/死亡/换 Pawn 与连续释放 PIE 验收 |
 | Feixue Burst 寒意→SpAttack→重击能量链路 | 已验收 | BurstAttack 1–5 在 `Chill < 100` 时允许 Dodge，`Chill >= 100` 路由 SpAttack1；已完成 Chill 99/100 与动作链 PIE 验收 |

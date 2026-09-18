@@ -17,6 +17,7 @@
 #include "AbilitySystem/Effects/ADGameplayEffect_CombatStyle.h"
 #include "AbilitySystem/Effects/ADGameplayEffect_FeixueMechanics.h"
 #include "Components/Combat/ADCombatHitTypes.h"
+#include "Components/Input/ADAbilityQueueComponent.h"
 #include "Engine/World.h"
 #include "UI/ADCombatUIViewModel.h"
 #include "UI/Data/ADCombatUIConfigData.h"
@@ -95,10 +96,13 @@ bool FADCombatUIViewModelTest::RunTest(const FString& Parameters)
 	}
 
 	UADCombatUIViewModel* ViewModel = NewObject<UADCombatUIViewModel>(Character);
-	ViewModel->BindToCharacter(Character, Config);
+	ViewModel->BindToCharacter(nullptr, Character, Config);
 	TArray<FADUIAttributeState> AttributeStates = ViewModel->GetAttributeStates();
 	TestEqual(TEXT("应创建四项 Feixue 资源快照"), AttributeStates.Num(), 4);
 	TestEqual(TEXT("应创建八项关键 Ability 快照"), ViewModel->GetAbilityStates().Num(), 8);
+	TestEqual(TEXT("未授予的 ActionTag 应上浮 NotGranted 阶段"),
+		ViewModel->GetAbilityStates()[0].FailureStage,
+		EADAbilityAvailabilityFailureStage::NotGranted);
 	TestTrue(TEXT("Mind Attribute 应有效"), AttributeStates[0].bIsValid);
 	TestEqual(TEXT("Mind 初始最大值应为 300"), AttributeStates[0].MaxValue, 300.0f);
 
@@ -109,6 +113,39 @@ bool FADCombatUIViewModelTest::RunTest(const FString& Parameters)
 	ASC->SetNumericAttributeBase(UADFeixueAttributeSet::GetMaxMindAttribute(), 0.0f);
 	AttributeStates = ViewModel->GetAttributeStates();
 	TestEqual(TEXT("Max 为零时归一化值必须安全归零"), AttributeStates[0].NormalizedValue, 0.0f);
+
+	// 预输入观察：Controller 为空时机制快照照常建立，消费广播仍走 QueueComponent。
+	UADAbilityQueueComponent* Queue = Character->GetAbilityQueueComponent();
+	if (TestNotNull(TEXT("玩家角色应有预输入组件"), Queue))
+	{
+		int32 ConsumedCount = 0;
+		FGameplayTag ConsumedTag;
+		uint64 ConsumedRevision = 0;
+		Queue->OnBufferedInputConsumed.AddLambda(
+			[&ConsumedCount, &ConsumedTag, &ConsumedRevision](const FADBufferedInputSnapshot& Snapshot)
+			{
+				++ConsumedCount;
+				ConsumedTag = Snapshot.InputTag;
+				ConsumedRevision = Snapshot.Revision;
+			});
+
+		const FADBufferedInputSnapshot Snapshot =
+			Queue->BufferInputTag(ADGameplayTags::Input_Attack_Light);
+		TestTrue(TEXT("预输入快照应有效"), Snapshot.IsValid());
+
+		TestFalse(TEXT("Revision 不匹配时不得消费预输入"),
+			Queue->ConsumeBufferedInputIfRevisionMatches(FADBufferedInputSnapshot()));
+		TestEqual(TEXT("消费失败不应广播"), ConsumedCount, 0);
+
+		TestTrue(TEXT("Revision 匹配时应消费成功"),
+			Queue->ConsumeBufferedInputIfRevisionMatches(Snapshot));
+		TestEqual(TEXT("消费成功应广播一次"), ConsumedCount, 1);
+		TestTrue(TEXT("广播的应是同一次按压的 Tag"),
+			ConsumedTag.MatchesTagExact(ADGameplayTags::Input_Attack_Light));
+		TestEqual(TEXT("广播的应是同一次按压的 Revision"), ConsumedRevision, Snapshot.Revision);
+		TestFalse(TEXT("消费后 ViewModel 应看到预输入已清空"),
+			ViewModel->GetBufferedInputState().bHasBufferedInput);
+	}
 
 	ViewModel->Unbind();
 	TestTrue(TEXT("Unbind 后资源快照应清空"), ViewModel->GetAttributeStates().IsEmpty());

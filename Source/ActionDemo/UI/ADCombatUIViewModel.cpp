@@ -2,9 +2,12 @@
 
 #include "AbilitySystem/ADAbilitySystemComponent.h"
 #include "Character/Player/ADPlayerCharacter.h"
+#include "Components/Input/ADAbilityQueueComponent.h"
 #include "Engine/World.h"
+#include "Game/ADPlayerController.h"
 #include "GameplayAbilitySpec.h"
 #include "GameplayEffect.h"
+#include "HAL/PlatformTime.h"
 #include "TimerManager.h"
 
 namespace
@@ -13,6 +16,7 @@ constexpr float AbilityRefreshIntervalSeconds = 0.1f;
 }
 
 void UADCombatUIViewModel::BindToCharacter(
+	AADPlayerController* Controller,
 	AADPlayerCharacter* Character,
 	UADCombatUIConfigData* Config)
 {
@@ -33,10 +37,96 @@ void UADCombatUIViewModel::BindToCharacter(
 	BoundCharacter = Character;
 	BoundAbilitySystem = AbilitySystem;
 	BoundConfig = Config;
+	BindInputObservation(Controller);
 	BuildInitialSnapshots();
 	BindRuntimeDelegates();
 	StartRefreshTimer();
 	OnFullSnapshotReady.Broadcast();
+}
+
+void UADCombatUIViewModel::BindInputObservation(AADPlayerController* Controller)
+{
+	BoundController = Controller;
+	if (Controller != nullptr)
+	{
+		// 输入意图由 Controller 广播；ViewModel 只订阅，不参与分发决策。
+		Controller->OnCombatInputObserved.AddUniqueDynamic(
+			this, &UADCombatUIViewModel::HandleCombatInputObserved);
+	}
+
+	if (UADAbilityQueueComponent* Queue = GetBoundQueueComponent())
+	{
+		// 消费发生在 CombatComponent 内部，Controller 看不到，因此订阅缓冲组件自身。
+		BufferedInputConsumedHandle = Queue->OnBufferedInputConsumed.AddUObject(
+			this, &UADCombatUIViewModel::HandleBufferedInputConsumed);
+	}
+}
+
+UADAbilityQueueComponent* UADCombatUIViewModel::GetBoundQueueComponent() const
+{
+	const AADPlayerCharacter* Character = BoundCharacter.Get();
+	return Character != nullptr ? Character->GetAbilityQueueComponent() : nullptr;
+}
+
+void UADCombatUIViewModel::HandleCombatInputObserved(
+	const FGameplayTag InputTag,
+	const EADInputDispatchMode DispatchMode,
+	const bool bAccepted)
+{
+	FADUIInputObservation Observation;
+	Observation.InputTag = InputTag;
+	Observation.DispatchMode = DispatchMode;
+	Observation.bAccepted = bAccepted;
+	OnInputObserved.Broadcast(Observation);
+
+	// 入队会立刻改变槽位，不必等下一次定时刷新。
+	RefreshBufferedInputState();
+}
+
+void UADCombatUIViewModel::HandleBufferedInputConsumed(const FADBufferedInputSnapshot& Snapshot)
+{
+	RefreshBufferedInputState();
+}
+
+void UADCombatUIViewModel::RefreshBufferedInputState()
+{
+	FADUIBufferedInputState NewState;
+	if (const UADAbilityQueueComponent* Queue = GetBoundQueueComponent())
+	{
+		FADBufferedInputSnapshot Snapshot;
+		if (Queue->PeekFreshBufferedInput(Snapshot))
+		{
+			NewState.bHasBufferedInput = true;
+			NewState.InputTag = Snapshot.InputTag;
+			NewState.Revision = static_cast<int64>(Snapshot.Revision);
+
+			const double ElapsedSeconds =
+				FPlatformTime::Seconds() - Snapshot.BufferedAtSeconds;
+			const double LifetimeSeconds = Queue->BufferedInputLifetime;
+			if (LifetimeSeconds > 0.0)
+			{
+				NewState.RemainingSeconds = FMath::Max(
+					static_cast<float>(LifetimeSeconds - ElapsedSeconds), 0.0f);
+				NewState.NormalizedRemaining = FMath::Clamp(
+					static_cast<float>((LifetimeSeconds - ElapsedSeconds) / LifetimeSeconds),
+					0.0f,
+					1.0f);
+			}
+			else
+			{
+				// 生命周期非正表示不过期，倒计时条保持满格。
+				NewState.NormalizedRemaining = 1.0f;
+			}
+		}
+	}
+
+	if (AreBufferedInputStatesEqual(BufferedInputState, NewState))
+	{
+		return;
+	}
+
+	BufferedInputState = NewState;
+	OnBufferedInputChanged.Broadcast(BufferedInputState);
 }
 
 void UADCombatUIViewModel::Unbind()
@@ -58,17 +148,34 @@ void UADCombatUIViewModel::Unbind()
 		AbilitySystem->OnAnyGameplayEffectRemovedDelegate().Remove(ActiveEffectRemovedHandle);
 	}
 
+	// 输入观察必须在 BoundCharacter 复位之前摘除：GetBoundQueueComponent 依赖它。
+	if (AADPlayerController* Controller = BoundController.Get())
+	{
+		Controller->OnCombatInputObserved.RemoveDynamic(
+			this, &UADCombatUIViewModel::HandleCombatInputObserved);
+	}
+	if (UADAbilityQueueComponent* Queue = GetBoundQueueComponent())
+	{
+		Queue->OnBufferedInputConsumed.Remove(BufferedInputConsumedHandle);
+	}
+
 	AttributeDelegateBindings.Reset();
 	AbilityCommittedHandle.Reset();
 	AbilityEndedHandle.Reset();
 	ActiveEffectAddedHandle.Reset();
 	ActiveEffectRemovedHandle.Reset();
+	BufferedInputConsumedHandle.Reset();
 	AbilityRefreshTimerHandle.Invalidate();
 	BoundCharacter.Reset();
+	BoundController.Reset();
 	BoundAbilitySystem.Reset();
 	BoundConfig = nullptr;
 	AttributeStates.Reset();
 	AbilityStates.Reset();
+	BufferedInputState = FADUIBufferedInputState();
+
+	// 解绑必须让监听方知道快照已失效：换 Pawn 或装配失败时 HUD 否则会停留在旧数值。
+	OnSnapshotCleared.Broadcast();
 }
 
 UWorld* UADCombatUIViewModel::GetWorld() const
@@ -131,6 +238,13 @@ void UADCombatUIViewModel::BindRuntimeDelegates()
 		this, &UADCombatUIViewModel::HandleActiveEffectRemoved);
 }
 
+void UADCombatUIViewModel::RefreshRuntimeState()
+{
+	// 机制资格与预输入窗口都是限时状态：事件负责即时变化，定时器负责推进倒计时与过期。
+	RefreshAbilityStates();
+	RefreshBufferedInputState();
+}
+
 void UADCombatUIViewModel::StartRefreshTimer()
 {
 	if (UWorld* World = GetWorld())
@@ -138,7 +252,7 @@ void UADCombatUIViewModel::StartRefreshTimer()
 		World->GetTimerManager().SetTimer(
 			AbilityRefreshTimerHandle,
 			this,
-			&UADCombatUIViewModel::RefreshAbilityStates,
+			&UADCombatUIViewModel::RefreshRuntimeState,
 			AbilityRefreshIntervalSeconds,
 			true);
 	}
@@ -207,6 +321,7 @@ void UADCombatUIViewModel::RefreshAbilityStates()
 			NewState.bIsGranted = Availability.bIsGranted;
 			NewState.bIsActive = Availability.bIsActive;
 			NewState.bMechanicallyAvailable = Availability.bMechanicallyAvailable;
+			NewState.FailureStage = Availability.FailureStage;
 		}
 
 		const bool bChanged = !AreAbilityStatesEqual(AbilityStates[Index], NewState);
@@ -280,5 +395,19 @@ bool UADCombatUIViewModel::AreAbilityStatesEqual(
 		&& Left.ActionTag == Right.ActionTag
 		&& Left.bIsGranted == Right.bIsGranted
 		&& Left.bIsActive == Right.bIsActive
-		&& Left.bMechanicallyAvailable == Right.bMechanicallyAvailable;
+		&& Left.bMechanicallyAvailable == Right.bMechanicallyAvailable
+		&& Left.FailureStage == Right.FailureStage;
+}
+
+bool UADCombatUIViewModel::AreBufferedInputStatesEqual(
+	const FADUIBufferedInputState& Left,
+	const FADUIBufferedInputState& Right)
+{
+	// 剩余时间参与比较：缓冲窗口只有零点几秒，倒计时条必须跟着定时刷新推进，
+	// 不能只靠入队/消费两个离散事件。容差用于吸收浮点噪声，不代表可以放宽到不刷新。
+	return Left.InputTag == Right.InputTag
+		&& Left.bHasBufferedInput == Right.bHasBufferedInput
+		&& Left.Revision == Right.Revision
+		&& FMath::IsNearlyEqual(Left.RemainingSeconds, Right.RemainingSeconds, 0.001f)
+		&& FMath::IsNearlyEqual(Left.NormalizedRemaining, Right.NormalizedRemaining, 0.001f);
 }

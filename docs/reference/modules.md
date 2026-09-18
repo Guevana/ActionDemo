@@ -16,10 +16,10 @@
 | `Character/Enemy/ADEnemyCharacter.*` | 敌人 AI/受击配置引用、已结算命中与冻结接口转发、死亡广播 | 感知/目标/决策（归 AIController），反应事实（归 EnemyHitReactionComponent） |
 | `Character/Enemy/ADEnemyConfigData.h` | 敌人 AI 感知与战斗距离参数 | Ability/GE 授予（归 CharacterDefinition） |
 | `Character/Enemy/ADEnemyHitReactionConfigData.h`、`ADEnemyHitReactionTypes.*` | Ground/Air 宏观模式、内部诊断步骤，以及双 Montage、Section、计数和等待配置 | 运行时流程推进 |
-| `Game/ADPlayerController.*`、`ADPlayerMovementMath.h` | Enhanced Input 绑定与 MappingContext、消费 CharacterDefinition InputConfig、战斗输入 DispatchMode 分发、缓冲输入重发/重试、Free/LockOn 移动模式解释；LockOn 仅在 Walk 使用锁定控制，Sprint 以最终输出镜头移动并朝输入方向 | Ability 授予（归角色） |
+| `Game/ADPlayerController.*`、`ADPlayerMovementMath.h` | Enhanced Input 绑定与 MappingContext、消费 CharacterDefinition InputConfig、战斗输入 DispatchMode 分发、缓冲输入重发/重试、向 UI 广播输入意图观察、Free/LockOn 移动模式解释；LockOn 仅在 Walk 使用锁定控制，Sprint 以最终输出镜头移动并朝输入方向 | Ability 授予（归角色） |
 | `UI/Data/ADCombatUIConfigData.h` | PlayerController 使用的 Attribute/ActionTag UI 观察清单与显示元数据 | 机制阈值、GE 资格和数值事实 |
-| `UI/ADCombatUIViewModel.*` | 绑定本地玩家 ASC，生成资源与基础机制资格快照，管理委托、定时刷新和换 Pawn 解绑 | 修改 GAS 事实、输入分发和 Widget 布局 |
-| `UI/Widgets/ADCombatHUDWidget.*` | 消费 ViewModel 快照并生成最小 HUD 文本行 | 直接访问 ASC、AttributeSet 或激活 Ability |
+| `UI/ADCombatUIViewModel.*` | 绑定本地玩家 ASC，生成资源与基础机制资格快照，管理委托、定时刷新和换 Pawn 解绑；订阅 Controller 与 QueueComponent 的输入意图广播，维护预输入槽位的存活快照与倒计时 | 修改 GAS 事实、输入分发和 Widget 布局 |
+| `UI/Widgets/ADCombatHUDWidget.*` | 订阅 ViewModel 并把快照事件与 `ViewId` 查询转发给蓝图 | 创建控件、决定布局顺序、直接访问 ASC、AttributeSet 或激活 Ability |
 | `Game/ADGameModeBase.*` | 项目 GameMode C++ 基类 | 开发地图的具体资产配置 |
 | `AI/ADEnemyAIController.*` | 感知、`CombatTarget` 事实与同步、敌人 StateTree 宿主；占有前从 CharacterDefinition 读取 StateTree，缺失时拒绝启动逻辑，死亡停机 | 动作执行 |
 | `AbilitySystem/ADAbilitySystemComponent.*` | 按 InputTag/ActionTag 激活已授予 Ability（统一谓词循环）、激活前取消规则判定与 Commit 级预检、返回供 StateTree Trace 使用的结构化拒绝原因、取消活跃攻击 | 取消规则内容（归 CombatComponent/ActionData） |
@@ -54,7 +54,7 @@
 | `Components/Combat/ADHitDetectionComponent.*`、`ADCombatProjectile.*` | 按 Notify Instance ID 持有窗口；冻结 Action Serial、连续多体积 Sweep、窗口投射物对冻结攻击目标的 Homing、同窗口去重与标准命中数据构造 | 伤害计算与命中后广播语义、飞行中重新选敌 |
 | `Components/Combat/ADCombatCancelTypes.*` | 取消规则/请求/决策、战斗快照与无状态 `FADCombatCancelResolver` | 运行时组件写入 |
 | `Components/Audio/ADCombatAudioProfile.*` | 战斗音频事件映射：EventId → SoundBase 随机变体、播放模式、音量/音调随机与衰减/并发配置；多变体不连续重选择 | Montage 时机、播放触发与运行时状态 |
-| `Components/Input/ADAbilityQueueComponent.*` | StateTree 单槽最新意图：单调真实时间有效期、高优先级与 Revision 精确消费 | DirectAbility 分发与失败重试 |
+| `Components/Input/ADAbilityQueueComponent.*` | StateTree 单槽最新意图：单调真实时间有效期、高优先级与 Revision 精确消费，并在消费成功时广播供 UI 观察 | DirectAbility 分发与失败重试 |
 | `Components/Audio/ADCombatAudioComponent.*` | 播放攻击瞬态音（AnimNotify 驱动）与命中音（消费冻结的 Profile/强度，在命中位置 3D 播放）；专用服务器不播放 | Montage 时机校验（归 AnimNotify）、音频资产内容 |
 | `Components/Camera/ADCombatCameraComponent.*`、`ADCameraParameterProvider.*` | 动作相机运行态：按 Notify Instance ID 持有强制独立创建的 Global Modifier Rig、逐帧参数 Provider 与重叠视角锁；向 Provider 提供 Evaluation Data 并隔离迟到 NotifyEnd | Montage 时机、Rig 图内容、具体参数算法 |
 | `Components/Camera/ADCombatSequenceComponent.*` | 大招 Level Sequence 运行态：Montage 时钟驱动、Spawnable Camera 挂接 Character Actor Root 原点、可选 Hero/Target 绑定、世界慢放下角色时间补偿、Camera/HUD/输入恢复及四项实例上下文隔离 | Montage/Sequence 资产内容、GAS 结算、伤害与特效 |

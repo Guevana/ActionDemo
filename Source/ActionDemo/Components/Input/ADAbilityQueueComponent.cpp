@@ -54,7 +54,10 @@ bool UADAbilityQueueComponent::ConsumeBufferedInputIfRevisionMatches(
 		return false;
 	}
 
+	// 消费是「输入被采纳」的唯一权威信号：先留副本再清空，避免广播时快照已失效。
+	const FADBufferedInputSnapshot ConsumedSnapshot = BufferedInput;
 	ClearBufferedInput();
+	OnBufferedInputConsumed.Broadcast(ConsumedSnapshot);
 	return true;
 }
 

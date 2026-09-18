@@ -190,7 +190,7 @@ void AADPlayerController::RefreshCombatUIBinding()
 		return;
 	}
 
-	CombatUIViewModel->BindToCharacter(PlayerCharacter, CombatUIConfig);
+	CombatUIViewModel->BindToCharacter(this, PlayerCharacter, CombatUIConfig);
 }
 
 void AADPlayerController::ShutdownCombatUI()
@@ -320,12 +320,18 @@ void AADPlayerController::Ability_HandleConfiguredCombatInput(
 		if (Binding->TriggerEvent == ETriggerEvent::Started) Queue->PressInput(Binding->InputTag);
 		if (!Queue->TryDispatchHeldInput(Binding->InputTag)) return;
 	}
+	bool bAccepted = false;
+
 	switch (Binding->DispatchMode)
 	{
 	case EADInputDispatchMode::BufferedStateTree:
-		if (PlayerCharacter->GetAbilityQueueComponent() != nullptr)
+		if (UADAbilityQueueComponent* Queue = PlayerCharacter->GetAbilityQueueComponent())
 		{
-			PlayerCharacter->GetAbilityQueueComponent()->BufferInputTag(Binding->InputTag, Binding->bHighPriorityCancelInput);
+			// 返回值带 Revision：UI 需要它把后续的消费/过期与本次按压对上。
+			const FADBufferedInputSnapshot Snapshot = Queue->BufferInputTag(
+				Binding->InputTag,
+				Binding->bHighPriorityCancelInput);
+			bAccepted = Snapshot.IsValid();
 		}
 
 		if (UStateTreeComponent* CombatStateTreeComponent = PlayerCharacter->GetCombatStateTreeComponent())
@@ -339,14 +345,18 @@ void AADPlayerController::Ability_HandleConfiguredCombatInput(
 
 	case EADInputDispatchMode::DirectAbility:
 	default:
-		if (PlayerCharacter->GetADAbilitySystemComponent() != nullptr)
+		if (UADAbilitySystemComponent* AbilitySystem = PlayerCharacter->GetADAbilitySystemComponent())
 		{
-			PlayerCharacter->GetADAbilitySystemComponent()->TryActivateAbilityByInputTag(
+			bAccepted = AbilitySystem->TryActivateAbilityByInputTag(
 				Binding->InputTag,
 				Binding->bHighPriorityCancelInput);
 		}
 		break;
 	}
+
+	// 在分发之后广播：UI 只观察意图，不参与分发决策。被早退守卫拦下的输入不广播，
+	// 否则死亡或按住不放时会逐帧刷出无效反馈。
+	OnCombatInputObserved.Broadcast(Binding->InputTag, Binding->DispatchMode, bAccepted);
 }
 
 void AADPlayerController::Ability_HandleConfiguredCombatInputStarted(FInputActionValue ActionValue, float ElapsedTime, float TriggeredTime, const UInputAction* SourceAction)

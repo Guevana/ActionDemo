@@ -30,6 +30,9 @@ struct ACTIONDEMO_API FADBufferedInputSnapshot
 	bool IsValid() const { return InputTag.IsValid() && Revision != 0; }
 };
 
+/** 预输入被精确消费时广播；UI 用它把「已入队」转为「已采纳」。 */
+DECLARE_MULTICAST_DELEGATE_OneParam(FADBufferedInputConsumed, const FADBufferedInputSnapshot&);
+
 /** StateTree 预输入事实源：只保存最新意图，DirectAbility 不进入此组件。 */
 UCLASS(ClassGroup=(ActionDemo), meta=(BlueprintSpawnableComponent))
 class ACTIONDEMO_API UADAbilityQueueComponent : public UActorComponent
@@ -39,6 +42,9 @@ class ACTIONDEMO_API UADAbilityQueueComponent : public UActorComponent
 public:
 	UADAbilityQueueComponent();
 	FADHeldInputReleased OnHeldInputReleased;
+
+	/** 仅在 Revision 精确匹配并消费成功时广播；消费方不在此改变缓冲内容。 */
+	FADBufferedInputConsumed OnBufferedInputConsumed;
 	void PressInput(FGameplayTag Tag);
 	/** 每次物理按压只提交一次合格意图；持续 Triggered 不刷新预输入。 */
 	bool TryDispatchHeldInput(FGameplayTag Tag);

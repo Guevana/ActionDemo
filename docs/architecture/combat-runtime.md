@@ -9,6 +9,8 @@
 - **BufferedStateTree**（连段类输入，如轻攻击）：写入 `AbilityQueueComponent` 的单槽最新意图（默认按单调真实时间保留 0.35s）并发送 StateTree 事件；新输入覆盖旧输入并生成新 Revision。
 - **DirectAbility**（即时输入，如 Dodge、Jump、Sprint）：立即交给 ASC；激活失败直接丢弃，不进入缓冲或窗口重试。Dodge、Jump 在按下时激活，Sprint 在按住时激活、松开时取消。
 
+分发完成后，Controller 广播一次 `OnCombatInputObserved(InputTag, DispatchMode, bAccepted)`，把输入意图作为独立于 GAS 的事实提供给本地 UI；缓冲被精确消费的时点由 `AbilityQueueComponent::OnBufferedInputConsumed` 广播，因为消费发生在 `CombatComponent` 内部。UI 只订阅这两处，不参与分发决策也不读取执行结果，边界见 [ADR-0042](../decisions/0042-ui-observes-input-intent.md)。被早退守卫（无绑定、Tag 无效、无角色、角色已死亡）拦下的输入不广播。
+
 连段窗口开启时，`AADPlayerCharacter` 只把时机转发给 Controller 的 `TryResendBufferedStateTreeInput()`；事件只负责唤醒 StateTree，真实意图始终以组件的 Fresh Snapshot 为准。死亡后 Controller 拒绝新缓冲，死亡、UnPossess、换 Pawn 与 EndPlay 都会清空旧意图。
 
 Feixue 的轻攻击与 TriggerAttack 共用左键：轻攻击在 Started 提交，TriggerAttack 在 IA 的 Hold 门槛满足后才提交。`bTrackHeldInput` 将 Started 的按压记录与 Triggered 的战斗分发分开，每次按压 Serial 最多提交一次，不因持续 Triggered 刷新缓冲。Hold 使用非 OneShot，避免触发后下一帧提前 Completed；Completed 正常释放，Canceled／失焦异常释放。原有 Trigger 招式收到合格意图即路由执行，Burst06 在启动后继续读取同次按压的松手事实。
