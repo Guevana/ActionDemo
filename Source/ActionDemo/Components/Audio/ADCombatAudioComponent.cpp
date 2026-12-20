@@ -4,6 +4,7 @@
 #include "AbilitySystem/Data/ADCombatActionData.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Components/Combat/ADCombatComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Core/ADLog.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundConcurrency.h"
@@ -103,7 +104,11 @@ void UADCombatAudioComponent::PlayNotifyEvent(FName EventId, const UAnimSequence
 
 	const UADGameplayAbility_AttackBase* AttackCDO = Cast<UADGameplayAbility_AttackBase>(Snapshot.CurrentActionAbilityClass->GetDefaultObject());
 	const UADCombatActionData* ActionData = AttackCDO != nullptr ? AttackCDO->ActionData.Get() : nullptr;
-	const UADCombatAudioProfile* AudioProfile = ActionData != nullptr ? ActionData->CombatAudioProfile.Get() : nullptr;
+	if (!ActionData || !CombatComponent->IsCurrentActionAnimation(SourceAnimation))
+	{
+		return;
+	}
+	const UADCombatAudioProfile* AudioProfile = ActionData->CombatAudioProfile.Get();
 	if (AudioProfile == nullptr)
 	{
 		UE_LOG(LogActionDemo, Warning,
@@ -121,12 +126,11 @@ void UADCombatAudioComponent::PlayNotifyEvent(FName EventId, const UAnimSequence
 		return;
 	}
 
-	PlayCombatSound(AudioProfile, *Event, Character->GetActorLocation());
-	++DebugNotifyEventCount;
-	DebugLastNotifyEventId = EventId;
-	const int32 LastIndex = LastSelectedVariantIndex.FindRef(MakeVariantKey(AudioProfile, EventId));
-	DebugLastVariantEventId = EventId;
-	DebugLastVariantIndex = LastIndex;
+	if (PlayCombatSound(AudioProfile, *Event, Character->GetActorLocation()))
+	{
+		++DebugNotifyEventCount;
+		DebugLastNotifyEventId = EventId;
+	}
 }
 
 void UADCombatAudioComponent::PlayHitImpact(const FADCombatHitEventData& HitData)
@@ -153,35 +157,38 @@ void UADCombatAudioComponent::PlayHitImpact(const FADCombatHitEventData& HitData
 		return;
 	}
 
-	PlayCombatSound(HitData.CombatAudioProfile.Get(), *Event, HitData.HitLocation);
-	++DebugHitImpactCount;
-	DebugLastImpactEventId = ImpactEventId;
-	DebugLastImpactStrength = HitData.ImpactStrength;
+	if (PlayCombatSound(HitData.CombatAudioProfile.Get(), *Event, HitData.HitLocation))
+	{
+		++DebugHitImpactCount;
+		DebugLastImpactEventId = ImpactEventId;
+		DebugLastImpactStrength = HitData.ImpactStrength;
+	}
 }
 
-void UADCombatAudioComponent::PlayCombatSound(const UADCombatAudioProfile* Profile, const FADCombatAudioEvent& Event, const FVector& Location)
+int32 UADCombatAudioComponent::GetLastSelectedVariantIndex(const UADCombatAudioProfile* Profile, FName EventId) const
+{
+	return LastSelectedVariantIndex.FindRef(MakeVariantKey(Profile, EventId), INDEX_NONE);
+}
+
+bool UADCombatAudioComponent::PlayCombatSound(const UADCombatAudioProfile* Profile, const FADCombatAudioEvent& Event, const FVector& Location)
 {
 	AADCharacterBase* Character = GetOwnerCharacter();
-	if (Character == nullptr || Character->GetWorld() == nullptr)
+	if (!Character || !Character->GetWorld() || Character->GetNetMode() == NM_DedicatedServer)
 	{
-		return;
+		return false;
 	}
 
 	int32 SelectedIndex = INDEX_NONE;
-	const int32 LastIndex = LastSelectedVariantIndex.FindRef(MakeVariantKey(Profile, Event.EventId));
+	const int32 LastIndex = GetLastSelectedVariantIndex(Profile, Event.EventId);
 	if (!UADCombatAudioProfile::SelectVariantIndex(Event.Variants.Num(), LastIndex, SelectedIndex))
 	{
-		return;
+		return false;
 	}
 	USoundBase* Sound = Event.Variants[SelectedIndex].Get();
-	if (Sound == nullptr)
+	if (!Sound)
 	{
-		return;
+		return false;
 	}
-	LastSelectedVariantIndex.Add(MakeVariantKey(Profile, Event.EventId), SelectedIndex);
-	// 所有播放入口共用诊断，包含未经过 Montage Notify 的防御成功音。
-	DebugLastVariantEventId = Event.EventId;
-	DebugLastVariantIndex = SelectedIndex;
 
 	float Volume = 1.0f;
 	float Pitch = 1.0f;
@@ -193,9 +200,15 @@ void UADCombatAudioComponent::PlayCombatSound(const UADCombatAudioProfile* Profi
 		UGameplayStatics::PlaySound2D(this, Sound, Volume, Pitch, 0.0f, Event.Concurrency, Character, /*bIsUISound=*/false);
 		break;
 	case EADCombatAudioPlayMode::Attached:
+	{
+		USceneComponent* Parent = Event.AttachSocketName.IsNone() ? Character->GetRootComponent() : Character->GetMesh();
+		if (!Parent || (!Event.AttachSocketName.IsNone() && !Parent->DoesSocketExist(Event.AttachSocketName)))
+		{
+			return false;
+		}
 		UGameplayStatics::SpawnSoundAttached(
 			Sound,
-			Character->GetRootComponent(),
+			Parent,
 			Event.AttachSocketName,
 			FVector::ZeroVector,
 			FRotator::ZeroRotator,
@@ -204,14 +217,20 @@ void UADCombatAudioComponent::PlayCombatSound(const UADCombatAudioProfile* Profi
 			Volume,
 			Pitch,
 			0.0f,
-			/*AttenuationSettings=*/nullptr,
+			Event.Attenuation,
 			Event.Concurrency);
 		break;
+	}
 	case EADCombatAudioPlayMode::AtLocation:
 	default:
 		UGameplayStatics::PlaySoundAtLocation(this, Sound, Location, Volume, Pitch, 0.0f, Event.Attenuation, Event.Concurrency);
 		break;
 	}
+
+	LastSelectedVariantIndex.Add(MakeVariantKey(Profile, Event.EventId), SelectedIndex);
+	DebugLastVariantEventId = Event.EventId;
+	DebugLastVariantIndex = SelectedIndex;
+	return true;
 }
 
 void UADCombatAudioComponent::HandleCombatHitConfirmed(const FADCombatHitEventData& HitData)
@@ -226,5 +245,13 @@ AADCharacterBase* UADCombatAudioComponent::GetOwnerCharacter() const
 
 void UADCombatAudioComponent::PlayDefenseSuccess(const UADCombatAudioProfile* Profile, FName EventId)
 {
- if (Profile) if (const auto* Event = Profile->FindEvent(EventId)) PlayCombatSound(Profile, *Event, GetOwner()->GetActorLocation());
+	const AADCharacterBase* Character = GetOwnerCharacter();
+	if (!Profile || !Character)
+	{
+		return;
+	}
+	if (const FADCombatAudioEvent* Event = Profile->FindEvent(EventId))
+	{
+		PlayCombatSound(Profile, *Event, Character->GetActorLocation());
+	}
 }

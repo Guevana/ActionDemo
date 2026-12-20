@@ -1,4 +1,5 @@
 #include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
+#include "Animation/AnimMontage.h"
 #include "Components/Combat/ADDefenseComponent.h"
 #include "Character/Enemy/ADEnemyCharacter.h"
 #include "Character/Enemy/ADEnemyConfigData.h"
@@ -323,6 +324,18 @@ bool UADGameplayAbility_AttackBase::PlayAttackMontage()
 	AttackMontageTask->OnInterrupted.AddDynamic(this, &UADGameplayAbility_AttackBase::HandleAttackMontageAborted);
 	AttackMontageTask->OnCancelled.AddDynamic(this, &UADGameplayAbility_AttackBase::HandleAttackMontageAborted);
 	AttackMontageTask->ReadyForActivation();
+	if (!IsRegisteredActionCurrent())
+	{
+		return false;
+	}
+	const UAnimInstance* Anim = GetAttackAnimInstance();
+	const auto* Instance = Anim ? Anim->GetActiveInstanceForMontage(ActionData->AttackMontage) : nullptr;
+	if (!Instance)
+	{
+		return false;
+	}
+	auto* Character = CastChecked<AADCharacterBase>(GetAvatarActorFromActorInfo());
+	Character->GetCombatComponent()->RegisterActionMontageInstance(RegisteredActionSerial, Instance->GetInstanceID());
 	return true;
 }
 

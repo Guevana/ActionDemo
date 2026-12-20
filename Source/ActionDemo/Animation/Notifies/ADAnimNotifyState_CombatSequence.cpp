@@ -1,10 +1,16 @@
 #include "Animation/Notifies/ADAnimNotifyState_CombatSequence.h"
+#include "Animation/Notifies/ADMontageNotifySource.h"
 
 #include "Animation/AnimNotifyQueue.h"
 #include "Animation/AnimTypes.h"
 #include "Character/Player/ADPlayerCharacter.h"
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+
+UADAnimNotifyState_CombatSequence::UADAnimNotifyState_CombatSequence()
+{
+	NotifyStateBehaviorFlags |= static_cast<uint8>(EAnimNotifyStateBehaviorFlags::NoMergeOnConcurrentPlay);
+}
 
 FString UADAnimNotifyState_CombatSequence::GetNotifyName_Implementation() const
 {
@@ -18,6 +24,10 @@ void UADAnimNotifyState_CombatSequence::NotifyBegin(
 	const FAnimNotifyEventReference& EventReference)
 {
 	Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);
+	if (!ADMontageNotifySource::IsCurrentAttack(MeshComp, Animation, EventReference))
+	{
+		return;
+	}
 
 	AADPlayerCharacter* PlayerCharacter = FindPlayerCharacter(MeshComp);
 	if (PlayerCharacter == nullptr || PlayerCharacter->GetCombatSequenceComponent() == nullptr)
@@ -77,5 +87,5 @@ void UADAnimNotifyState_CombatSequence::NotifyEnd(
 
 AADPlayerCharacter* UADAnimNotifyState_CombatSequence::FindPlayerCharacter(USkeletalMeshComponent* MeshComp) const
 {
-	return MeshComp != nullptr ? Cast<AADPlayerCharacter>(MeshComp->GetOwner()) : nullptr;
+	return Cast<AADPlayerCharacter>(ADMontageNotifySource::ResolveCharacter(MeshComp));
 }

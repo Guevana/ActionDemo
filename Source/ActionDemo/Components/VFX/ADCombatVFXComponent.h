@@ -5,6 +5,7 @@
 #include "ADCombatVFXComponent.generated.h"
 
 class AADCharacterBase;
+class ACharacter;
 class UAnimSequenceBase;
 class UMeshComponent;
 class UNiagaraComponent;
@@ -28,10 +29,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category="ActionDemo|VFX")
 	void ResetActiveVFX();
 
+	/** 运行时与有角色的编辑器预览共用的中心/脚下世界快照。 */
+	static FTransform BuildCharacterTransform(const FADCombatVFXEvent& Event, const ACharacter& Character);
+
 	/** 命中强度到 Profile Hit.* EventId 的固定映射；None 返回 None。 */
 	static FName ResolveHitEventId(EADCombatImpactStrength Strength);
 
 #if WITH_DEV_AUTOMATION_TESTS
+	const UNiagaraComponent* DebugFindWindow(FName EventId, int32 Serial) const;
 	int32 DebugHitEventCount = 0;
 	FName DebugLastHitEventId;
 	FTransform DebugLastHitTransform = FTransform::Identity;
@@ -52,10 +57,10 @@ private:
 	{
 		FGameplayTag ActionTag;
 		int32 ActionSerial = INDEX_NONE;
-		TObjectPtr<const UAnimSequenceBase> SourceAnimation = nullptr;
+		TWeakObjectPtr<const UAnimSequenceBase> SourceAnimation;
 		uint32 NotifyInstanceId = 0;
 		FName EventId;
-		TObjectPtr<UNiagaraComponent> Component = nullptr;
+		TWeakObjectPtr<UNiagaraComponent> Component;
 		bool bAllowTail = true;
 	};
 

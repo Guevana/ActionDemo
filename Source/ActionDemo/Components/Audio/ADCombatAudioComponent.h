@@ -23,7 +23,7 @@ class ACTIONDEMO_API UADCombatAudioComponent : public UActorComponent
 public:
 	UADCombatAudioComponent();
 
-	/** 播放攻击瞬态音；缺失 Profile、缺失事件或无音频变体时安全跳过并写 LogActionDemoAudio 警告。 */
+	/** 播放攻击瞬态音。缺失配置或来源过期时跳过，不消费变体。 */
 	void PlayNotifyEvent(FName EventId, const UAnimSequenceBase* SourceAnimation);
 
 	/** 防御成功的条件化表现入口。 */
@@ -39,12 +39,15 @@ public:
 	/** 按事件配置解析本次播放的音量与音调随机值。 */
 	static void ResolveVolumeAndPitch(const FADCombatAudioEvent& Event, float& OutVolume, float& OutPitch);
 
+	/** 查阅该角色在指定 Profile 和事件上的播放历史，尚未提交过播放时为 INDEX_NONE。 */
+	int32 GetLastSelectedVariantIndex(const UADCombatAudioProfile* Profile, FName EventId) const;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	/** 统一播放入口：根据事件配置选择 2D/Attached/AtLocation 播放。 */
-	void PlayCombatSound(const UADCombatAudioProfile* Profile, const FADCombatAudioEvent& Event, const FVector& Location);
+	/** 返回是否向引擎提交播放请求，实际出声还取决于音频设备和并发限制。 */
+	bool PlayCombatSound(const UADCombatAudioProfile* Profile, const FADCombatAudioEvent& Event, const FVector& Location);
 
 	/** 绑定真实命中事件。 */
 	UFUNCTION()

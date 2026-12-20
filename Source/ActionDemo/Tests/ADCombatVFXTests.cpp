@@ -10,6 +10,8 @@
 #include "Misc/ScopeExit.h"
 #include "NiagaraSystem.h"
 #include "Character/Base/ADCharacterBase.h"
+#include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VFX/ADCombatVFXComponent.h"
@@ -43,6 +45,13 @@ bool FADCombatVFXProfileValidationTest::RunTest(const FString& Parameters)
 	Event.EventId=TEXT("Valid.Window"); Event.EventKind=EADCombatVFXEventKind::Window; Event.NiagaraSystem=NewObject<UNiagaraSystem>(); Event.SpawnMode=EADCombatVFXSpawnMode::Attached; Event.AttachSocketName=TEXT("Weapon_r");
 	FDataValidationContext ValidContext;
 	TestEqual(TEXT("合法事件应通过验证"),Profile->IsDataValid(ValidContext),EDataValidationResult::Valid);
+
+	Event.SpawnMode = EADCombatVFXSpawnMode::AtCharacterFeet;
+	FDataValidationContext FeetSocketContext;
+	TestEqual(TEXT("脚下快照不能保留无效的 Socket"), Profile->IsDataValid(FeetSocketContext), EDataValidationResult::Invalid);
+	Event.AttachSocketName = NAME_None;
+	FDataValidationContext FeetContext;
+	TestEqual(TEXT("脚下快照不依赖 Socket"), Profile->IsDataValid(FeetContext), EDataValidationResult::Valid);
 
 	FADCombatVFXEvent Duplicate=Event; Profile->Events.Add(Duplicate);
 	FDataValidationContext DuplicateContext;
@@ -85,6 +94,30 @@ bool FADCombatVFXAttachComponentResolutionTest::RunTest(const FString& Parameter
 	if(!TestNotNull(TEXT("应能生成测试角色"),Character)) return false;
 	Character->DispatchBeginPlay();
 
+	Character->SetActorTransform(FTransform(FRotator(0, 90, 0), FVector(40, 35, 182), FVector(1.5)));
+	FADCombatVFXEvent Ground;
+	Ground.RelativeLocation = FVector(8, 0, 2);
+	Ground.SpawnMode = EADCombatVFXSpawnMode::AtCharacterLocation;
+	const FTransform Center = UADCombatVFXComponent::BuildCharacterTransform(Ground, *Character);
+	TestTrue(TEXT("中心快照保留角色旋转和缩放"), Center.GetLocation().Equals(FVector(40, 47, 185)));
+	Ground.SpawnMode = EADCombatVFXSpawnMode::AtCharacterFeet;
+	const FVector Feet = Center.GetLocation() - FVector::UpVector * Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	TestTrue(TEXT("贴花在缩放后胶囊底部应用一次相对变换"), UADCombatVFXComponent::BuildCharacterTransform(Ground, *Character).GetLocation().Equals(Feet));
+	AActor* Floor = TestWorld->SpawnActor<AActor>();
+	auto* Box = NewObject<UBoxComponent>(Floor);
+	Floor->SetRootComponent(Box);
+	Box->SetBoxExtent(FVector(200, 200, 5));
+	Box->SetCollisionResponseToAllChannels(ECR_Block);
+	Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Box->RegisterComponent();
+	// 脚下 20 cm，已超出深度 24 cm 的贴花半径，仍在可走台阶范围内。
+	const FVector Step = Feet - FVector(0, 0, 20);
+	// 相对高度 2 cm 经缩放为 3 cm，另减去台阶盒的半高 5 cm。
+	Floor->SetActorLocation(Step - FVector(0, 0, 8));
+	TestTrue(TEXT("可行走台阶处贴地并保留相对偏移"), UADCombatVFXComponent::BuildCharacterTransform(Ground, *Character).GetLocation().Equals(Step, .1));
+	Floor->Destroy();
+	Character->SetActorTransform(FTransform::Identity);
+
 	const auto AddSocketMesh=[Character](FName ComponentName,FName SocketName,FName ComponentTag)
 	{
 		UStaticMeshComponent* Component=NewObject<UStaticMeshComponent>(Character,ComponentName);
@@ -115,10 +148,12 @@ bool FADCombatVFXAttachComponentResolutionTest::RunTest(const FString& Parameter
 	Event.SpawnMode=EADCombatVFXSpawnMode::Attached; Event.RelativeLocation=FVector::ZeroVector; Event.RelativeRotation=FRotator::ZeroRotator; Event.RelativeScale=FVector::OneVector;
 
 	UStaticMeshComponent* LeftWeapon=AddSocketMesh(TEXT("LeftWeapon"),TEXT("WeaponTip"),TEXT("VFX.LeftWeapon"));
+	AddExpectedMessagePlain(TEXT("VFX Socket 匹配到多个子网格体"), ELogVerbosity::Warning);
 	TestNull(TEXT("多个子网格体存在同名 Socket 且未定向时应拒绝"),VFX->ResolveAttachComponent(Event));
 	Event.AttachComponentTag=TEXT("VFX.LeftWeapon");
 	TestEqual(TEXT("组件 Tag 应消除同名 Socket 歧义"),VFX->ResolveAttachComponent(Event),static_cast<UMeshComponent*>(LeftWeapon));
 	Event.AttachComponentTag=TEXT("VFX.Missing");
+	AddExpectedMessagePlain(TEXT("VFX Socket 未在角色主 Mesh 或其挂载网格体中找到"), ELogVerbosity::Warning);
 	TestNull(TEXT("组件 Tag 不匹配时应安全返回空"),VFX->ResolveAttachComponent(Event));
 	return true;
 }

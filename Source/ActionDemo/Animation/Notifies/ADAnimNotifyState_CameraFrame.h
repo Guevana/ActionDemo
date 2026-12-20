@@ -19,6 +19,8 @@ class ACTIONDEMO_API UADAnimNotifyState_CameraFrame : public UAnimNotifyState
 	GENERATED_BODY()
 
 public:
+	UADAnimNotifyState_CameraFrame();
+
 	virtual FString GetNotifyName_Implementation() const override;
 
 	virtual void NotifyBegin(

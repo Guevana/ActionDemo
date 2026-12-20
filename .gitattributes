@@ -8,6 +8,7 @@
 *.uexp filter=lfs diff=lfs merge=lfs -text
 *.utoc filter=lfs diff=lfs merge=lfs -text
 *.ucas filter=lfs diff=lfs merge=lfs -text
+*.spc filter=lfs diff=lfs merge=lfs -text
 
 # Common source art and media assets
 *.fbx filter=lfs diff=lfs merge=lfs -text

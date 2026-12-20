@@ -8,28 +8,18 @@
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Combat/ADCombatProjectile.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 
 namespace
 {
-	constexpr int32 HardMaxSubsteps = 16;
-
 	TAutoConsoleVariable<int32> CVarADHitDetectionDebug(
 		TEXT("ad.HitDetection.Debug"),
 		0,
 		TEXT("0=off, 1=current hit volumes, 2=full sampled path and confirmed hits"),
 		ECVF_Cheat);
-
-	FTransform InterpolateTransform(const FTransform& Start, const FTransform& End, const float Alpha)
-	{
-		FTransform Result;
-		Result.SetLocation(FMath::Lerp(Start.GetLocation(), End.GetLocation(), Alpha));
-		Result.SetRotation(FQuat::Slerp(Start.GetRotation(), End.GetRotation(), Alpha).GetNormalized());
-		Result.SetScale3D(FMath::Lerp(Start.GetScale3D(), End.GetScale3D(), Alpha));
-		return Result;
-	}
 }
 
 UADHitDetectionComponent::UADHitDetectionComponent()
@@ -41,17 +31,19 @@ void UADHitDetectionComponent::BeginHitWindow(
 	const int32 NotifyInstanceID,
 	UAnimSequenceBase* SourceAnimation,
 	UADHitDetectionProfile* Profile,
-	USkeletalMeshComponent* SourceMeshComp, UAnimNotifyState* Notify)
+	USkeletalMeshComponent* SourceMeshComp,
+	UAnimNotifyState* Notify)
 {
-	if (NotifyInstanceID == INDEX_NONE || Profile == nullptr || SourceMeshComp == nullptr)
+	if (NotifyInstanceID == INDEX_NONE || !Notify || !Profile || !SourceMeshComp)
 	{
-		UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] Hit window skipped: invalid notify id, profile, or source mesh."));
+		UE_LOG(LogActionDemo, Warning, TEXT("[ActionDemo] Hit window skipped: invalid notify, id, profile, or source mesh."));
 		return;
 	}
 
 	AADCharacterBase* OwnerCharacter = GetOwnerCharacter();
 	UADCombatComponent* CombatComponent = OwnerCharacter != nullptr ? OwnerCharacter->GetCombatComponent() : nullptr;
-	if (OwnerCharacter == nullptr || OwnerCharacter->IsDead() || CombatComponent == nullptr)
+	if (OwnerCharacter == nullptr || OwnerCharacter->IsDead() || CombatComponent == nullptr
+		|| SourceMeshComp != OwnerCharacter->GetMesh() || !CombatComponent->IsCurrentActionAnimation(SourceAnimation))
 	{
 		return;
 	}
@@ -72,13 +64,23 @@ void UADHitDetectionComponent::BeginHitWindow(
 	// 命中强度与音频 Profile 一样在窗口开始时冻结，迟到的投射物命中只会消费快照。
 	SourceContext.ImpactStrength = Profile->ImpactStrength;
 
-	EndHitWindowInternal(NotifyInstanceID);
+	// 同一通知重复 Begin 不得重建窗口而丢失命中去重或新的防御身份。
+	if (ActiveWindows.Contains(NotifyInstanceID))
+	{
+		return;
+	}
+	const FADHitWindowIdentity Identity = OwnerCharacter->GetAttackPredictionComponent()->BeginWindow(Notify, SourceContext.SourceActionSerial);
+	if (!Identity.IsValid())
+	{
+		return;
+	}
+
 	FActiveHitWindow& Window = ActiveWindows.Add(NotifyInstanceID);
 	Window.SourceAnimation = SourceAnimation;
 	Window.Profile = Profile;
 	Window.SourceMeshComponent = SourceMeshComp;
 	Window.SourceContext = SourceContext;
-	Window.Identity = OwnerCharacter->GetAttackPredictionComponent()->BeginWindow(Notify, SourceContext.SourceActionSerial);
+	Window.Identity = Identity;
 
 	UE_LOG(
 		LogActionDemo,
@@ -100,10 +102,7 @@ void UADHitDetectionComponent::BeginHitWindow(
 	{
 		InitializeVolumeState(Window, VolumeIndex);
 	}
-	for (int32 VolumeIndex = 0; VolumeIndex < Profile->Volumes.Num(); ++VolumeIndex)
-	{
-		EvaluateVolume(NotifyInstanceID, VolumeIndex);
-	}
+	EvaluateWindow(NotifyInstanceID, Window);
 }
 
 void UADHitDetectionComponent::UpdateHitWindow(
@@ -129,10 +128,7 @@ void UADHitDetectionComponent::UpdateHitWindow(
 		return;
 	}
 
-	for (int32 VolumeIndex = 0; VolumeIndex < Profile->Volumes.Num(); ++VolumeIndex)
-	{
-		EvaluateVolume(NotifyInstanceID, VolumeIndex);
-	}
+	EvaluateWindow(NotifyInstanceID, *Window);
 }
 
 void UADHitDetectionComponent::EndHitWindow(const int32 NotifyInstanceID, UAnimSequenceBase* SourceAnimation)
@@ -147,22 +143,23 @@ void UADHitDetectionComponent::EndHitWindow(const int32 NotifyInstanceID, UAnimS
 
 void UADHitDetectionComponent::ResetHitWindows()
 {
-	TArray<int32> NotifyInstanceIDs;
-	ActiveWindows.GetKeys(NotifyInstanceIDs);
-	for (const int32 NotifyInstanceID : NotifyInstanceIDs)
+	// 先交还全部窗口身份。销毁 Actor 时触发的回调可能重开同名窗口。
+	TMap<int32, FActiveHitWindow> Closing = MoveTemp(ActiveWindows);
+	for (const auto& Pair : Closing)
 	{
-		EndHitWindowInternal(NotifyInstanceID);
+		ReleaseHitWindow(Pair.Key, Pair.Value);
 	}
 }
 
 bool UADHitDetectionComponent::SubmitProjectileHit(
 	const int32 NotifyInstanceID,
+	const AADCombatProjectile& Projectile,
 	AActor* HitActor,
+	bool bFromSweep,
 	const FHitResult& HitResult)
 {
-	FActiveHitWindow* Window = ActiveWindows.Find(NotifyInstanceID);
-	if (Window == nullptr || Window->Profile.Get() == nullptr
-		|| Window->Profile->Mode != EADHitDetectionMode::WindowBoundProjectile)
+	const FActiveHitWindow* Window = ActiveWindows.Find(NotifyInstanceID);
+	if (!Window || Window->Projectile.Get() != &Projectile || !Window->HitActors.IsEmpty())
 	{
 		return false;
 	}
@@ -172,23 +169,10 @@ bool UADHitDetectionComponent::SubmitProjectileHit(
 		return false;
 	}
 
-	return ProcessHitResult(NotifyInstanceID, HitActor, HitResult);
-}
-
-int32 UADHitDetectionComponent::CalculateSamplingSubsteps(
-	const float TranslationDistance,
-	const float AngularDistanceRadians,
-	const float ShapeReach,
-	const float MaxPathError,
-	const int32 MaxSubsteps,
-	bool& bOutClamped)
-{
-	const float ApproximatePathLength = FMath::Max(0.0f, TranslationDistance)
-		+ FMath::Max(0.0f, AngularDistanceRadians) * FMath::Max(0.0f, ShapeReach);
-	const int32 RequiredSubsteps = FMath::Max(1, FMath::CeilToInt(ApproximatePathLength / FMath::Max(1.0f, MaxPathError)));
-	const int32 SafeMaxSubsteps = FMath::Clamp(MaxSubsteps, 1, HardMaxSubsteps);
-	bOutClamped = RequiredSubsteps > SafeMaxSubsteps;
-	return FMath::Min(RequiredSubsteps, SafeMaxSubsteps);
+	// 生成或瞬移时的 Overlap 没有 Sweep 数据，(0,0,0) 也可能是合法的扫掠起点。
+	const FVector Probe = bFromSweep ? FVector(HitResult.TraceStart) : Projectile.GetActorLocation();
+	return ProcessHitResult(NotifyInstanceID, HitActor, HitResult, Probe,
+		bFromSweep ? Probe : GetOwner()->GetActorLocation(), bFromSweep);
 }
 
 void UADHitDetectionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -258,12 +242,13 @@ bool UADHitDetectionComponent::InitializeVolumeState(FActiveHitWindow& Window, c
 		State.SnapshotAnchorTransform = OwnerCharacter != nullptr ? OwnerCharacter->GetActorTransform() : FTransform::Identity;
 		break;
 	case EADHitAnchorMode::LockedTargetWorldSnapshot:
-		if (Window.SourceContext.AttackTargetCharacter == nullptr || Window.SourceContext.AttackTargetCharacter->IsDead())
+		// 自由镜头挥空是合法输入。只禁用依赖目标的体积，不改变其他体积或冻结目标。
+		if (!Window.SourceContext.AttackTargetCharacter.IsValid() || Window.SourceContext.AttackTargetCharacter->IsDead())
 		{
 			State.bEnabled = false;
 			UE_LOG(
 				LogActionDemo,
-				Warning,
+				Verbose,
 				TEXT("[ActionDemo] Hit volume disabled: locked-target snapshot has no valid target. Profile=%s Volume=%d"),
 				*GetNameSafe(Profile),
 				VolumeIndex);
@@ -290,11 +275,11 @@ bool UADHitDetectionComponent::ResolveVolumeShape(
 		return false;
 	}
 
- const AADCharacterBase* OwnerCharacter = GetOwnerCharacter();
- if (!OwnerCharacter) return false;
- return FADHitGeometry::Resolve(Profile->Volumes[VolumeIndex], OwnerCharacter->GetActorTransform(),
-  Window.VolumeStates[VolumeIndex].SnapshotAnchorTransform,
-  [&](FName Name, FTransform& Transform) { return ResolveNamedMeshTransform(Window, Name, Transform); }, OutShape);
+	const AADCharacterBase* OwnerCharacter = GetOwnerCharacter();
+	if (!OwnerCharacter) return false;
+	return FADHitGeometry::Resolve(Profile->Volumes[VolumeIndex], OwnerCharacter->GetActorTransform(),
+		Window.VolumeStates[VolumeIndex].SnapshotAnchorTransform,
+		[&](FName Name, FTransform& Transform) { return ResolveNamedMeshTransform(Window, Name, Transform); }, OutShape);
 }
 
 bool UADHitDetectionComponent::ResolveNamedMeshTransform(
@@ -312,129 +297,115 @@ bool UADHitDetectionComponent::ResolveNamedMeshTransform(
 	return true;
 }
 
-void UADHitDetectionComponent::EvaluateVolume(const int32 NotifyInstanceID, const int32 VolumeIndex)
+void UADHitDetectionComponent::EvaluateWindow(const int32 NotifyInstanceID, FActiveHitWindow& Window)
 {
-	FActiveHitWindow* Window = ActiveWindows.Find(NotifyInstanceID);
-	if (Window == nullptr || !Window->VolumeStates.IsValidIndex(VolumeIndex) || Window->Profile.Get() == nullptr
-		|| !Window->Profile->Volumes.IsValidIndex(VolumeIndex))
+	// 一次采样先收集所有体积，再按体积和子步顺序提交。首个命中回调就可能重开相同 ID，
+	// 之后只能凭完整窗口身份提交，不能再访问传入的 TMap 元素。
+	const FADHitWindowIdentity Identity = Window.Identity;
+	TArray<FVolumeHit> Contacts;
+	for (int32 Index = 0; Index < Window.VolumeStates.Num(); ++Index)
 	{
-		return;
+		SweepVolume(NotifyInstanceID, Window, Index, Contacts);
 	}
 
-	FResolvedHitShape CurrentShape;
-	if (!ResolveVolumeShape(*Window, VolumeIndex, CurrentShape))
+	for (const FVolumeHit& Contact : Contacts)
 	{
-		return;
-	}
-
-	FActiveVolumeState& State = Window->VolumeStates[VolumeIndex];
-	FResolvedHitShape PreviousShape = CurrentShape;
-	if (State.bHasPreviousPose)
-	{
-		PreviousShape.Transform = State.PreviousTransform;
-		PreviousShape.HalfExtent = State.PreviousHalfExtent;
-		PreviousShape.SphereRadius = State.PreviousSphereRadius;
-		PreviousShape.CapsuleRadius = State.PreviousCapsuleRadius;
-		PreviousShape.CapsuleHalfHeight = State.PreviousCapsuleHalfHeight;
-	}
-
-	const FADHitVolumeDefinition Definition = Window->Profile->Volumes[VolumeIndex];
-	const float TranslationDistance = FVector::Distance(PreviousShape.Transform.GetLocation(), CurrentShape.Transform.GetLocation());
-	const float AngularDistance = PreviousShape.Transform.GetRotation().AngularDistance(CurrentShape.Transform.GetRotation());
-	const int32 ConfiguredMaxSubsteps = FMath::Clamp(Window->Profile->MaxSubstepsPerFrame, 1, HardMaxSubsteps);
-	bool bSamplingClamped = false;
-	const int32 SubstepCount = CalculateSamplingSubsteps(
-		TranslationDistance,
-		AngularDistance,
-		FMath::Max(GetShapeReach(Definition, PreviousShape), GetShapeReach(Definition, CurrentShape)),
-		Window->Profile->MaxPathError,
-		ConfiguredMaxSubsteps,
-		bSamplingClamped);
-
-	if (bSamplingClamped && !State.bClampWarningEmitted)
-	{
-		State.bClampWarningEmitted = true;
-		UE_LOG(
-			LogActionDemo,
-			Warning,
-			TEXT("[ActionDemo] Hit sampling clamped. Profile=%s NotifyID=%d Action=%s Serial=%d Volume=%d Required=%d Max=%d"),
-			*GetNameSafe(Window->Profile.Get()),
-			NotifyInstanceID,
-			*Window->SourceContext.SourceActionTag.ToString(),
-			Window->SourceContext.SourceActionSerial,
-			VolumeIndex,
-			FMath::CeilToInt((TranslationDistance + AngularDistance * FMath::Max(
-				GetShapeReach(Definition, PreviousShape), GetShapeReach(Definition, CurrentShape)))
-				/ FMath::Max(1.0f, Window->Profile->MaxPathError)),
-			ConfiguredMaxSubsteps);
-	}
-
-	TArray<FHitResult> HitResults;
-	for (int32 SubstepIndex = 1; SubstepIndex <= SubstepCount; ++SubstepIndex)
-	{
-		ExecuteShapeSweep(
-			NotifyInstanceID,
-			Definition,
-			PreviousShape,
-			CurrentShape,
-			SubstepIndex,
-			SubstepCount,
-			HitResults);
-	}
-
-	State.PreviousTransform = CurrentShape.Transform;
-	State.PreviousHalfExtent = CurrentShape.HalfExtent;
-	State.PreviousSphereRadius = CurrentShape.SphereRadius;
-	State.PreviousCapsuleRadius = CurrentShape.CapsuleRadius;
-	State.PreviousCapsuleHalfHeight = CurrentShape.CapsuleHalfHeight;
-	State.bHasPreviousPose = true;
-
-	for (const FHitResult& HitResult : HitResults)
-	{
-		ProcessHitResult(NotifyInstanceID, HitResult.GetActor(), HitResult);
+		const FActiveHitWindow* Current = ActiveWindows.Find(NotifyInstanceID);
+		if (!Current || Current->Identity != Identity) return;
+		ProcessHitResult(NotifyInstanceID, Contact.Hit.GetActor(), Contact.Hit, Contact.Probe, Contact.VisibilityOrigin);
 	}
 }
 
-void UADHitDetectionComponent::ExecuteShapeSweep(
+void UADHitDetectionComponent::SweepVolume(
 	const int32 NotifyInstanceID,
-	const FADHitVolumeDefinition& Definition,
-	const FResolvedHitShape& StartShape,
-	const FResolvedHitShape& EndShape,
-	const int32 SubstepIndex,
-	const int32 SubstepCount,
-	TArray<FHitResult>& OutHitResults) const
+	FActiveHitWindow& Window,
+	const int32 VolumeIndex,
+	TArray<FVolumeHit>& OutHits)
 {
-	const FActiveHitWindow* Window = ActiveWindows.Find(NotifyInstanceID);
-	UWorld* World = GetWorld();
-	AADCharacterBase* OwnerCharacter = GetOwnerCharacter();
-	if (Window == nullptr || Window->Profile.Get() == nullptr || World == nullptr || OwnerCharacter == nullptr)
+	FResolvedHitShape CurrentShape;
+	if (!ResolveVolumeShape(Window, VolumeIndex, CurrentShape))
 	{
 		return;
 	}
 
-	const float PreviousAlpha = static_cast<float>(SubstepIndex - 1) / static_cast<float>(SubstepCount);
-	const float CurrentAlpha = static_cast<float>(SubstepIndex) / static_cast<float>(SubstepCount);
-	FResolvedHitShape SegmentStart = EndShape;
-	FResolvedHitShape SegmentEnd = EndShape;
-	SegmentStart.Transform = InterpolateTransform(StartShape.Transform, EndShape.Transform, PreviousAlpha);
-	SegmentEnd.Transform = InterpolateTransform(StartShape.Transform, EndShape.Transform, CurrentAlpha);
-	SegmentEnd.HalfExtent = FMath::Lerp(StartShape.HalfExtent, EndShape.HalfExtent, CurrentAlpha);
-	SegmentEnd.SphereRadius = FMath::Lerp(StartShape.SphereRadius, EndShape.SphereRadius, CurrentAlpha);
-	SegmentEnd.CapsuleRadius = FMath::Lerp(StartShape.CapsuleRadius, EndShape.CapsuleRadius, CurrentAlpha);
-	SegmentEnd.CapsuleHalfHeight = FMath::Lerp(StartShape.CapsuleHalfHeight, EndShape.CapsuleHalfHeight, CurrentAlpha);
+	FActiveVolumeState& State = Window.VolumeStates[VolumeIndex];
+	const FResolvedHitShape& PreviousShape = State.bHasPreviousPose ? State.PreviousShape : CurrentShape;
+
+	const FADHitVolumeDefinition& Definition = Window.Profile->Volumes[VolumeIndex];
+	int32 RequiredSteps;
+	const int32 SubstepCount = FADHitGeometry::CalculateSamplingSubsteps(
+		Definition, PreviousShape, CurrentShape, *Window.Profile, RequiredSteps);
+	if (RequiredSteps > SubstepCount && !State.bClampWarningEmitted)
+	{
+		State.bClampWarningEmitted = true;
+		UE_LOG(LogActionDemo, Warning,
+			TEXT("[ActionDemo] Hit sampling clamped. Profile=%s NotifyID=%d Action=%s Serial=%d Volume=%d Required=%d Max=%d"),
+			*GetNameSafe(Window.Profile.Get()), NotifyInstanceID, *Window.SourceContext.SourceActionTag.ToString(),
+			Window.SourceContext.SourceActionSerial, VolumeIndex, RequiredSteps, SubstepCount);
+	}
+
+	// 遮挡从接触时的攻击者出发。刀刃和目标快照体积可能已经越过墙体。
+	const FVector OwnerEnd = GetOwner()->GetActorLocation();
+	const FVector OwnerStart = State.bHasPreviousPose ? State.PreviousOwnerLocation : OwnerEnd;
+	State.PreviousOwnerLocation = OwnerEnd;
+	FVector SegmentStart = PreviousShape.Transform.GetLocation();
+	FVector SegmentOwnerStart = OwnerStart;
+	for (int32 SubstepIndex = 1; SubstepIndex <= SubstepCount; ++SubstepIndex)
+	{
+		const float Alpha = static_cast<float>(SubstepIndex) / SubstepCount;
+		const FResolvedHitShape SegmentEnd = FADHitGeometry::Interpolate(PreviousShape, CurrentShape, Alpha);
+		const FVector SegmentOwnerEnd = FMath::Lerp(OwnerStart, OwnerEnd, Alpha);
+		ExecuteShapeSweep(Window, Definition, SegmentStart, SegmentEnd, SegmentOwnerStart, SegmentOwnerEnd, OutHits);
+		SegmentStart = SegmentEnd.Transform.GetLocation();
+		SegmentOwnerStart = SegmentOwnerEnd;
+	}
+
+	State.PreviousShape = CurrentShape;
+	State.bHasPreviousPose = true;
+}
+
+void UADHitDetectionComponent::ExecuteShapeSweep(
+	const FActiveHitWindow& Window,
+	const FADHitVolumeDefinition& Definition,
+	const FVector& StartLocation,
+	const FResolvedHitShape& SegmentEnd,
+	const FVector& OwnerStart,
+	const FVector& OwnerEnd,
+	TArray<FVolumeHit>& OutHitResults) const
+{
+	UWorld* World = GetWorld();
+	AADCharacterBase* OwnerCharacter = GetOwnerCharacter();
+	if (!World || !OwnerCharacter)
+	{
+		return;
+	}
 
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ADHitDetectionSweep), false, OwnerCharacter);
-	QueryParams.AddIgnoredActor(OwnerCharacter);
 	TArray<FHitResult> SegmentHits;
 	World->SweepMultiByChannel(
 		SegmentHits,
-		SegmentStart.Transform.GetLocation(),
+		StartLocation,
 		SegmentEnd.Transform.GetLocation(),
 		SegmentEnd.Transform.GetRotation(),
-		Window->Profile->TraceChannel.GetValue(),
-		MakeCollisionShape(Definition, SegmentEnd),
+		Window.Profile->TraceChannel.GetValue(),
+		FADHitGeometry::MakeShape(Definition, SegmentEnd),
 		QueryParams);
-	OutHitResults.Append(SegmentHits);
+	for (FHitResult& Hit : SegmentHits)
+	{
+		AActor* Target = Hit.GetActor();
+		if (!Target || Window.HitActors.Contains(TObjectKey<AActor>(Target)))
+		{
+			continue;
+		}
+		FVolumeHit& Contact = OutHitResults.AddDefaulted_GetRef();
+		if (Hit.bStartPenetrating)
+		{
+			Contact.Probe = FADHitGeometry::OverlapProbe(Definition.Shape, SegmentEnd,
+				StartLocation, Target->GetActorLocation());
+		}
+		Contact.VisibilityOrigin = FMath::Lerp(OwnerStart, OwnerEnd, Hit.Time);
+		Contact.Hit = MoveTemp(Hit);
+	}
 
 	const int32 DebugLevel = CVarADHitDetectionDebug.GetValueOnGameThread();
 	if (DebugLevel <= 0)
@@ -459,18 +430,9 @@ void UADHitDetectionComponent::ExecuteShapeSweep(
 	}
 	if (DebugLevel >= 2)
 	{
-		DrawDebugLine(World, SegmentStart.Transform.GetLocation(), SegmentEnd.Transform.GetLocation(), FColor::Yellow,
+		DrawDebugLine(World, StartLocation, SegmentEnd.Transform.GetLocation(), FColor::Yellow,
 			false, 0.08f, 0, 1.0f);
 	}
-}
-
-FCollisionShape UADHitDetectionComponent::MakeCollisionShape(const FADHitVolumeDefinition& Definition, const FResolvedHitShape& Shape) const
-{
- return FADHitGeometry::MakeShape(Definition, Shape);
-}
-float UADHitDetectionComponent::GetShapeReach(const FADHitVolumeDefinition& Definition, const FResolvedHitShape& Shape) const
-{
- return FADHitGeometry::Reach(Definition, Shape);
 }
 
 bool UADHitDetectionComponent::IsCandidateObstructed(
@@ -495,7 +457,10 @@ bool UADHitDetectionComponent::IsCandidateObstructed(
 bool UADHitDetectionComponent::ProcessHitResult(
 	const int32 NotifyInstanceID,
 	AActor* ExplicitHitActor,
-	const FHitResult& HitResult)
+	const FHitResult& HitResult,
+	const FVector& Probe,
+	const FVector& VisibilityOrigin,
+	bool bFromSweep)
 {
 	FActiveHitWindow* Window = ActiveWindows.Find(NotifyInstanceID);
 	AADCharacterBase* OwnerCharacter = GetOwnerCharacter();
@@ -512,10 +477,7 @@ bool UADHitDetectionComponent::ProcessHitResult(
 		return false;
 	}
 
-	const FVector QueryOrigin = HitResult.TraceStart.IsNearlyZero()
-		? OwnerCharacter->GetActorLocation()
-		: FVector(HitResult.TraceStart);
-	if (IsCandidateObstructed(*Window, TargetCharacter, QueryOrigin))
+	if (IsCandidateObstructed(*Window, TargetCharacter, VisibilityOrigin))
 	{
 		return false;
 	}
@@ -539,12 +501,27 @@ bool UADHitDetectionComponent::ProcessHitResult(
 	HitData.CombatVFXProfile = SourceContext.CombatVFXProfile;
 	HitData.ImpactStrength = SourceContext.ImpactStrength;
 	HitData.HitResult = HitResult;
-	HitData.HitLocation = HitResult.bStartPenetrating
-		? TargetCharacter->GetActorLocation()
-		: FVector(HitResult.ImpactPoint);
+	HitData.HitLocation = HitResult.ImpactPoint;
 	HitData.HitNormal = HitResult.ImpactNormal.IsNearlyZero() ? FVector::UpVector : HitResult.ImpactNormal;
+	if (!bFromSweep || HitResult.bStartPenetrating)
+	{
+		// 对非胶囊碰撞优先使用实际碰撞面的最近点。查询点在体内时返回 0，回退到解析胶囊面。
+		const UPrimitiveComponent* Body = HitResult.GetComponent();
+		const UCapsuleComponent* Capsule = TargetCharacter->GetCapsuleComponent();
+		FVector Closest;
+		if (Body && Body != Capsule && Body->GetClosestPointOnCollision(Probe, Closest, HitResult.BoneName) > UE_KINDA_SMALL_NUMBER)
+		{
+			HitData.HitLocation = Closest;
+			HitData.HitNormal = (Probe - Closest).GetSafeNormal();
+		}
+		else if (Capsule)
+		{
+			FADHitGeometry::ResolveCapsuleContact(*Capsule, Probe, OwnerCharacter->GetActorLocation(),
+				HitData.HitLocation, HitData.HitNormal);
+		}
+	}
 	HitData.HitDirection = (TargetCharacter->GetActorLocation() - OwnerCharacter->GetActorLocation()).GetSafeNormal();
-	HitData.bHitLockedTarget = SourceContext.AttackTargetCharacter == TargetCharacter;
+	HitData.bHitLockedTarget = SourceContext.AttackTargetCharacter.Get() == TargetCharacter;
 
 	UE_LOG(
 		LogActionDemo,
@@ -587,53 +564,75 @@ void UADHitDetectionComponent::SpawnWindowProjectile(const int32 NotifyInstanceI
 	}
 
 	const FTransform SpawnTransform = Profile->ProjectileSpawnOffset * SpawnAnchor;
+	const FADHitWindowIdentity Identity = Window->Identity;
 	AADCombatProjectile* Projectile = World->SpawnActorDeferred<AADCombatProjectile>(
 		Profile->ProjectileClass,
 		SpawnTransform,
 		GetOwnerCharacter(),
 		GetOwnerCharacter(),
 		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-	if (Projectile == nullptr)
+	if (!IsValid(Projectile))
 	{
 		return;
 	}
+
+	// SpawnActorDeferred 与 FinishSpawning 都可同步触发回调，不能跨回调持有 TMap 内的地址。
+	Window = ActiveWindows.Find(NotifyInstanceID);
+	if (!Window || Window->Identity != Identity || Window->Projectile.IsValid())
+	{
+		Projectile->Destroy();
+		return;
+	}
+	Window->Projectile = Projectile;
 	Projectile->InitializeProjectile(this, NotifyInstanceID, Window->SourceContext);
 	Projectile->FinishSpawning(SpawnTransform);
-	Window->Projectile = Projectile;
 }
 
 void UADHitDetectionComponent::EndHitWindowInternal(const int32 NotifyInstanceID)
 {
-	FActiveHitWindow* Window = ActiveWindows.Find(NotifyInstanceID);
-	if (Window == nullptr)
+	FActiveHitWindow Window;
+	if (ActiveWindows.RemoveAndCopyValue(NotifyInstanceID, Window))
 	{
-		return;
+		ReleaseHitWindow(NotifyInstanceID, Window);
 	}
+}
 
-	if (AADCombatProjectile* Projectile = Window->Projectile.Get())
-	{
-		Projectile->Destroy();
-	}
+void UADHitDetectionComponent::ReleaseHitWindow(int32 NotifyInstanceID, const FActiveHitWindow& Window)
+{
 	UE_LOG(
 		LogActionDemo,
 		Log,
 		TEXT("[ActionDemo] Hit window end. Profile=%s NotifyID=%d Action=%s Serial=%d"),
-		*GetNameSafe(Window->Profile.Get()), NotifyInstanceID, *Window->SourceContext.SourceActionTag.ToString(),
-		Window->SourceContext.SourceActionSerial);
-	if (auto* Character = GetOwnerCharacter()) Character->GetAttackPredictionComponent()->EndWindow(Window->Identity);
-	ActiveWindows.Remove(NotifyInstanceID);
+		*GetNameSafe(Window.Profile.Get()), NotifyInstanceID, *Window.SourceContext.SourceActionTag.ToString(),
+		Window.SourceContext.SourceActionSerial);
+	if (auto* Character = GetOwnerCharacter())
+	{
+		Character->GetAttackPredictionComponent()->EndWindow(Window.Identity);
+	}
+	if (auto* Projectile = Window.Projectile.Get())
+	{
+		Projectile->Destroy();
+	}
 }
-
 
 bool UADHitDetectionComponent::HasHitTarget(const FADHitWindowIdentity& Id, AActor* Target) const
 {
- for (const auto& Pair : ActiveWindows) if (Pair.Value.Identity == Id) return Pair.Value.HitActors.Contains(TObjectKey<AActor>(Target));
- return false;
+	for (const auto& Pair : ActiveWindows)
+	{
+		if (Pair.Value.Identity == Id) return Pair.Value.HitActors.Contains(TObjectKey<AActor>(Target));
+	}
+	return false;
 }
+
 bool UADHitDetectionComponent::GetPredictionSnapshot(const FADHitWindowIdentity& Id, int32 VolumeIndex, FTransform& Out) const
 {
- for (const auto& Pair : ActiveWindows)
-  if (Pair.Value.Identity == Id && Pair.Value.VolumeStates.IsValidIndex(VolumeIndex))
-  { Out = Pair.Value.VolumeStates[VolumeIndex].SnapshotAnchorTransform; return true; }
- return false;
+	for (const auto& Pair : ActiveWindows)
+	{
+		const FActiveHitWindow& Window = Pair.Value;
+		if (Window.Identity != Id) continue;
+		if (!Window.VolumeStates.IsValidIndex(VolumeIndex) || !Window.VolumeStates[VolumeIndex].bEnabled) return false;
+		Out = Window.VolumeStates[VolumeIndex].SnapshotAnchorTransform;
+		return true;
+	}
+	return false;
 }

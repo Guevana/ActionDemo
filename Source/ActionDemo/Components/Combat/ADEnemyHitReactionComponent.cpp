@@ -968,10 +968,10 @@ void UADEnemyHitReactionComponent::BeginArmorWindow(UAnimSequenceBase* Animation
 	auto* Anim = Enemy && Enemy->GetMesh() ? Enemy->GetMesh()->GetAnimInstance() : nullptr;
 	if (!Anim || Anim->GetCurrentActiveMontage() != Animation || Enemy->IsDead()) return;
 	const auto* Instance = Anim->GetActiveInstanceForMontage(Cast<UAnimMontage>(Animation));
-	if (!Instance || Instance->GetInstanceID() != MontageInstanceId) return;
-	const auto Combat = Enemy->GetCombatComponent()->GetCombatSnapshot();
-	if (!Combat.bHasActiveAction) return;
-	ArmorWindows.Add(NotifyInstanceId, {Combat.CurrentActionSerial, Animation});
+	if (!Instance || Instance->GetInstanceID() != MontageInstanceId || NotifyInstanceId == INDEX_NONE) return;
+	const auto* Combat = Enemy->GetCombatComponent();
+	if (!Combat || !Combat->IsCurrentActionPlayback(Animation, MontageInstanceId)) return;
+	ArmorWindows.Add(NotifyInstanceId, {Combat->GetCombatSnapshot().CurrentActionSerial, Animation});
 }
 
 void UADEnemyHitReactionComponent::EndArmorWindow(UAnimSequenceBase* Animation, int32 NotifyInstanceId)

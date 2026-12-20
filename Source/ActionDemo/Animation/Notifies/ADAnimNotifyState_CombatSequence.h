@@ -15,6 +15,8 @@ class ACTIONDEMO_API UADAnimNotifyState_CombatSequence : public UAnimNotifyState
 	GENERATED_BODY()
 
 public:
+	UADAnimNotifyState_CombatSequence();
+
 	virtual FString GetNotifyName_Implementation() const override;
 
 	virtual void NotifyBegin(

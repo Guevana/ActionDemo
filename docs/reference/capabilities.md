@@ -6,22 +6,26 @@
 |---|---|---|
 | 三段轻攻击、连段窗口与事务化预输入 | 已验收 | `DevelopMap_1` PIE；自动化测试覆盖最新意图、真实时间过期、Revision 消费与取消矩阵 |
 | Profile 驱动的 Niagara 播放与生命周期系统 | 已验收 | `DevelopMap_1` PIE；Attached、AtSocketSnapshot、AtCharacterLocation 与相对旋转调参回归；`ActionDemo.VFX` 自动化测试 |
+| 地面贴花与命中特效 | 专项验证 | `ActionDemo.VFX.Attachment.ComponentResolution` 检查 `AtCharacterFeet` 对胶囊缩放和台阶高度的处理。精英生命周期测试复核重斩与突进贴花的落点。`ActionDemo.Time.PIE.Samples` 比较四档实际生成的命中特效缩放 |
 | Feixue 普通闪避：有输入前闪、无输入后闪、攻击取消及移动/站定衔接 | 已验收 | `DevelopMap_1` PIE；`ActionDemo.AbilitySystem.DodgeMontageSelection` |
-| Profile 驱动的连续命中检测、伤害、受击硬直和死亡闭环 | 已验收 | Feixue 普通/爆发/下落攻击与 CommonMelee Profile；30/60/120 FPS、范围边界、多目标、遮挡、取消和死亡清理 PIE 回归 |
-| 锁敌、切换、朝向、移动模式与 Motion Warping | 已验收 | `DevelopMap_1` PIE |
+| Profile 驱动的连续命中检测、伤害、受击硬直和死亡闭环 | 已验收 | Feixue 普通/爆发/下落攻击与 CommonMelee Profile；30/60/120 FPS 上限、范围边界、多目标、遮挡、取消和死亡清理 PIE 回归 |
+| 锁敌、切换、朝向、移动模式与 Motion Warping | 专项验证 | `ActionDemo.Feixue.PIE.TargetSwitch` 在三名敌人之间切换，检查已出手的攻击仍锁定原目标，完整收刀后转向新目标。`DevelopMap_1` 另覆盖移动与 Motion Warping |
 | 锁敌安全区构图、玩家中心轨道旋转与 Pitch 限幅 | 已验收 | `DevelopMap_1` PIE；`CR_LockOnFraming`；`ActionDemo.Camera.LockOnFraming` |
 | Walk 相机相对锁敌移动/面向目标、Sprint 最终镜头移动/输入朝向、渐进换侧与玩家后方硬约束 | 已验收 | `DevelopMap_1` PIE；`ActionDemo.Movement.LockOnCameraRelative`、`ActionDemo.Camera.LockOnFraming` |
-| 锁敌朝向仅在无 Montage 的 Locomotion/空闲阶段生效 | 待验证 | `ActionDemo.Movement.LockOnCameraRelative`；需复验攻击收刀、闪避、跳跃 Montage 期间角色朝向不被覆盖，Montage 结束后恢复 |
+| 锁敌朝向仅在无 Montage 的 Locomotion/空闲阶段生效 | 已验收 | `ActionDemo.Movement.LockOnCameraRelative`、`ActionDemo.Feixue.PIE.Control` 覆盖收刀混出、闪避、跳跃、空攻、疾跑释放和占有恢复 |
 | 通用近战敌人感知、追击、攻击和死亡停机 | 已验收 | `CombatTestMap` PIE |
 | 动作 Serial、Notify Instance 窗口隔离、条件化取消规则与输入 Revision | 已验收 | `DevelopMap_1` PIE；`Automation RunTests ActionDemo` |
-| Feixue 攻击资产模组：爆发地面 1-6Pro、爆发空攻、爆发特殊攻与爆发空中特殊攻 | 待验证 | `Characters/Feixue/GAS/`、`IA_SpAttack`、`ST_Feixue_Combat`；需完成攻击/连段/取消/命中 PIE 回归 |
-| 攻击执行拒绝原因与 Montage/Notify 异步诊断写入 StateTree Trace | C++ 首版 | `UADCombatAbilityExecutionTypes`、`PlayCombatAbility` Task Trace 与 `LogActionDemo`；需在 Rewind Debugger/PIE 复验 |
+| Feixue 攻击、爆发地面与空战连段 | 专项验证 | `ActionDemo.Feixue.PIE.Ground`、`Aerial`、`Defense` 经 Enhanced Input 验证预输入、地面轻击续段、空中动作、资源路由及收尾。`ActionDemo.Defense.PIE` 单独验证 Hold 与 Pro 选择 |
+| 第三方 Niagara 演示地图 | 专项验证 | 冷加载恢复 29 个展示台、24 个交互区和 15 个骨骼网格 Actor。`ActionDemo.Validation.PIE.NiagaraDemo` 覆盖移动、跳跃、E/V 交互及重新占有 |
+| BaseMan 共享链路 | 专项验证 | `ActionDemo.Combat.PIE.BaseMan` 从实际 Pawn 装配进入三段轻击，回到 Idle，再覆盖窗口内闪避取消与前后闪避结束 |
+| 动作相机参数与视角锁 | 专项验证 | `ActionDemo.Feixue.PIE.Ground` 读取 `Attack04Location` 并检查角色投影。`ActionDemo.Feixue.PIE.Cinematic` 检查重叠、参数恢复、朝向与中断 |
+| 攻击拒绝与 Montage 异步诊断 | 追踪、时间轴与帧事件专项通过 | `ActionDemo.Feixue.PIE.Ground` 覆盖未授权、缺缓冲、资源不足和窗口未开。另在临时 PIE 副本中移除结束通知和技能授予，读回 `StateTreeDebugger.TaskEvent`。通过 Rewind Debugger 接口在两次故障间往返定位，核对 `ST_Feixue_Combat` 对应实例、光标时间和 `PlayCombatAbility` 展开的 `RuntimeDiagnostic`、`FailureReason` 属性与调试文本。回放专项未纳入常规自动化 |
 | CombatTestMap 基础战斗场地 | 已验收 | 地图加载、NavMesh 与三名敌人 PIE 冒烟 |
-| ActionData、InputConfig、StateTree、GameplayAbility、CharacterDefinition 资产校验规则 | C++ 首版 | DataValidation；规则见 [testing.md](testing.md) |
-| 可扩展角色机制层：Tag/Attribute/Active GE 激活条件与 Commit 成功/正常结束 GE 规则 | C++ 首版 | `ActionDemo.AbilitySystem.CharacterMechanicConditions`；完整自动化与资产链路仍需验证 |
-| Feixue 本地战斗 UI：四项机制资源与八个关键 GA 的基础机制资格只读联动 | 待验证 | `ActionDemo.AbilitySystem.AbilityAvailabilityQuery`、`ActionDemo.UI.CombatUIViewModel`；C++ 观察层已验证，WBP 尚未接线新的槽位事件，需完成接线后重跑 `DevelopMap_1` PIE |
-| Feixue 首期心念→重击→Liberation 解锁链路 | 待验证 | CommonAttack_3/CommonSkill/CommonAttack_4/SwitchAttack_Common、Feixue Definition/AbilitySet；需经蓝图编译、DataValidation 与 PIE 链路验收 |
-| Feixue Common Liberation Level Sequence 特写 | C++/资产首版 | `AM_Feixue_Burst01`、`LS_Feixue_Liberation_Common`、`ActionDemo.Camera.CombatSequence.RuntimeRules`；需完成自由/锁敌、正常结束、取消/死亡/换 Pawn 与连续释放 PIE 验收 |
+| ActionData、InputConfig、StateTree、GameplayAbility、CharacterDefinition 校验 | 专项验证 | DataValidation 和负例测试。各类资产的规则见 [testing.md](testing.md) |
+| 角色机制条件和成功规则 | 专项验证 | `ActionDemo.AbilitySystem.CharacterMechanicConditions` 检查 Tag、Attribute、持续 GE 和激活条件。飞雪 PIE 覆盖资源结算、动作取消与解锁 |
+| Feixue 本地战斗 UI | 数据链已验证 | `ActionDemo.AbilitySystem.AbilityAvailabilityQuery`、`ActionDemo.UI.CombatUIViewModel`、`ActionDemo.Feixue.PIE` 覆盖四项资源、八个 GA 的只读资格、换 Pawn 与特写。`WBP_Feixue_CombatHUD` 已接入属性、技能和输入事件，普通与爆发形态使用不同资源条 |
+| Feixue 心念、重击与 Liberation 解锁 | 专项验证 | `ActionDemo.Feixue.PIE.Ground` 验证资源不足、技能与三段连击积累、重击消耗、正常结束解锁和切换 |
+| Feixue 两套 Liberation 特写 | 专项验证 | `AM_Feixue_Burst01` 对应 `LS_Feixue_Common_NoRole`，`AM_Feixue_Burst02` 对应 `LS_Feixue_Burst`。`ActionDemo.Feixue.PIE.Ground` 覆盖正常返回与取消重试，`ActionDemo.Feixue.PIE.Cinematic` 覆盖入爆发的四向坐标、锁敌、换 Pawn 和死亡 |
 | Feixue Burst 寒意→SpAttack→重击能量链路 | 已验收 | BurstAttack 1–5 在 `Chill < 100` 时允许 Dodge，`Chill >= 100` 路由 SpAttack1；已完成 Chill 99/100 与动作链 PIE 验收 |
 | 分层空战 Ability、双入口空连、Jump 接入口与重力下落攻击 | 已验收 | 编辑器 PIE：Jump/上挑接入、普通空连、Landing Start 升空根运动→通知切重力，以及同高度与高台到低台落地进入 End |
 | 按住疾跑：按下加速、松开回步行速度 | 已验收 | `DevelopMap_1` PIE；`MoveSpeed` 属性驱动 `MaxWalkSpeed` |
@@ -30,6 +34,6 @@
 
 ## 命中卡肉
 
-角色局部时间组件支持确认接触后的双方独立减速、逐 HitProfile 配置、群攻窗口去重、动作取消/死亡清理、Sequence 补偿合成与暂停安全计时。无敌接触有反馈，防御抵消无反馈；单机首期不包含联网时间同步与独立物理模拟冻结。飞雪样例与验证边界见 [资产约定](assets.md) 和 [测试与校验](testing.md)。初始参数可供调试，不代表全部攻击已完成手感验收。
+角色局部时间组件支持确认接触后的双方独立减速、逐 HitProfile 配置、群攻窗口去重、动作取消/死亡清理、Sequence 补偿合成与暂停安全计时。无敌接触有反馈，防御抵消无反馈；单机首期不包含联网时间同步与独立物理模拟冻结。飞雪样例与验证边界见 [资产约定](assets.md) 和 [测试与校验](testing.md)。飞雪的 17 个命中配置已分档，实机手感和声音辨识度仍待人工体验。
 
-EliteSwordsman 已接入独立 StateTree、五招、霸体局部反馈及防御时间奖励，57 个独立资产通过新进程校验。真实 RHI 生命周期与三分钟自主对战已有通过记录，整套攻防闭环仍待 [路线图](../plans/roadmap.md) 中的防御和视觉验收，不能沿用 CommonMelee 或先前卡肉测试的结论。
+EliteSwordsman 的五招在 `ActionDemo.Enemy.Elite.PIE` 中按 30、60、120 FPS 上限检查攻击生命周期、逐刀防御、障碍物、背后与高差。每档在各招的选招距离内逐刀检查 8 个窗口的实际接触、表面位置和刀刃姿态偏差。霸体反馈对照使用相同动作时刻的两名敌人，同时采样头部和刀刃。重斩地环和突进冰纹已在渲染帧中确认可见。不同设备上的帧率和实战辨识度见[路线图](../plans/roadmap.md)。

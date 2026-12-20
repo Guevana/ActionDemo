@@ -15,6 +15,8 @@
 #include "AbilitySystem/Data/ADCombatActionData.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/ActiveMontageInstanceScope.h"
+#include "Animation/AnimNotifyQueue.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -25,6 +27,8 @@
 #include "Animation/Notifies/ADAnimNotify_CombatAudio.h"
 #include "GameplayTagContainer.h"
 #include "Misc/ScopeExit.h"
+#include "Sound/SoundBase.h"
+#include "Sound/SoundAttenuation.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FADCombatAudioVariantSelectionTest,
@@ -39,6 +43,12 @@ bool FADCombatAudioVariantSelectionTest::RunTest(const FString& Parameters)
 
 	TestTrue(TEXT("单变体应选择成功"), UADCombatAudioProfile::SelectVariantIndex(1, INDEX_NONE, OutIndex));
 	TestEqual(TEXT("单变体应返回 0"), OutIndex, 0);
+
+	for (int32 LastIndex : {0, 1})
+	{
+		TestTrue(TEXT("双变体选择成功"), UADCombatAudioProfile::SelectVariantIndex(2, LastIndex, OutIndex));
+		TestEqual(TEXT("双变体应只剩未使用的下标"), OutIndex, 1 - LastIndex);
+	}
 
 	// 多变体：多次随机都不应返回上一次选中的下标。
 	for (int32 VariantCount = 2; VariantCount <= 6; ++VariantCount)
@@ -158,6 +168,9 @@ bool FADCombatAudioMissingConfigurationSafeFailureTest::RunTest(const FString& P
 	int32 OutIndex = INDEX_NONE;
 	TestFalse(TEXT("空变体列表应选择失败"), UADCombatAudioProfile::SelectVariantIndex(NoVariants.Variants.Num(), INDEX_NONE, OutIndex));
 
+	UADCombatAudioComponent* UnownedAudio = NewObject<UADCombatAudioComponent>();
+	UnownedAudio->PlayDefenseSuccess(EmptyProfile, NoVariants.EventId);
+	TestEqual(TEXT("无 Owner 不应提交播放"), UnownedAudio->DebugLastVariantIndex, INDEX_NONE);
 	return true;
 }
 
@@ -256,8 +269,13 @@ bool FADCombatAudioCoverageTest::RunTest(const FString& Parameters)
 		}
 
 		// 登记真实动作上下文后，Montage 播放中调用通知；形态切换应触发起手音与挥击音。
-		CombatComponent->NotifyActionStartedWithContext(CDO->AbilityTag, AbilityClass, Target);
+		const int32 Serial = CombatComponent->NotifyActionStartedWithContext(CDO->AbilityTag, AbilityClass, Target);
 		AnimInstance->Montage_Play(Montage, 1.0f);
+		const auto* Instance = AnimInstance->GetActiveInstanceForMontage(Montage);
+		if (!TestNotNull(TEXT("音效测试需启动对应的 Montage 实例"), Instance)) continue;
+		CombatComponent->RegisterActionMontageInstance(Serial, Instance->GetInstanceID());
+		FAnimNotifyEventReference Reference;
+		Reference.AddContextData<UE::Anim::FAnimNotifyMontageInstanceContext>(Instance->GetInstanceID());
 
 		TArray<FName> FiredEvents;
 		for (const FAnimNotifyEvent& NotifyEvent : Montage->Notifies)
@@ -265,7 +283,7 @@ bool FADCombatAudioCoverageTest::RunTest(const FString& Parameters)
 			if (UADAnimNotify_CombatAudio* AudioNotify = Cast<UADAnimNotify_CombatAudio>(NotifyEvent.Notify))
 			{
 				const int32 Before = AudioComponent->DebugNotifyEventCount;
-				AudioNotify->Notify(Character->GetMesh(), Montage, FAnimNotifyEventReference());
+				AudioNotify->Notify(Character->GetMesh(), Montage, Reference);
 				if (AudioComponent->DebugNotifyEventCount > Before)
 				{
 					FiredEvents.Add(AudioComponent->DebugLastNotifyEventId);
@@ -317,8 +335,6 @@ bool FADCombatAudioCoverageTest::RunTest(const FString& Parameters)
 
 	return true;
 }
-
-#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FADCombatAudioChainTest,
@@ -424,7 +440,18 @@ bool FADCombatAudioChainTest::RunTest(const FString& Parameters)
 	// 以 Montage 播放中状态调用通知（与引擎 Montage 时机分发的同一路径），
 	// 验证当前动作/来源动画/Montage 活跃校验、Profile 解析与变体选择。
 	AnimInstance->Montage_Play(Montage1, 1.0f);
+	const auto* Instance = AnimInstance->GetActiveInstanceForMontage(Montage1);
+	if (!TestNotNull(TEXT("普攻播放实例"), Instance)) return false;
 	PlacedNotify->Notify(Mesh, Montage1, FAnimNotifyEventReference());
+	TestEqual(TEXT("无播放实例信息不得伪造音效触发"), AudioComponent->DebugNotifyEventCount, 0);
+	FAnimNotifyEventReference Reference;
+	Reference.AddContextData<UE::Anim::FAnimNotifyMontageInstanceContext>(Instance->GetInstanceID());
+	PlacedNotify->Notify(Mesh, Montage1, Reference);
+	TestEqual(TEXT("未登记的同资产播放不得借用攻击音效"), AudioComponent->DebugNotifyEventCount, 0);
+	TestEqual(TEXT("被拒绝的请求不应把首个变体记为已播放"),
+		AudioComponent->GetLastSelectedVariantIndex(Profile, PlacedNotify->EventId), INDEX_NONE);
+	CombatComponent->RegisterActionMontageInstance(Serial, Instance->GetInstanceID());
+	PlacedNotify->Notify(Mesh, Montage1, Reference);
 	TestTrue(TEXT("Montage 通知应触发瞬态音播放"), AudioComponent->DebugNotifyEventCount > 0);
 	if (AudioComponent->DebugNotifyEventCount > 0)
 	{
@@ -444,6 +471,11 @@ bool FADCombatAudioChainTest::RunTest(const FString& Parameters)
 		TestNotEqual(TEXT("同一事件连续两次不应选中同一变体"), FirstIndex, SecondIndex);
 	}
 
+	TestEqual(TEXT("同事件保留上次提交的变体"),
+		AudioComponent->GetLastSelectedVariantIndex(Profile, PlacedNotify->EventId), SecondIndex);
+	TestEqual(TEXT("其他事件首播没有历史"),
+		AudioComponent->GetLastSelectedVariantIndex(Profile, TEXT("Hit_Light")), INDEX_NONE);
+
 	// 挥空：Montage 播放后仍未发送任何命中事件，命中音计数必须保持 0。
 	TestEqual(TEXT("挥空不应产生命中音"), AudioComponent->DebugHitImpactCount, 0);
 
@@ -457,16 +489,20 @@ bool FADCombatAudioChainTest::RunTest(const FString& Parameters)
 			Cast<UADGameplayAbility_AttackBase>(Attack2Class->GetDefaultObject())->AbilityTag, Attack2Class, nullptr);
 		UADAnimNotify_CombatAudio* Probe = NewObject<UADAnimNotify_CombatAudio>();
 		Probe->EventId = TEXT("Feixue_Attack1");
-		Probe->Notify(Mesh, Montage1, FAnimNotifyEventReference());
+		Probe->Notify(Mesh, Montage1, Reference);
 		TestEqual(TEXT("旧动作 Montage 的迟到通知应被拒绝"), AudioComponent->DebugNotifyEventCount, BeforeReject);
 	}
 
 	// 预测防御：已抵消窗口不广播普通命中音。
- const int32 DefenseSerial = CombatComponent->GetCombatSnapshot().CurrentActionSerial;
- const auto DefenseWindow = Character->GetAttackPredictionComponent()->BeginWindow(NewObject<UADAnimNotifyState_HitDetection>(), DefenseSerial);
- FADDefenseResult Defense; Defense.bSucceeded = true;
- FADPredictedHit Incoming; Incoming.Source = Character; Incoming.Window = DefenseWindow; Defense.Hits.Add(Incoming);
- Target->GetDefenseComponent()->CommitDefenseResult(Defense);
+	const int32 DefenseSerial = CombatComponent->GetCombatSnapshot().CurrentActionSerial;
+	const auto DefenseWindow = Character->GetAttackPredictionComponent()->BeginWindow(NewObject<UADAnimNotifyState_HitDetection>(), DefenseSerial);
+	FADDefenseResult Defense;
+	Defense.bSucceeded = true;
+	FADPredictedHit Incoming;
+	Incoming.Source = Character;
+	Incoming.Window = DefenseWindow;
+	Defense.Hits.Add(Incoming);
+	Target->GetDefenseComponent()->CommitDefenseResult(Defense);
 	FADCombatHitEventData PerfectHit;
 	PerfectHit.InstigatorCharacter = Character;
 	PerfectHit.TargetCharacter = Target;
@@ -488,5 +524,37 @@ bool FADCombatAudioChainTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("命中音应映射 Hit_Light"), AudioComponent->DebugLastImpactEventId, FName(TEXT("Hit_Light")));
 	TestEqual(TEXT("命中强度应保持 Light"), AudioComponent->DebugLastImpactStrength, EADCombatImpactStrength::Light);
 
+	UADCombatAudioProfile* TestProfile = NewObject<UADCombatAudioProfile>();
+	FADCombatAudioEvent& Attached = TestProfile->Events.AddDefaulted_GetRef();
+	Attached.EventId = TEXT("Hit_Light");
+	Attached.PlayMode = EADCombatAudioPlayMode::Attached;
+	PerfectHit.CombatAudioProfile = TestProfile;
+	const int32 Submitted = AudioComponent->DebugHitImpactCount;
+	AudioComponent->PlayHitImpact(PerfectHit);
+	Attached.Variants.Add(nullptr);
+	AudioComponent->PlayHitImpact(PerfectHit);
+	TestEqual(TEXT("缺失变体不记作已提交"), AudioComponent->DebugHitImpactCount, Submitted);
+	TestEqual(TEXT("同名事件在其他 Profile 内仍为首次播放"),
+		AudioComponent->GetLastSelectedVariantIndex(TestProfile, Attached.EventId), INDEX_NONE);
+
+	const FADCombatAudioEvent* HitLight = Profile->FindEvent(Attached.EventId);
+	if (!TestTrue(TEXT("应有可用的命中音"), HitLight && !HitLight->Variants.IsEmpty() && HitLight->Variants[0]))
+	{
+		return false;
+	}
+	Attached.Variants[0] = HitLight->Variants[0];
+	Attached.Attenuation = HitLight->Attenuation;
+	Attached.AttachSocketName = TEXT("MissingAudioSocket");
+	AudioComponent->PlayHitImpact(PerfectHit);
+	TestEqual(TEXT("无效插槽不应退回根位置播放"), AudioComponent->DebugHitImpactCount, Submitted);
+	Attached.AttachSocketName = Mesh->GetBoneName(0);
+	TestFalse(TEXT("角色应有根骨骼"), Attached.AttachSocketName.IsNone());
+	AudioComponent->PlayHitImpact(PerfectHit);
+	TestEqual(TEXT("有效骨骼可提交挂接音"), AudioComponent->DebugHitImpactCount, Submitted + 1);
+	Attached.AttachSocketName = NAME_None;
+	AudioComponent->PlayHitImpact(PerfectHit);
+	TestEqual(TEXT("未配置插槽时可挂接到根组件"), AudioComponent->DebugHitImpactCount, Submitted + 2);
 	return true;
 }
+
+#endif // WITH_DEV_AUTOMATION_TESTS

@@ -281,7 +281,9 @@ void UADLockOnControlComponent::StartLockOnFramingRig()
 	// 相机不再写 ControlRotation；角色朝向仍由 UpdateFacingRotation 负责。
 	AADPlayerCharacter* PlayerCharacter = Cast<AADPlayerCharacter>(OwnerCharacter);
 	UCameraRigAsset* CameraRig = ResolveLockOnFramingRig();
-	if (PlayerCharacter == nullptr || PlayerCharacter->GetCameraComponent() == nullptr || CameraRig == nullptr)
+	if (PlayerCharacter == nullptr || PlayerCharacter->GetCameraComponent() == nullptr || CameraRig == nullptr
+		|| !PlayerCharacter->GetCameraComponent()->HasCameraSystem()
+		|| !PlayerCharacter->GetCameraComponent()->GetEvaluationContext().IsValid())
 	{
 		return;
 	}
@@ -307,7 +309,8 @@ void UADLockOnControlComponent::StartLockOnFramingRig()
 void UADLockOnControlComponent::StopLockOnFramingRig()
 {
 	AADPlayerCharacter* PlayerCharacter = Cast<AADPlayerCharacter>(OwnerCharacter);
-	if (PlayerCharacter != nullptr && PlayerCharacter->GetCameraComponent() != nullptr && ActiveLockOnFramingRigID.IsValid())
+	if (PlayerCharacter != nullptr && PlayerCharacter->GetCameraComponent() != nullptr
+		&& PlayerCharacter->GetCameraComponent()->HasCameraSystem() && ActiveLockOnFramingRigID.IsValid())
 	{
 		PlayerCharacter->GetCameraComponent()->StopCameraModifierRig(ActiveLockOnFramingRigID, true);
 	}

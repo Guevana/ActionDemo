@@ -1,6 +1,6 @@
 #include "Misc/AutomationTest.h"
 #if WITH_DEV_AUTOMATION_TESTS
-#include "Tests/AutomationEditorCommon.h"
+#include "Tests/ADCombatPIECommands.h"
 #include "Editor.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
@@ -60,7 +60,7 @@ namespace
 				if (bPrepared)
 				{
 					// 先让风格事件和落地事实进入 StateTree，再模拟玩家的下一次输入。
-					if (!bIdle || FPlatformTime::Seconds() < PreparedAt + 1.0 || !ASC->HasMatchingGameplayTag(FGameplayTag::RequestGameplayTag(TEXT("State.OnGround")))) return false;
+					if (!bIdle || World->GetTimeSeconds() < PreparedAt + 1.0 || !ASC->HasMatchingGameplayTag(FGameplayTag::RequestGameplayTag(TEXT("State.OnGround")))) return false;
 					SendTrigger(); Advance(); return false;
 				}
 				for (TActorIterator<AADEnemyCharacter> It(World); It; ++It)
@@ -81,7 +81,7 @@ namespace
 				ASC->SetNumericAttributeBase(UADFeixueAttributeSet::GetHeavyPowerAttribute(), 0);
 				// 夹具直接改 GE，跳过了正常切换攻击的完成事件；重选一次再发送玩家输入。
 				Player->GetCombatStateTreeComponent()->RestartLogic();
-				bPrepared = true; PreparedAt = FPlatformTime::Seconds(); return false;
+				bPrepared = true; PreparedAt = World->GetTimeSeconds(); return false;
 			}
 			if (Phase == 1)
 			{
@@ -150,9 +150,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FADDefensePIETest, "ActionDemo.Defense.PIE", EA
 bool FADDefensePIETest::RunTest(const FString& Parameters)
 {
 	ADD_LATENT_AUTOMATION_COMMAND(FEditorLoadMap(TEXT("/Game/ActionDemo/Maps/DevelopMap_1")));
-	ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitForEditorNavMeshBuildCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FADStartCombatPIECommand());
 	AddCommand(new FDefensePIEScenario(this));
-	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	AddCommand(new FADFinishPIECommand(this));
 	return true;
 }
 #endif

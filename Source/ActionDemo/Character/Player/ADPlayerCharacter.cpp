@@ -8,6 +8,7 @@
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Components/StateTreeComponent.h"
 #include "Components/Target/ADLockOnControlComponent.h"
+#include "Components/Target/ADTargetingComponent.h"
 #include "Game/ADPlayerController.h"
 #include "GameFramework/GameplayCameraComponent.h"
 
@@ -51,10 +52,24 @@ void AADPlayerCharacter::UnPossessed()
 	if (GetAbilityQueueComponent() != nullptr)
 	{
 		GetAbilityQueueComponent()->ClearBufferedInput();
+		GetAbilityQueueComponent()->ClearHeldInputs();
+	}
+	if (GetTargetingComponent())
+	{
+		GetTargetingComponent()->ClearCurrentTarget();
+	}
+	if (CombatCameraComponent)
+	{
+		CombatCameraComponent->ResetCameraFrames();
 	}
 	if (CombatSequenceComponent != nullptr)
 	{
 		CombatSequenceComponent->ResetCombatSequence(false);
+	}
+	// 换 Pawn 后旧角色不再接收松手或取消，不能继续持有攻击、按住技能和加速效果。
+	if (auto* ASC = GetADAbilitySystemComponent())
+	{
+		ASC->CancelAllAbilities();
 	}
 	Super::UnPossessed();
 }
@@ -64,6 +79,10 @@ void AADPlayerCharacter::HandleDeath_Implementation()
 	if (CombatSequenceComponent != nullptr)
 	{
 		CombatSequenceComponent->ResetCombatSequence(true);
+	}
+	if (CombatCameraComponent)
+	{
+		CombatCameraComponent->ResetCameraFrames();
 	}
 	Super::HandleDeath_Implementation();
 }

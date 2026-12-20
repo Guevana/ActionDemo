@@ -82,7 +82,10 @@ private:
 	UFUNCTION()
 	void HandleBufferedInputChanged(FADUIBufferedInputState State);
 
+	void BindViewModel();
 	void UnbindViewModel();
+
+	bool bConstructed = false;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UADCombatUIViewModel> ViewModel;

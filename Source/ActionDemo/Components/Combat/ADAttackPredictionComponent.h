@@ -26,7 +26,8 @@ public:
 	UADAttackPredictionComponent();
 	void BeginAttack(UADAttackPredictionData* Data, int32 Serial);
 	void ResetPrediction();
-	void Query(AADCharacterBase* Target, float Horizon, TArray<FADPredictedHit>& Hits, FString& Reason) const;
+	/** 追加命中，返回实际模拟步数，便于在不改变组件状态的前提下检查查询开销。 */
+	int32 Query(AADCharacterBase* Target, float Horizon, TArray<FADPredictedHit>& Hits, FString& Reason) const;
 	FADHitWindowIdentity BeginWindow(UAnimNotifyState* Notify, int32 Serial);
 	void EndWindow(const FADHitWindowIdentity& Window);
 	bool IsWindowLive(const FADHitWindowIdentity& Window) const;

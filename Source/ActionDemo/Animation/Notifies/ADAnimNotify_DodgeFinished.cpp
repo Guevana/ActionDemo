@@ -1,11 +1,7 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+﻿#include "Animation/Notifies/ADAnimNotify_DodgeFinished.h"
 
-
-#include "Animation/Notifies/ADAnimNotify_DodgeFinished.h"
-
+#include "Animation/Notifies/ADMontageNotifySource.h"
 #include "AbilitySystemBlueprintLibrary.h"
-#include "Animation/AnimInstance.h"
-#include "Animation/AnimMontage.h"
 #include "Core/Tags/ADGameplayTags.h"
 #include "Components/SkeletalMeshComponent.h"
 
@@ -19,25 +15,16 @@ void UADAnimNotify_DodgeFinished::Notify(USkeletalMeshComponent* MeshComp, UAnim
 {
 	Super::Notify(MeshComp, Animation, EventReference);
 
-	if (MeshComp == nullptr || MeshComp->GetOwner() == nullptr)
+	if (!ADMontageNotifySource::IsCurrent(MeshComp, Animation, EventReference) || !MeshComp->GetOwner())
 	{
 		return;
-	}
-
-	UObject* EventSourceObject = Animation;
-	if (UAnimInstance* AnimInstance = MeshComp->GetAnimInstance())
-	{
-		if (UAnimMontage* ActiveMontage = AnimInstance->GetCurrentActiveMontage())
-		{
-			EventSourceObject = ActiveMontage;
-		}
 	}
 
 	FGameplayEventData EventData;
 	EventData.EventTag = ADGameplayTags::Event_Dodge_Finished;
 	EventData.Instigator = MeshComp->GetOwner();
 	EventData.Target = MeshComp->GetOwner();
-	EventData.OptionalObject = EventSourceObject;
+	EventData.OptionalObject = Animation;
 
 	UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(
 		MeshComp->GetOwner(),

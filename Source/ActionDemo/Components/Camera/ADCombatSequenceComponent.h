@@ -89,9 +89,11 @@ public:
 		int32 CallbackActionSerial);
 
 protected:
+	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	void HandleActionEnded(FGameplayTag ActionTag, int32 ActionSerial);
 	AADPlayerCharacter* GetPlayerCharacter() const;
 	bool IsActiveInstance(
 		int32 NotifyInstanceID,

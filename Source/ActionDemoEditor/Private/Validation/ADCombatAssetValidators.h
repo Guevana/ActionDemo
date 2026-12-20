@@ -64,6 +64,17 @@ protected:
 	virtual EDataValidationResult ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context) override;
 };
 
+/** 已装配战斗树的玩家必须具备 Montage 播放条件。 */
+UCLASS()
+class UADAssetValidator_PlayerCharacterBlueprint : public UEditorValidatorBase
+{
+	GENERATED_BODY()
+
+protected:
+	virtual bool CanValidateAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& InContext) const override;
+	virtual EDataValidationResult ValidateLoadedAsset_Implementation(const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context) override;
+};
+
 /** Ability 蓝图校验：按实际派生类检查 Dodge、Jump、普通空攻和下落攻击协议。 */
 UCLASS()
 class UADAssetValidator_GameplayAbilityBlueprint : public UEditorValidatorBase

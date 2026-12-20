@@ -20,17 +20,21 @@ void UADCombatUIViewModel::BindToCharacter(
 	AADPlayerCharacter* Character,
 	UADCombatUIConfigData* Config)
 {
+	// SetPawn、OnPossess 和装配完成可在同一帧通知同一个绑定。
+	if (HasSnapshot() && BoundCharacter == Character && BoundController == Controller && BoundConfig == Config
+		&& BoundAbilitySystem == Character->GetADAbilitySystemComponent())
+	{
+		return;
+	}
 	Unbind();
 	if (!IsValid(Character) || Config == nullptr)
 	{
-		OnFullSnapshotReady.Broadcast();
 		return;
 	}
 
 	UADAbilitySystemComponent* AbilitySystem = Character->GetADAbilitySystemComponent();
 	if (AbilitySystem == nullptr)
 	{
-		OnFullSnapshotReady.Broadcast();
 		return;
 	}
 
@@ -196,7 +200,7 @@ void UADCombatUIViewModel::BuildInitialSnapshots()
 	}
 
 	AbilityStates.SetNum(BoundConfig->Abilities.Num());
-	RefreshAbilityStates();
+	RefreshAbilityStates(false);
 }
 
 void UADCombatUIViewModel::BindRuntimeDelegates()
@@ -294,7 +298,7 @@ void UADCombatUIViewModel::RefreshAttributeState(const int32 Index, const bool b
 	}
 }
 
-void UADCombatUIViewModel::RefreshAbilityStates()
+void UADCombatUIViewModel::RefreshAbilityStates(bool bBroadcastChanges)
 {
 	if (BoundConfig == nullptr)
 	{
@@ -326,7 +330,7 @@ void UADCombatUIViewModel::RefreshAbilityStates()
 
 		const bool bChanged = !AreAbilityStatesEqual(AbilityStates[Index], NewState);
 		AbilityStates[Index] = NewState;
-		if (bChanged)
+		if (bBroadcastChanges && bChanged)
 		{
 			OnAbilityStateChanged.Broadcast(NewState.ViewId, NewState);
 		}

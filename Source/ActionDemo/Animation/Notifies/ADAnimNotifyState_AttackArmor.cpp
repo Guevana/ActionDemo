@@ -1,4 +1,5 @@
 #include "Animation/Notifies/ADAnimNotifyState_AttackArmor.h"
+#include "Animation/Notifies/ADMontageNotifySource.h"
 #include "Character/Enemy/ADEnemyCharacter.h"
 #include "Components/Combat/ADEnemyHitReactionComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -13,12 +14,12 @@ void UADAnimNotifyState_AttackArmor::NotifyBegin(USkeletalMeshComponent* Mesh, U
 {
 	Super::NotifyBegin(Mesh, Animation, Duration, Ref);
 	const auto* MontageContext = Ref.GetContextData<UE::Anim::FAnimNotifyMontageInstanceContext>();
-	if (auto* Enemy = Mesh ? Cast<AADEnemyCharacter>(Mesh->GetOwner()) : nullptr; Enemy && MontageContext)
+	if (auto* Enemy = Cast<AADEnemyCharacter>(ADMontageNotifySource::ResolveCharacter(Mesh)); Enemy && MontageContext)
 		Enemy->GetEnemyHitReactionComponent()->BeginArmorWindow(Animation, Ref.GetNotifyInstanceID(), MontageContext->MontageInstanceID);
 }
 void UADAnimNotifyState_AttackArmor::NotifyEnd(USkeletalMeshComponent* Mesh, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& Ref)
 {
 	Super::NotifyEnd(Mesh, Animation, Ref);
-	if (auto* Enemy = Mesh ? Cast<AADEnemyCharacter>(Mesh->GetOwner()) : nullptr)
+	if (auto* Enemy = Cast<AADEnemyCharacter>(ADMontageNotifySource::ResolveCharacter(Mesh)))
 		Enemy->GetEnemyHitReactionComponent()->EndArmorWindow(Animation, Ref.GetNotifyInstanceID());
 }

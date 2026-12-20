@@ -9,6 +9,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/VFX/ADCombatVFXProfile.h"
 #include "Core/ADLog.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 
@@ -189,6 +190,29 @@ void UADCombatVFXComponent::ApplyUserParameters(UNiagaraComponent* Component, co
 	}
 }
 
+FTransform UADCombatVFXComponent::BuildCharacterTransform(const FADCombatVFXEvent& Event, const ACharacter& Character)
+{
+	FTransform Anchor = Character.GetActorTransform();
+	if (Event.SpawnMode == EADCombatVFXSpawnMode::AtCharacterFeet)
+	{
+		const UCharacterMovementComponent* Movement = Character.GetCharacterMovement();
+		if (Movement && Movement->UpdatedComponent)
+		{
+			FVector Feet = Movement->GetActorFeetLocation();
+			// 传送或下台阶后的第一帧，胶囊底与地面可能仍有距离。只在触发时查可行走面，
+			// 不复用上一位置的缓存。K2_FindFloor 会保留移动组件下次更新地面的请求。
+			FFindFloorResult Floor;
+			Movement->K2_FindFloor(Anchor.GetLocation(), Floor);
+			if (Floor.IsWalkableFloor())
+			{
+				Feet += Movement->GetGravityDirection() * Floor.GetDistanceToFloor();
+			}
+			Anchor.SetLocation(Feet);
+		}
+	}
+	return Event.MakeRelativeTransform() * Anchor;
+}
+
 UNiagaraComponent* UADCombatVFXComponent::SpawnEvent(const FADCombatVFXEvent& Event, const FTransform* HitTransform, bool bWindow) const
 {
 	AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner());
@@ -214,9 +238,9 @@ UNiagaraComponent* UADCombatVFXComponent::SpawnEvent(const FADCombatVFXEvent& Ev
 		SpawnedComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Event.NiagaraSystem,
 			SnapshotTransform.GetLocation(), SnapshotTransform.Rotator(), SnapshotTransform.GetScale3D(), !bWindow, false, Pool, false);
 	}
-	else if (Event.SpawnMode == EADCombatVFXSpawnMode::AtCharacterLocation)
+	else if (Event.SpawnMode == EADCombatVFXSpawnMode::AtCharacterLocation || Event.SpawnMode == EADCombatVFXSpawnMode::AtCharacterFeet)
 	{
-		const FTransform Transform = RelativeTransform * Character->GetActorTransform();
+		const FTransform Transform = BuildCharacterTransform(Event, *Character);
 		SpawnedComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Event.NiagaraSystem,
 			Transform.GetLocation(), Transform.Rotator(), Transform.GetScale3D(), !bWindow, false, Pool, false);
 	}
@@ -269,6 +293,17 @@ void UADCombatVFXComponent::PlayNotifyBurst(FName EventId, const UAnimSequenceBa
 	}
 }
 
+#if WITH_DEV_AUTOMATION_TESTS
+const UNiagaraComponent* UADCombatVFXComponent::DebugFindWindow(FName EventId, int32 Serial) const
+{
+	const FWindowInstance* Window = ActiveWindows.FindByPredicate([&](const FWindowInstance& Instance)
+	{
+		return Instance.EventId == EventId && Instance.ActionSerial == Serial && Instance.Component.IsValid();
+	});
+	return Window ? Window->Component.Get() : nullptr;
+}
+#endif
+
 void UADCombatVFXComponent::BeginNotifyWindow(FName EventId, const UAnimSequenceBase* SourceAnimation, uint32 NotifyInstanceId)
 {
 	const FADCombatVFXEvent* Event;
@@ -276,6 +311,12 @@ void UADCombatVFXComponent::BeginNotifyWindow(FName EventId, const UAnimSequence
 	int32 ActionSerial;
 	if (!ResolveNotifyEvent(EventId, SourceAnimation, Event, ActionTag, ActionSerial)
 		|| Event->EventKind != EADCombatVFXEventKind::Window)
+	{
+		return;
+	}
+
+	if (NotifyInstanceId == uint32(INDEX_NONE) || ActiveWindows.ContainsByPredicate([&](const FWindowInstance& Existing)
+		{ return Existing.NotifyInstanceId == NotifyInstanceId && Existing.ActionSerial == ActionSerial; }))
 	{
 		return;
 	}
@@ -314,7 +355,7 @@ void UADCombatVFXComponent::EndNotifyWindow(FName EventId, const UAnimSequenceBa
 
 void UADCombatVFXComponent::StopWindow(FWindowInstance& Instance)
 {
-	if (!Instance.Component)
+	if (!Instance.Component.IsValid())
 	{
 		return;
 	}
@@ -329,6 +370,7 @@ void UADCombatVFXComponent::StopWindow(FWindowInstance& Instance)
 		// Window components use ManualRelease pooling. End particles immediately, then
 		// return ownership to the pool instead of destroying a still-pooled component.
 		Instance.Component->DeactivateImmediate();
+		if (!Instance.Component.IsValid()) return;
 		if (Instance.Component->PoolingMethod == ENCPoolMethod::ManualRelease)
 			Instance.Component->ReleaseToPool();
 		else

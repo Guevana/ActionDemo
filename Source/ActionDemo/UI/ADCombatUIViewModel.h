@@ -137,6 +137,7 @@ public:
 		AADPlayerCharacter* Character,
 		UADCombatUIConfigData* Config);
 	void Unbind();
+	bool HasSnapshot() const { return BoundCharacter.IsValid() && BoundAbilitySystem.IsValid() && BoundConfig != nullptr; }
 
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|UI")
 	FADUIBufferedInputState GetBufferedInputState() const { return BufferedInputState; }
@@ -148,7 +149,7 @@ public:
 	TArray<FADUIAbilityState> GetAbilityStates() const { return AbilityStates; }
 
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|UI")
-	void RefreshAbilityStates();
+	void RefreshAbilityStates(bool bBroadcastChanges = true);
 
 	UPROPERTY(BlueprintAssignable, Category = "ActionDemo|UI")
 	FADUIAttributeStateChangedSignature OnAttributeStateChanged;

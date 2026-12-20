@@ -484,8 +484,6 @@ void AADCharacterBase::HandleDeath_Implementation()
 		}
 		AbilitySystemComponent->CancelAllAbilities();
 		AbilitySystemComponent->RemoveLooseGameplayTag(ADGameplayTags::State_Hit_React);
-		AbilitySystemComponent->RemoveLooseGameplayTag(ADGameplayTags::Window_Combo);
-		AbilitySystemComponent->RemoveLooseGameplayTag(ADGameplayTags::Window_Cancel_Action);
 	}
 
 	if (CombatComponent != nullptr)

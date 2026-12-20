@@ -118,40 +118,31 @@ AActor* UADTargetingComponent::SwitchTarget(int32 Direction)
 	TArray<AActor*> Candidates;
 	GatherTargetCandidates(Candidates);
 
+	// 锁敌安全区允许目标偏离画面中心。相对当前目标选择相邻方向，避免跳过同侧目标或反向跳转。
+	auto ScreenAngle = [&](const AActor* Actor)
+	{
+		const FVector Offset = Actor->GetActorLocation() - ViewOrigin;
+		return FMath::Atan2(FVector::DotProduct(Offset, ViewRight), FVector::DotProduct(Offset, ViewForward));
+	};
+	const double CurrentAngle = ScreenAngle(CurrentTarget);
+	const double Sign = Direction >= 0 ? 1. : -1.;
+	double BestDelta = TNumericLimits<double>::Max();
 	AActor* BestTarget = nullptr;
-	float BestSideScore = TNumericLimits<float>::Lowest();
-	const float DesiredSign = Direction >= 0 ? 1.0f : -1.0f;
-
 	for (AActor* Candidate : Candidates)
 	{
 		if (Candidate == CurrentTarget)
 		{
 			continue;
 		}
-
-		const FVector ToCandidate = (Candidate->GetActorLocation() - ViewOrigin).GetSafeNormal();
-		const float Side = FVector::DotProduct(ToCandidate, ViewRight);
-		// Side 为 0（候选在正前方）时对左右切换都可达；只跳过明确位于反方向的候选。
-		// 旧写法 FMath::Sign(Side) != FMath::Sign(DesiredSign) 会让正前方候选永远无法切换到。
-		if (Side * DesiredSign < 0.0f)
+		const double Delta = (ScreenAngle(Candidate) - CurrentAngle) * Sign;
+		if (Delta > UE_DOUBLE_SMALL_NUMBER && Delta < BestDelta)
 		{
-			continue;
-		}
-
-		const float ForwardScore = FMath::Max(0.0f, FVector::DotProduct(ToCandidate, ViewForward));
-		const float SideScore = FMath::Abs(Side) + ForwardScore;
-		if (SideScore > BestSideScore)
-		{
-			BestSideScore = SideScore;
+			BestDelta = Delta;
 			BestTarget = Candidate;
 		}
 	}
 
-	if (BestTarget == nullptr)
-	{
-		BestTarget = AcquireBestTarget();
-	}
-	else
+	if (BestTarget)
 	{
 		SetCurrentTarget(BestTarget);
 	}

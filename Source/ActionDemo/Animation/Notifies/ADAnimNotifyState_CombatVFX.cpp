@@ -1,4 +1,5 @@
 #include "Animation/Notifies/ADAnimNotifyState_CombatVFX.h"
+#include "Animation/Notifies/ADMontageNotifySource.h"
 
 #include "Character/Base/ADCharacterBase.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -6,6 +7,11 @@
 #if WITH_EDITOR
 #include "Components/VFX/ADCombatVFXPreview.h"
 #endif
+
+UADAnimNotifyState_CombatVFX::UADAnimNotifyState_CombatVFX()
+{
+	NotifyStateBehaviorFlags |= static_cast<uint8>(EAnimNotifyStateBehaviorFlags::NoMergeOnConcurrentPlay);
+}
 
 FString UADAnimNotifyState_CombatVFX::GetNotifyName_Implementation() const
 {
@@ -22,7 +28,11 @@ void UADAnimNotifyState_CombatVFX::NotifyBegin(USkeletalMeshComponent* MeshComp,
 		return;
 	}
 #endif
-	AADCharacterBase* Character = MeshComp ? Cast<AADCharacterBase>(MeshComp->GetOwner()) : nullptr;
+	if (!ADMontageNotifySource::IsCurrentAttack(MeshComp, Animation, EventReference))
+	{
+		return;
+	}
+	AADCharacterBase* Character = ADMontageNotifySource::ResolveCharacter(MeshComp);
 	if (Character && Character->GetCombatVFXComponent()) Character->GetCombatVFXComponent()->BeginNotifyWindow(EventId, Animation, EventReference.GetNotifyInstanceID());
 }
 
@@ -36,6 +46,6 @@ void UADAnimNotifyState_CombatVFX::NotifyEnd(USkeletalMeshComponent* MeshComp, U
 		return;
 	}
 #endif
-	AADCharacterBase* Character = MeshComp ? Cast<AADCharacterBase>(MeshComp->GetOwner()) : nullptr;
+	AADCharacterBase* Character = ADMontageNotifySource::ResolveCharacter(MeshComp);
 	if (Character && Character->GetCombatVFXComponent()) Character->GetCombatVFXComponent()->EndNotifyWindow(EventId, Animation, EventReference.GetNotifyInstanceID());
 }

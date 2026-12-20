@@ -1,9 +1,12 @@
 #include "Hit/ADPredictionBakingLibrary.h"
 #include "Components/Combat/ADAttackPredictionData.h"
+#include "Components/Combat/ADHitGeometry.h"
 #include "AbilitySystem/Data/ADCombatActionData.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/Skeleton.h"
+#include "AnimPose.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/SkeletalMeshSocket.h"
 #include "Animation/Notifies/ADAnimNotifyState_HitDetection.h"
 #include "UObject/SavePackage.h"
@@ -11,31 +14,61 @@
 
 namespace
 {
-	bool SampleAnchor(const UAnimSequence* Sequence, float Time, FName Name, FTransform& Out)
+	bool SampleAnchor(const FAnimPose& Pose, const USkeleton& Skeleton, FName Name, FTransform& Out)
 	{
-		const USkeleton* Skeleton = Sequence->GetSkeleton();
-		const USkeletalMeshSocket* Socket = Skeleton->FindSocket(Name);
+		const USkeletalMeshSocket* Socket = Skeleton.FindSocket(Name);
 		const FName Bone = Socket ? Socket->BoneName : Name;
-		const auto& Ref = Skeleton->GetReferenceSkeleton();
-		int32 Index = Ref.FindBoneIndex(Bone);
-		if (Index == INDEX_NONE) return false;
-		Out = Socket ? Socket->GetSocketLocalTransform() : FTransform::Identity;
-		while (Index != INDEX_NONE)
+		if (Skeleton.GetReferenceSkeleton().FindBoneIndex(Bone) == INDEX_NONE) return false;
+		const FTransform BonePose = UAnimPoseExtensions::GetBonePose(Pose, Bone, EAnimPoseSpaces::World);
+		Out = Socket ? Socket->GetSocketLocalTransform() * BonePose : BonePose;
+		return Out.IsValid();
+	}
+
+	// 120 Hz 两个样本间可能跨过高速翻腕。比较真实中点与两端插值的形状，
+	// 让缓存插值只花费路径容差的一部分，留出运行时旋转和扫掠的误差余量。
+	bool NeedsRefinement(const UADHitDetectionProfile& Profile, const FADAttackTrajectorySample& A,
+		const FADAttackTrajectorySample& Mid, const FADAttackTrajectorySample& B)
+	{
+		const double Tolerance = FMath::Max(1.f, Profile.MaxPathError) * .25;
+		for (int32 I = 0; I < Profile.Volumes.Num(); ++I)
 		{
-			FTransform Local;
-			Sequence->GetBoneTransform(Local, FSkeletonPoseBoneIndex(Index), FAnimExtractContext(Time), true);
-			// 角色位移另由 Montage 根运动推进，锚点中不能再累计同一份根位移。
-			if (Index == 0 && Sequence->bEnableRootMotion) Local = Ref.GetRefBonePose()[0];
-			Out = Out * Local; Index = Ref.GetParentIndex(Index);
+			const auto& Def = Profile.Volumes[I];
+			if (Def.AnchorMode != EADHitAnchorMode::MeshBoneOrSocketFollow && Def.AnchorMode != EADHitAnchorMode::MeshSegmentFollow) continue;
+			auto Resolve = [&](const FADAttackTrajectorySample& Sample, FADResolvedHitShape& Shape)
+			{
+				return FADHitGeometry::Resolve(Def, FTransform::Identity, FTransform::Identity, [&](FName Name, FTransform& Anchor)
+				{
+					Anchor = Name == Def.AnchorName ? Sample.Anchors[I] : Sample.SecondaryAnchors[I];
+					return true;
+				}, Shape);
+			};
+			FADResolvedHitShape Start, End, Actual;
+			if (!Resolve(A, Start) || !Resolve(B, End) || !Resolve(Mid, Actual)) return true;
+			const auto Interpolated = FADHitGeometry::Interpolate(Start, End, .5f);
+			const double Angle = Actual.Transform.GetRotation().AngularDistance(Interpolated.Transform.GetRotation());
+			const double Error = FVector::Dist(Actual.Transform.GetLocation(), Interpolated.Transform.GetLocation())
+				+ FVector::Dist(Actual.HalfExtent, Interpolated.HalfExtent)
+				+ Angle * FMath::Max(FADHitGeometry::Reach(Def, Actual), FADHitGeometry::Reach(Def, Interpolated));
+			if (Error > Tolerance) return true;
 		}
-		return true;
+		return false;
 	}
 }
+
 bool UADPredictionBakingLibrary::Bake(UADCombatActionData* Action, const FString& PackagePath, FString& Error)
 {
 	Error.Reset();
 	UAnimMontage* Montage = Action ? Action->AttackMontage.Get() : nullptr;
 	if (!Montage || Montage->SlotAnimTracks.Num() != 1) { Error = TEXT("Requires a single-slot attack Montage"); return false; }
+	// 按运行时骨架重定向和根锁定求值，不能直接拼接原始骨骼轨道。
+	// 角色在世界中的根运动由 Query 单独推进。
+	FAnimPoseEvaluationOptions Options;
+	Options.EvaluationType = EAnimDataEvalType::Compressed;
+	Options.bShouldRetarget = true;
+	Options.bExtractRootMotion = true;
+	Options.bIncorporateRootMotionIntoPose = false;
+	Options.bEvaluateCurves = false;
+	Options.OptionalSkeletalMesh = Montage->GetPreviewMesh(false);
 	TArray<FADAttackTrajectoryWindow> Windows;
 	for (const auto& Event : Montage->Notifies)
 	{
@@ -47,30 +80,61 @@ bool UADPredictionBakingLibrary::Bake(UADCombatActionData* Action, const FString
 		{ Error = TEXT("Prediction requires VolumeSet HitProfile"); return false; }
 		FADAttackTrajectoryWindow W; W.NotifyIndex = int32(&Event - Montage->Notifies.GetData()); W.Profile = Hit->HitProfile; W.Start = Event.GetTriggerTime(); W.End = Event.GetEndTriggerTime();
 		if (W.End <= W.Start) { Error = TEXT("Empty hit window"); return false; }
-		const int32 Steps = FMath::CeilToInt((W.End - W.Start) * 120.f);
-		for (int32 I = 0; I <= Steps; ++I)
+		auto Evaluate = [&](float Time, FADAttackTrajectorySample& Sample)
 		{
-			FADAttackTrajectorySample Sample;
-			Sample.Time = FMath::Min(W.End, W.Start + I / 120.f);
-			// Float rounding can make ceil(duration * 120) emit the clamped endpoint
-			// twice. Prediction requires strictly increasing sample times.
-			if (!W.Samples.IsEmpty() && Sample.Time <= W.Samples.Last().Time) continue;
+			Sample.Time = Time;
 			const auto* Segment = Montage->SlotAnimTracks[0].AnimTrack.GetSegmentAtTime(FMath::Min(Sample.Time, Montage->GetPlayLength() - KINDA_SMALL_NUMBER));
 			const auto* Sequence = Segment ? Cast<UAnimSequence>(Segment->GetAnimReference()) : nullptr;
 			if (!Sequence || Sequence->IsValidAdditive()) { Error = TEXT("Requires non-additive AnimSequence segments"); return false; }
 			const float SequenceTime = Segment->ConvertTrackPosToAnimPos(Sample.Time);
+			FAnimPose Pose;
+			UAnimPoseExtensions::GetAnimPoseAtTime(Sequence, SequenceTime, Options, Pose);
+			if (!Pose.IsValid() || !Sequence->GetSkeleton()) { Error = TEXT("Unable to evaluate attack pose"); return false; }
 			for (const auto& Def : W.Profile->Volumes)
 			{
 				FTransform A = FTransform::Identity, B = FTransform::Identity;
 				if (Def.AnchorMode == EADHitAnchorMode::MeshBoneOrSocketFollow || Def.AnchorMode == EADHitAnchorMode::MeshSegmentFollow)
 				{
-					if (!SampleAnchor(Sequence, SequenceTime, Def.AnchorName, A)
-						|| (Def.AnchorMode == EADHitAnchorMode::MeshSegmentFollow && !SampleAnchor(Sequence, SequenceTime, Def.SecondaryAnchorName, B)))
+					if (!SampleAnchor(Pose, *Sequence->GetSkeleton(), Def.AnchorName, A)
+						|| (Def.AnchorMode == EADHitAnchorMode::MeshSegmentFollow && !SampleAnchor(Pose, *Sequence->GetSkeleton(), Def.SecondaryAnchorName, B)))
 					{ Error = TEXT("Missing bone/socket; mesh-only or procedural anchors unsupported"); return false; }
 				}
 				Sample.Anchors.Add(A); Sample.SecondaryAnchors.Add(B);
 			}
-			W.Samples.Add(MoveTemp(Sample));
+			return true;
+		};
+		auto Append = [&](auto&& Self, FADAttackTrajectorySample&& End, int32 Depth) -> bool
+		{
+			if (!W.Samples.IsEmpty())
+			{
+				const float MidTime = (W.Samples.Last().Time + End.Time) * .5f;
+				if (MidTime > W.Samples.Last().Time && MidTime < End.Time)
+				{
+					FADAttackTrajectorySample Mid;
+					if (!Evaluate(MidTime, Mid)) return false;
+					if (NeedsRefinement(*W.Profile, W.Samples.Last(), Mid, End))
+					{
+						if (Depth >= 4)
+						{
+							Error = FString::Printf(TEXT("Discontinuous trajectory in %s at %.6fs"), *W.Profile->GetName(), MidTime);
+							return false;
+						}
+						if (!Self(Self, MoveTemp(Mid), Depth + 1)) return false;
+						return Self(Self, MoveTemp(End), Depth + 1);
+					}
+				}
+			}
+			W.Samples.Add(MoveTemp(End));
+			return true;
+		};
+
+		const int32 Steps = FMath::CeilToInt((W.End - W.Start) * UADAttackPredictionData::BaseSampleRate);
+		for (int32 I = 0; I <= Steps; ++I)
+		{
+			const float Time = I == Steps ? W.End : W.Start + I / UADAttackPredictionData::BaseSampleRate;
+			if (!W.Samples.IsEmpty() && Time <= W.Samples.Last().Time) continue;
+			FADAttackTrajectorySample Sample;
+			if (!Evaluate(Time, Sample) || !Append(Append, MoveTemp(Sample), 0)) return false;
 		}
 		Windows.Add(MoveTemp(W));
 	}

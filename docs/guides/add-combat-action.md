@@ -13,7 +13,7 @@
 - `AttackMontage`、`DefaultAttackDuration`（兜底时长应长于 Montage）
 - `DamageEffectClass`（默认 `UADGameplayEffect_Damage`）与 `DamageScale`
 - 攻击目标选择：需要自由镜头吸附时保留 `bAcquireNearbyTargetForWarping`，并配置正数 `NearbyTargetWarpingRadius`。它只冻结本次攻击目标，不会进入锁敌镜头；Target 名与落点偏移在第 4 步的每个 `AD MotionWarping` 通知配置。
-- **`CancelRules`：显式声明谁能取消本动作**——连段要配"下一段输入 + `Window.Combo`"；仅受动画时机约束的取消才配置 `Window.*`；受资源、形态或临时资格约束时配置 `OwnerConditions`。不配规则 = 该动作期间一切取消输入被拒绝。
+- **`CancelRules` 声明普通取消条件**。连段配置下一段输入与 `Window.Combo`，动画时机使用 `Window.*`，资源、形态与临时资格使用 `OwnerConditions`。确需全程拒绝普通取消时，保留空数组并填写编辑器字段 `NoCancelReason` 说明原因。恢复规则时清空该说明。死亡等硬中断仍按强制清理路径执行。
 - `CombatAudioProfile`：指向角色共享的 `UADCombatAudioProfile`（如飞雪的 `DA_Feixue_CombatAudio`）；Montage 内 `AD Combat Audio` 通知的 EventId 必须存在于该 Profile，缺失会在资产校验时报 Error。
 
 ## 3. 攻击 Ability（GA）

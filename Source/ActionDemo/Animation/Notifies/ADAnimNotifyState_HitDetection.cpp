@@ -1,4 +1,5 @@
 #include "Animation/Notifies/ADAnimNotifyState_HitDetection.h"
+#include "Animation/Notifies/ADMontageNotifySource.h"
 
 #include "Character/Base/ADCharacterBase.h"
 #include "Components/Combat/ADHitDetectionComponent.h"
@@ -6,6 +7,7 @@
 
 UADAnimNotifyState_HitDetection::UADAnimNotifyState_HitDetection()
 {
+	NotifyStateBehaviorFlags |= static_cast<uint8>(EAnimNotifyStateBehaviorFlags::NoMergeOnConcurrentPlay);
 }
 
 FString UADAnimNotifyState_HitDetection::GetNotifyName_Implementation() const
@@ -20,6 +22,10 @@ void UADAnimNotifyState_HitDetection::NotifyBegin(
 	const FAnimNotifyEventReference& EventReference)
 {
 	Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);
+	if (!ADMontageNotifySource::IsCurrentAttack(MeshComp, Animation, EventReference))
+	{
+		return;
+	}
 
 	if (UADHitDetectionComponent* HitDetectionComponent = FindHitDetectionComponent(MeshComp))
 	{
@@ -63,12 +69,7 @@ void UADAnimNotifyState_HitDetection::NotifyEnd(
 
 UADHitDetectionComponent* UADAnimNotifyState_HitDetection::FindHitDetectionComponent(USkeletalMeshComponent* MeshComp) const
 {
-	if (MeshComp == nullptr)
-	{
-		return nullptr;
-	}
-
-	AADCharacterBase* Character = Cast<AADCharacterBase>(MeshComp->GetOwner());
+	AADCharacterBase* Character = ADMontageNotifySource::ResolveCharacter(MeshComp);
 	if (Character == nullptr)
 	{
 		return nullptr;

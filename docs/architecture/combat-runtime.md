@@ -4,7 +4,7 @@
 
 ## 玩家输入
 
-`AADPlayerController` 从当前玩家 `CharacterDefinition` 读取 `UADInputConfigData` 并注入 MappingContext；换 Pawn 时只移除自身上一个 Definition 注入的映射和战斗绑定，再写入新配置。Move/Look 由 Controller 自身属性绑定，战斗输入统一经 `Ability_HandleConfiguredCombatInput` 按绑定的 `DispatchMode` 分发：
+`AADPlayerController` 从当前玩家 `CharacterDefinition` 读取 `UADInputConfigData` 并注入 MappingContext；换 Pawn 时只移除自身上一个 Definition 注入的映射和战斗绑定，再写入新配置。移动、视角和锁敌后的左右选取由 Controller 自身属性绑定，战斗输入统一经 `Ability_HandleConfiguredCombatInput` 按绑定的 `DispatchMode` 分发：
 
 - **BufferedStateTree**（连段类输入，如轻攻击）：写入 `AbilityQueueComponent` 的单槽最新意图（默认按单调真实时间保留 0.35s）并发送 StateTree 事件；新输入覆盖旧输入并生成新 Revision。
 - **DirectAbility**（即时输入，如 Dodge、Jump、Sprint）：立即交给 ASC；激活失败直接丢弃，不进入缓冲或窗口重试。Dodge、Jump 在按下时激活，Sprint 在按住时激活、松开时取消。
@@ -25,7 +25,7 @@ Feixue 的轻攻击与 TriggerAttack 共用左键：轻攻击在 Started 提交�
 
 `UADGameplayAbility_AttackBase` 要求配置 `ActionData`。Commit 后先冻结本次攻击目标：镜头已锁敌时优先使用镜头锁定目标；自由镜头则在 `NearbyTargetWarpingRadius` 内选择最近存活战斗目标。该查询不会写入 `TargetingComponent.CurrentTarget`，所以不会启动锁敌镜头、冻结 Look 或改变锁敌移动。Ability 将同一攻击目标随动作 Serial 登记到 `CombatComponent`，供命中窗口和 `AD MotionWarping` 通知消费；再监听 `Event.Attack.Finished` 并播 Montage。
 
-所有项目 Warp 窗口使用 `AD MotionWarping` 通知状态。通知继续由引擎 Root Motion Modifier 执行 Warp Point、旋转、动态 Target 和平移算法；通知激活时以自身 Modifier 的 `WarpTargetName` 和自身 `WarpTargetForwardOffset`、`WarpTargetRightOffset`、`WarpTargetUpOffset`，从 `CombatComponent` 当前动作冻结的目标生成 Target。因此同一 Montage 的不同窗口可以使用不同落点；若窗口重叠且需要不同落点，必须配置不同的 `WarpTargetName`。开启 `bIgnoreEnemyCollision` 时，攻击者胶囊与所有 `AADEnemyCharacter` 双向临时忽略移动 Sweep，重叠窗口按引用计数合并，动态生成敌人也会加入；既有 Ignore 关系绝不被移除。项目不执行场景落点 Sweep 或回退，场景落点与 Root Motion 位移完全保留引擎原生行为。取消、死亡和 EndPlay 都回收作用域；窗口结束立即恢复碰撞。
+所有项目 Warp 窗口使用 `AD MotionWarping` 通知状态。引擎扫描根运动时，只有当前动作已登记的主 Mesh 播放实例可以创建修饰器。通知继续由引擎 Root Motion Modifier 执行 Warp Point、旋转、动态 Target 和平移算法；通知激活时以自身 Modifier 的 `WarpTargetName` 和自身 `WarpTargetForwardOffset`、`WarpTargetRightOffset`、`WarpTargetUpOffset`，从 `CombatComponent` 当前动作冻结的目标生成 Target。因此同一 Montage 的不同窗口可以使用不同落点；若窗口重叠且需要不同落点，必须配置不同的 `WarpTargetName`。开启 `bIgnoreEnemyCollision` 时，攻击者胶囊与所有 `AADEnemyCharacter` 双向临时忽略移动 Sweep，重叠窗口按引用计数合并，动态生成敌人也会加入；既有 Ignore 关系绝不被移除。项目不执行场景落点 Sweep 或回退，场景落点与 Root Motion 位移完全保留引擎原生行为。取消、死亡和 EndPlay 都回收作用域；窗口结束立即恢复碰撞。
 
 - 正常完成：Montage 中的 `AD Attack Finished` 单帧通知发事件，Ability 校验事件来源 Montage 匹配后正常结束；收刀段可继续播放。
 - **漏配完成通知：Ability 故意保持活跃占用动作所有权**（记 Error 日志），由资产校验器在保存期拦截（见 [reference/testing.md](../reference/testing.md)）。
@@ -67,7 +67,7 @@ Burst 形态首期机制同样由 Feixue AttributeSet 与即时 GE 驱动：
 
 ### UI 只读观察
 
-本地玩家 HUD 不直接读取 AttributeSet、活动 GE 或复制 Ability 条件。`AADPlayerController` 持有 `UADCombatUIConfigData` 与 `UADCombatUIViewModel`：配置只声明需要观察的 Current/Max Attribute 和精确 ActionTag，ViewModel 从 ASC 生成快照并以属性委托、Ability/GE 事件和 0.1 秒定时补偿刷新 Widget。
+本地玩家 HUD 不直接读取 AttributeSet、活动 GE 或复制 Ability 条件。`AADPlayerController` 持有 `UADCombatUIConfigData` 与 `UADCombatUIViewModel`：配置只声明需要观察的 Current/Max Attribute 和精确 ActionTag，ViewModel 从 ASC 生成快照并以属性委托、Ability/GE 事件和 0.1 秒定时补偿刷新 Widget。首次构建与重新挂载时向槽位补发完整状态，换 Pawn 时先解绑旧快照，避免旧角色更新新 HUD。
 
 `UADAbilitySystemComponent::QueryAbilityAvailabilityByActionTag()` 是无副作用的基础机制资格入口：结果要求 GA 已授予，并依次通过完整虚函数链 `CanActivateAbility` 与 `CanCommitAbility`。公开字段使用 `bMechanicallyAvailable`，明确不包含 `ActionData.CancelRules`、StateTree 路由、空战入口/Handoff 或输入缓冲；真正执行仍走原有 ASC 执行边界。查询不得取消 Ability、修改 GE/Attribute、消费缓冲或改变动作 Serial。
 
@@ -87,11 +87,15 @@ Burst 形态首期机制同样由 Feixue AttributeSet 与即时 GE 驱动：
 
 输入或 StateTree 要激活声明了 `bRequiresActionCancelRule` 的 Ability 时，ASC 构造取消请求交给 `CombatComponent::EvaluateCancelRequest()`。组件将当前动作、窗口与经过时间复制为 `FADCombatSnapshot`，并由当前动作所有者 ASC 预先评估每条规则的 `OwnerConditions`；无效或不满足的条件都拒绝并返回 `MechanicConditionsNotMet`。随后无状态 `FADCombatCancelResolver` 按当前动作 `CancelRules` 匹配【输入/目标 Ability】→【动作时间范围】→【OwnerConditions】→【窗口开启或高优先级绕过】。通过则先取消旧攻击（可带淡出覆盖）再激活目标。取消旧攻击前，ASC 会先对目标做一次 `CanCommitAbility` 只读预检（冷却/消耗，与引擎 `CommitCheck` 同源），预检不通过即拒绝且不取消旧动作，避免"先取消、随后 Commit 失败"导致旧动作被白白取消。锁敌等不占动作所有权的 Ability 不受阻塞；受击/死亡走 `bForceCancel` 硬中断。
 
-通知窗口按"窗口标签 + 当前 Action Serial + Notify Instance ID"隔离，并校验来源动画；同一 Montage 的连续动作、同动作内重叠通知和 Reset 后迟到 NotifyEnd 都不能关闭新窗口。手工 `Begin/EndCancelWindowByTag` 使用独立引用计数，不与通知实例混用。
+战斗窗口只接受角色主 Mesh 的通知，附属网格即使转发相同的通知 ID 也不能开窗、更新或关闭窗口。通知开始时还要校验动画资产和 Montage 播放实例。攻击类通知还须匹配本次动作登记的播放 ID。`AD Attack Finished` 可在混出时到达，此时按已登记的播放 ID 验证。通知窗口按标签、Action Serial 与 Notify Instance ID 隔离，同一 ID 重复开始只记一次。结束时按已登记的来源和 ID 回收。手工 `Begin/EndCancelWindowByTag` 独立计数。`Window.Combo` 与 `Window.Cancel.Action` 从关闭变为开放时各向 ASC 增加一份引用，最后一个来源关闭或重置时只撤回本组件的一份。
 
 ## 命中到伤害
 
-`AD Hit Detection` 仍是命中有效期的唯一来源，但通知只引用 `UADHitDetectionProfile`。窗口 Begin 时，`UADHitDetectionComponent` 按 Notify Instance ID 冻结当前 `(ActionTag, Serial)`、`DamageEffectClass/DamageScale`、目标反应配置和攻击目标；攻击目标来自当前动作上下文，可能来自镜头锁敌，也可能来自自由镜头自动选敌。Profile 可选择多 Sphere/Capsule/Box 体积或窗口绑定投射物。体积可跟随 Mesh 骨骼/插槽或角色根节点，也可冻结在出招位置或攻击目标位置；组件对上一帧到当前帧的完整 Transform 按路径误差分段 Sweep，并在同一窗口内按 Actor 去重。投射物由窗口 Begin 生成；存在冻结攻击目标时先朝向该目标并使用引擎原生 Homing 持续追踪，不在飞行中重新查询后来切换的锁敌目标，没有有效目标时保持直线飞行。命中首个角色/场景、窗口 End、动作失效或死亡时销毁。
+`AD Hit Detection` 仍是命中有效期的唯一来源，但通知只引用 `UADHitDetectionProfile`。窗口 Begin 时，`UADHitDetectionComponent` 按 Notify Instance ID 冻结当前 `(ActionTag, Serial)`、`DamageEffectClass/DamageScale`、目标反应配置和攻击目标；攻击目标来自当前动作上下文，可能来自镜头锁敌，也可能来自自由镜头自动选敌。Profile 可选择多 Sphere/Capsule/Box 体积或窗口绑定投射物。体积可跟随 Mesh 骨骼/插槽或角色根节点，也可冻结在出招位置或攻击目标位置；直线平移由连续 Sweep 覆盖。旋转时先插值挂点，再用四元数球面插值旋转局部偏移，得到各子步的判定中心。步数同时考虑形状旋转、尺寸变化和偏心弧线的弦误差。预测的粗筛半径包含偏心量。运行检测与预测复用 `FADHitGeometry`，同一窗口内按 Actor 去重。视线起点插值至接触时刻的攻击者位置。投射物由窗口 Begin 生成；存在冻结攻击目标时先朝向该目标并使用引擎原生 Homing 持续追踪，不在飞行中重新查询后来切换的锁敌目标，没有有效目标时保持直线飞行。命中首个角色或场景、窗口 End、动作失效或死亡时销毁。
+
+每次采样先收集所有体积的接触并更新上一帧姿态，再按体积和子步顺序提交。提交前核对窗口的 Action Serial、通知对象和出现次数。如果首次命中的同步回调关闭窗口并重用相同的 Notify Instance ID，剩余接触随原窗口作废。
+
+攻击上下文和命中窗口通过弱引用保存攻击目标。投射物延迟生成时，在 `SpawnActorDeferred` 返回后复核上述窗口身份，通过后才登记弹体并调用 `FinishSpawning`。回报命中时同时核对弹体和通知 ID。生成时已经重叠的回调可能没有扫掠结果，此时用弹体位置求目标表面点和法线，保留原始 `FHitResult`。回收窗口时先移除登记和预测身份，再销毁弹体，防止销毁回调误关后来开启的窗口。
 
 所有候选统一构造 `FADCombatHitEventData`（包含 `SourceActionSerial`）→ `CombatComponent::HandleHitConfirmed()`；命中发生时不再读取可能已经切换的当前动作：
 
@@ -112,7 +116,9 @@ CommonMelee 的 `UADEnemyHitReactionComponent` 是受击流程唯一运行时所
 
 ## 锁敌与锁定控制
 
-`UADGA_Target_Lock` 按 `Input.LockTarget` 切换；`TargetingComponent.CurrentTarget` 是唯一目标事实（半径/视角/距离/遮挡评分）。`LockOnControlComponent` 消费目标：在无 Montage 的 Locomotion/空闲阶段做 Yaw 插值朝向，启动低 OrderKey 的 `UADLockOnFramingCameraNode` Global Modifier Rig，并在锁定 Tick 将目标 Actor 中心写入 Rig 根节点 `Target Location` 引用的 Camera Variable。节点在 Build 阶段把该变量注册为共享数据，组件首次写入时也会补注册，确保 Global Modifier 可读取它。Controller 仅在 LockOn 且角色 ASC 不持有 `State.Sprint`（普通 Walk）时使用锁定输入映射：以 `PlayerCameraManager` 最终输出镜头的水平 Forward/Right 为坐标系，近距离只从世界移动向量中剔除朝目标分量，保留横移和后退。主 AnimInstance 只要仍有 Montage 播放，攻击、闪避、跳跃等完整表现期（包括 `AD Attack Finished` 之后的收刀段与 Blend Out）都保留动画或 Ability 自身朝向，不写入锁敌 Yaw。Sprint 活跃期无论是否锁定，都以最终输出镜头而非 `ControlRotation` 计算水平 Forward/Right，且不应用锁敌贴身约束；锁定时同时停止面向目标并启用 `bOrientRotationToMovement`，让角色朝实际输入/加速度方向旋转。目标事实和 Camera Rig 始终保持运行；Montage 完全退出或松开 Sprint 后，才在满足 Locomotion 条件时恢复面向目标。
+`UADGA_Target_Lock` 通过 `Input.LockTarget` 开始或结束锁定。`TargetingComponent.CurrentTarget` 是唯一目标事实。首次锁定按半径、视角与遮挡过滤后，以方向和距离评分。锁定期间，Controller 在 `IA_SwitchTarget` 的 `Started` 事件按轴符号调用 `SwitchTarget`。组件以当前目标的镜头水平角为起点，选指定方向的相邻目标，边缘保持原目标。该输入沿用锁定能力的生命周期，独立于攻击缓冲。特写禁用移动期间忽略切换。切换只改变镜头和移动的目标，已经开始的攻击继续使用动作开始时冻结的目标。
+
+`LockOnControlComponent` 消费目标：在无 Montage 的 Locomotion/空闲阶段做 Yaw 插值朝向，启动低 OrderKey 的 `UADLockOnFramingCameraNode` Global Modifier Rig，并在锁定 Tick 将目标 Actor 中心写入 Rig 根节点 `Target Location` 引用的 Camera Variable。节点在 Build 阶段把该变量注册为共享数据，组件首次写入时也会补注册，确保 Global Modifier 可读取它。Controller 仅在 LockOn 且角色 ASC 不持有 `State.Sprint`（普通 Walk）时使用锁定输入映射：以 `PlayerCameraManager` 最终输出镜头的水平 Forward/Right 为坐标系，近距离只从世界移动向量中剔除朝目标分量，保留横移和后退。主 AnimInstance 只要仍有 Montage 播放，攻击、闪避、跳跃等完整表现期（包括 `AD Attack Finished` 之后的收刀段与 Blend Out）都保留动画或 Ability 自身朝向，不写入锁敌 Yaw。Sprint 活跃期无论是否锁定，都以最终输出镜头而非 `ControlRotation` 计算水平 Forward/Right，且不应用锁敌贴身约束；锁定时同时停止面向目标并启用 `bOrientRotationToMovement`，让角色朝实际输入/加速度方向旋转。目标事实和 Camera Rig 始终保持运行；Montage 完全退出或松开 Sprint 后，才在满足 Locomotion 条件时恢复面向目标。
 
 锁敌节点先约束镜头位于玩家背离目标的一侧，再处理屏幕安全区：镜头相对“玩家→目标”的反方向偏差超过 45° 后以最大 240°/s 渐进绕玩家追随，超过 75° 时当帧钳回硬边界；水平距离小于 50 cm 时复用最后稳定连线，避免重合点方向翻转。随后只有目标中心越出 X=30%–70% / Y=32%–68% 时才将其硬钳回最近边界，区内不回中；安全区 Yaw 也不得突破后方硬边界。镜头围绕玩家 Pawn 的 `ActorLocation` 轨道旋转，锁敌只叠加 Yaw/Pitch 而不产生 Roll；自动 Pitch 相对本次锁定起点限制为 ±20°，饱和后仍保留 Yaw。切换目标会重启 Rig 并清累计状态；解锁、目标失效、角色死亡和 EndPlay 均立即停 Rig 并清变量。锁敌 Rig 位于 Global 层且默认 `OrderKey=-100`，动作 `AD Camera Frame` 使用更高 OrderKey 时可临时覆盖构图。组件配置无效时创建等价运行时 Rig，不退回 `AimAtActor`。攻击的 Motion Warping 目标是独立的动作事实：锁敌时复用镜头目标，自由镜头时按 ActionData 半径临时选取最近目标。
 
@@ -120,27 +126,33 @@ CommonMelee 的 `UADEnemyHitReactionComponent` 是受击流程唯一运行时所
 
 ## 攻击特效表现
 
-攻击瞬态与持续拖尾的时机归 Montage：`AD Combat VFX` 触发单次 Niagara，`AD Combat VFX Window` 管理持续窗口。两者只声明 EventId，实际资产、挂接 Socket 与生成模式来自 ActionData 引用的 `UADCombatVFXProfile`；Attached 事件优先解析角色主 Mesh，未命中时搜索其挂载的网格体组件，多个同名 Socket 必须用可选 `AttachComponentTag` 消除歧义，否则拒绝生成。Profile 将相对变换拆成 `RelativeLocation`、`RelativeRotation` 与 `RelativeScale`，使编辑器直接保存 `FRotator` 欧拉角，避免调参时因 `FTransform` 四元数回转产生 180 度跳变。Attached 与 `AtSocketSnapshot` 都继承 Socket 的位置和旋转，但最终缩放只取 Profile 的 `RelativeScale`，避免武器骨骼导入缩放把 Niagara 缩小；后者只冻结通知触发帧的 Socket 世界位置和旋转，生成后不再跟随武器，适用于刀光 Mesh。战斗通知生成关闭 Niagara 的静默预剔除，后续可见性与性能仍由 Effect Type 和系统可伸缩性控制，真实生成失败统一写入 `LogActionDemo`。Profile 还可配置 Float、Int、Bool、Vector、LinearColor 与 Object 类型的 `User.*` 参数，组件在 Niagara 首次激活前写入。`UADCombatVFXComponent` 以 ActionTag、Serial、来源动画和 Notify Instance ID 隔离实例，并在动作结束、取消、死亡或 EndPlay 时回收。运行时窗口使用 ManualRelease 池化；不允许尾迹时先立即停止粒子再归还对象池，避免直接销毁仍由池持有的组件。Montage 编辑器的 `EditorPreview` 世界没有角色与 GAS 上下文，因此 Notify 改走独立的非池化预览实例：优先使用自身 `PreviewProfile`，未配置时从引用当前 Montage 的 ActionData 唯一解析 Profile，并在预览 Mesh 及其 Preview Attached Asset 中解析 Socket；PIE/Game 仍只走上述严格动作校验。Niagara 播放与生命周期系统已经 PIE 验收；当前 Profile 中的刀光事件仍是占位配置，正式资产和普攻 1–3 最终接线另行制作。
+攻击瞬态与持续拖尾的时机归 Montage：`AD Combat VFX` 触发单次 Niagara，`AD Combat VFX Window` 管理持续窗口。两者只声明 EventId，实际资产、挂接 Socket 与生成模式来自 ActionData 引用的 `UADCombatVFXProfile`；Attached 事件优先解析角色主 Mesh，未命中时搜索其挂载的网格体组件，多个同名 Socket 必须用可选 `AttachComponentTag` 消除歧义，否则拒绝生成。Profile 将相对变换拆成 `RelativeLocation`、`RelativeRotation` 与 `RelativeScale`，使编辑器直接保存 `FRotator` 欧拉角，避免调参时因 `FTransform` 四元数回转产生 180 度跳变。Attached 与 `AtSocketSnapshot` 都继承 Socket 的位置和旋转，但最终缩放只取 Profile 的 `RelativeScale`，避免武器骨骼导入缩放把 Niagara 缩小；后者只冻结通知触发帧的 Socket 世界位置和旋转，生成后不再跟随武器，适用于刀光 Mesh。
+
+`AtCharacterLocation` 使用触发帧的角色中心。`AtCharacterFeet` 在触发时通过角色移动组件查询脚下可行走面，超出台阶范围时回退到胶囊底部。两者使用角色旋转和缩放叠加 Profile 相对变换，生成后不跟随角色移动，均不接受 Socket 或组件标签。独立动画预览没有角色胶囊，以预览网格原点为脚下位置。
+
+战斗通知生成关闭 Niagara 的静默预剔除，后续可见性与性能仍由 Effect Type 和系统可伸缩性控制，真实生成失败统一写入 `LogActionDemo`。Profile 还可配置 Float、Int、Bool、Vector、LinearColor 与 Object 类型的 `User.*` 参数，组件在 Niagara 首次激活前写入。`UADCombatVFXComponent` 以 ActionTag、Serial、来源动画和 Notify Instance ID 隔离实例，并在动作结束、取消、死亡或 EndPlay 时回收。运行时窗口使用 ManualRelease 池化；不允许尾迹时先立即停止粒子再归还对象池，避免直接销毁仍由池持有的组件。Montage 编辑器的 `EditorPreview` 世界没有角色与 GAS 上下文，因此 Notify 改走独立的非池化预览实例：优先使用自身 `PreviewProfile`，未配置时从引用当前 Montage 的 ActionData 唯一解析 Profile，并在预览 Mesh 及其 Preview Attached Asset 中解析 Socket；PIE/Game 仍只走上述严格动作校验。Niagara 播放与生命周期系统已经 PIE 验收；当前 Profile 中的刀光事件仍是占位配置，正式资产和普攻 1–3 最终接线另行制作。
 
 真实命中特效复用同一 Profile 与确认命中 Payload：攻击者的 VFX Component 监听自身 `OnCombatHitConfirmed`，只消费窗口开始时冻结的 Profile 与 `ImpactStrength`，按 `Hit.Light/Medium/Heavy/Burst` 查找 `Hit + AtHitLocation` 事件。命中坐标系原点取 `HitLocation`，本地 +Z 对齐表面法线，本地 +X 优先对齐攻击方向在表面上的投影，再叠加 Profile 相对变换；实例以世界空间自动回收，不跟随受击目标。极限闪避、死亡目标、无效命中和挥空不会进入该广播。当前 Feixue Profile 尚未配置 `Hit.*` 事件，因此链路已启用但默认安全无表现。
 
-已知限制：当 HitBox Sweep 以 `bStartPenetrating` 命中时，当前 `HitLocation` 回退为目标 Actor Root，因而命中 VFX 会聚集在 Root，不代表刀刃与角色表面的真实接触部位。现阶段保留该稳定回退路径；后续由命中检测层在不改变伤害判定的前提下解析表现接触点与法线，不在 VFX Component 中推测。
+Sweep 从重叠状态开始时，命中检测层从检测体的形状、朝向及目标位置计算探测点。优先查询实际碰撞体表面，胶囊或体内退化情形使用目标胶囊轴段及半径求表面位置和外法线。探测点恰在中轴时优先朝向攻击者。结果只写 `HitLocation` 和 `HitNormal`，保留原始 `FHitResult`、伤害方向及去重语义。
 
 ## 动作相机表现
 
 连段/大招/震屏等动作期相机表现仍由 `AD Camera Frame` 通知状态提供时机，但运行态统一归 `UADCombatCameraComponent`：`NotifyBegin` 用引擎生成的 Notify Instance ID 登记窗口、以 `bForceActivate` 强制创建独立 Global Modifier Rig 实例（保留 Modifier 排序偏移与相机组件 EvaluationContext），并为可选的 `UADCameraParameterProvider` 创建独立运行实例；`NotifyTick` 每帧把角色、来源动画、Rig、DeltaTime、窗口时间/归一化进度与 `FBlueprintCameraEvaluationDataRef` 交给 Provider 动态计算；`NotifyEnd` 只停止同一实例和来源动画。相同 Rig 在旧窗口仍活跃或淡出时也可重新启动，避免 GCS 按 Rig、Context、OrderKey 判重而返回无效句柄；结束仍按实例句柄淡出。被打断旧 Montage 的迟到回调不会停止新镜头，组件也会按所有重叠窗口汇总 `bFreezeLookInput`。
 
-Provider 在 Blueprint 中对 Context 的 `CameraData` 调用对应 Rig 的 `Set Camera Rig Parameters` 节点；C++ Provider 可按 Rig 的 `FCameraObjectInterfaceParameterDefinition` 写入 `CameraData.GetResult()->VariableTable` 或 `ContextDataTable`。因此 Blendable 与 Data 参数都能消费逐帧计算值，包括目标 Actor。窗口结束且没有其他同 Rig 窗口时恢复 Rig 默认参数，避免上下文残留。UE 5.8 的公开写入目标属于 Camera Evaluation Context 而非单个 `FCameraRigInstanceID`，所以同一 Context 内同一 Rig 的并发实例会共享参数；确需并发不同值时使用独立 Evaluation Context 或自定义 Camera Node。锁敌的独立自定义节点正是后者，不能退回为单目标居中的 `AimAtActor`。
+Provider 在 Blueprint 中对 Context 的 `CameraData` 调用对应 Rig 的 `Set Camera Rig Parameters` 节点；C++ Provider 可按 Rig 的 `FCameraObjectInterfaceParameterDefinition` 写入 `CameraData.GetResult()->VariableTable` 或 `ContextDataTable`。因此 Blendable 与 Data 参数都能消费逐帧计算值，包括目标 Actor。首次调用提供者前，组件按 Rig 接口注册缺少的 Blendable 变量并应用默认值。同 Rig 写入权优先给 `OrderKey` 较大的提供者，同层交给后进入的实例。每个窗口按当前 Montage 播放位置减去通知起始时间计算进度，并限制在窗口时长内。当前提供者退出后立即按剩余实例的进度重算，全部退出后从新建的参数表恢复该 Rig 的默认值。UE 5.8 的公开写入目标属于 Camera Evaluation Context 而非单个 `FCameraRigInstanceID`，所以同一 Context 内同一 Rig 的并发实例会共享参数；确需并发不同值时使用独立 Evaluation Context 或自定义 Camera Node。锁敌的独立自定义节点正是后者，不能退回为单目标居中的 `AimAtActor`。
 
 大招特写使用独立的 `AD Combat Sequence` 通知和 `UADCombatSequenceComponent`，不经过动作 GCS Rig。组件只在本地控制玩家启动 `LevelSequencePlayer`，以通知开始点后的 Montage Position 映射 Sequence Playback Range 并手动求值；Sequence 不独立计时。实例上下文同时校验 Notify Instance ID、来源动画、ActionTag 和 ActionSerial，旧 Montage 的 Tick/End 不得停止新特写。
 
-Sequence 使用唯一的 Actor Root 坐标契约：制作原点对应玩家 Character Actor Location（胶囊中心），制作 +X 对应 Character Actor Forward。运行时瞬态 `USceneComponent` Anchor 冻结通知开始瞬间的 Actor Yaw；Spawnable CineCamera 首次求值后以 `KeepRelativeTransform` 挂到 Anchor，后续 Transform Track 直接作为局部关键帧求值。`FollowLocation` 播放期间只更新 Actor Location，不跟随之后的旋转，也不根据目标重新定向。可选 `Hero`、`Target` Binding Tag 存在时才绑定。Sequence Camera Cut 临时覆盖仍在运行的锁敌 Rig；正常结束由末尾 Camera Cut Ease Out 回战斗镜头，中断、死亡、换 Pawn 或 EndPlay 立即 Stop、Restore State 并硬切玩家 ViewTarget。特写使用独立 Look Lock，并成对管理 Move Ignore 和 Controller 的电影 HUD 隐藏理由，恢复进入前 HUD 可见性。制作步骤见 [录制战斗特写 Sequence](../guides/author-combat-sequence.md)。
+Sequence 使用唯一的 Actor Root 坐标契约：制作原点对应玩家 Character Actor Location（胶囊中心），制作 +X 对应 Character Actor Forward。运行时瞬态 `USceneComponent` Anchor 冻结通知开始瞬间的 Actor Yaw；Spawnable CineCamera 首次求值后以 `KeepRelativeTransform` 挂到 Anchor，后续 Transform Track 直接作为局部关键帧求值。`FollowLocation` 播放期间只更新 Actor Location，不跟随之后的旋转，也不根据目标重新定向。可选 `Hero`、`Target` Binding Tag 存在时才绑定。Sequence Camera Cut 临时覆盖仍在运行的锁敌 Rig；正常结束由末尾 Camera Cut Ease Out 回战斗镜头，中断、死亡、换 Pawn 或 EndPlay 立即停止并恢复状态，只有仍控制原角色时才可切回原角色的 ViewTarget。特写使用独立 Look Lock，并成对管理 Move Ignore 和 Controller 的电影 HUD 隐藏理由，恢复进入前 HUD 可见性。制作步骤见 [录制战斗特写 Sequence](../guides/author-combat-sequence.md)。
 
-Slow Motion Track 改变世界 EffectiveTimeDilation 后，组件以进入特写前基线反向补偿玩家 `CustomTimeDilation`，因此世界和敌人慢放而 Feixue Montage 与 Montage 驱动的镜头保持正常速度；退出时恢复进入前数值。当前 Common Liberation 原型使用 `LS_Feixue_Liberation_Common` 的 0–151 帧（30 fps），慢动作关键帧为 0:1.0、6:0.1、135:0.1、151:1.0，且同一 Montage 禁止与 `AD Camera Frame` 或其他 Combat Sequence 窗口重叠。
+Slow Motion Track 改变世界 EffectiveTimeDilation 时，角色时间组件合成玩家补偿，退出时释放句柄。特写期间禁止与同 Montage 的其他 Combat Sequence 或 Camera Frame 重叠。动作取消时直接监听 `OnCombatActionEnded` 回收特写，不能依赖中断后的 NotifyTick。两个形态切换的实际引用和时间见[资产表](../reference/assets.md)。
 
 ## 战斗音效
 
 战斗音效是纯表现层，遵循 [ADR-0033](../decisions/0033-combat-audio-profile-driven-dual-entry.md)：`UADCombatAudioProfile` 用 `EventId` 把战斗事件映射到原生 `SoundBase` 随机变体、播放模式（2D/Attached/AtLocation）、音量/音调随机幅度、衰减与并发。`AADCharacterBase` 默认持有 `UADCombatAudioComponent`，专用服务器不播放。
+
+每个角色按 Profile 与事件分别记录上次提交的变体，首次可选全部，之后仅在多变体时排除上次选择。Attached 有插槽名时挂到主 Mesh 的骨骼或插槽，未指定时挂到根组件。Attached 和 AtLocation 均使用事件配置的衰减。缺失变体或无效插槽不更新记录。播放计数反映向引擎提交的请求，不能证明音频设备已出声。
 
 攻击瞬态音由 `AD Combat Audio` 单帧通知驱动：通知只声明 `EventId`，播放前校验当前动作存在、来源动画等于当前动作 Montage 且该 Montage 仍活跃，被取消或切换的旧 Montage 迟到通知被静默拒绝；组件再按当前动作 `ActionData.CombatAudioProfile` 解析事件。多变体事件不连续重复同一变体；缺失 Profile 或事件安全跳过并写 `LogActionDemo` 警告。
 
@@ -156,7 +168,11 @@ Slow Motion Track 改变世界 EffectiveTimeDilation 后，组件以进入特写
 
 ## 近战预测与弹刀
 
-`UADAttackPredictionComponent` 在动作开始冻结 Serial 和生成缓存，按当前 Montage 位置、倍率、Section 后继与根运动查询未来轨迹；`UADDefenseComponent` 区分只读查询和成功启动后的抵消登记。每次查询固定目标当前胶囊位置，不模拟本次防御位移。缓存由通知、HitProfile 与 Sequence 的 120Hz 骨骼采样机械生成，数据过期或不支持时拒绝预测，不回退到距离判定。
+`UADAttackPredictionComponent` 在动作开始冻结 Serial 和生成缓存，按当前 Montage 位置、倍率、Section 后继与根运动查询未来轨迹；`UADDefenseComponent` 区分只读查询和成功启动后的抵消登记。每次查询固定防御者当前胶囊位置，不模拟本次防御位移。未开窗时按推演到的攻击者位置或动作目标位置生成快照。已开窗后读取真实体积的启用状态和快照，定位目标死亡或销毁不改变已生成的范围，后来补选目标也无法启用开窗时已禁用的体积。分段投影敌方根运动时按移动组件的碰撞设置扫掠自身胶囊，遇到阻挡时只推进到首次阻挡时间。接触视线按该时刻的来源位置另行检查。数据过期或不支持时拒绝预测，不回退到距离判定。
+
+预测查询按实际播放倍率把动画时间换算成游戏秒，以双精度累计经过的游戏时间。预测区间包含末端。查询恰好在开窗时刻结束时仍检测该位置一次，返回的接触时间不超过查询时长。浮点精度已不足以推进时间时结束模拟。只有当前 Section 没有后继，且目标在所有窗口中均已命中或错过时，才能提前结束剩余轨迹查询。
+
+预测缓存按通知与 HitProfile 以 120 Hz 为基础采样率。编辑器用 UE 的压缩动画姿态求值，应用骨架重定向和根锁定。缓存保存 Mesh 组件空间的骨骼或插槽，世界根运动只在查询时推进一次。高速区间用真实中点检查插值。如果形状偏差超过 `MaxPathError` 的四分之一，继续二分并保留中间姿态。细分四层仍超限则烘焙失败。查询按时间推进到相邻采样点，区间内部插值。开窗时序和下标必须与源 Montage 逐一对应。
 
 窗口以来源角色、Action Serial、通知对象和出现次数隔离。一次弹刀抵消预测范围内全部窗口，并只播放一次 `Defense.Parry.Success` 音效；不会打断来源，也不提供全局无敌。窗口结束、来源取消或死亡使抵消记录失效，下一次登记清除旧记录。真实检测与预测共用 `FADHitGeometry`，投射物仍走普通伤害和闪避无敌流程。
 

@@ -1,6 +1,9 @@
 #include "Animation/Notifies/ADAnimNotifyState_MotionWarping.h"
 
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Character/Base/ADCharacterBase.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Combat/ADMotionWarpingCollisionScopeComponent.h"
 #include "MotionWarpingComponent.h"
@@ -17,6 +20,18 @@ URootMotionModifier* UADAnimNotifyState_MotionWarping::AddRootMotionModifier_Imp
 	float StartTime,
 	float EndTime) const
 {
+	// Motion Warping 直接扫描正在提取根运动的 Montage，不经过 NotifyBegin 的实例上下文。
+	const auto* Character = MotionWarpingComp ? Cast<AADCharacterBase>(MotionWarpingComp->GetOwner()) : nullptr;
+	const auto* Mesh = Character ? Character->GetMesh() : nullptr;
+	const auto* Montage = Cast<UAnimMontage>(Animation);
+	const auto* Anim = Mesh ? Mesh->GetAnimInstance() : nullptr;
+	const auto* Instance = Anim && Montage ? Anim->GetActiveInstanceForMontage(Montage) : nullptr;
+	if (!Instance || Character->GetMotionWarpingComponent() != MotionWarpingComp
+		|| !Character->GetCombatComponent()->IsCurrentActionPlayback(Animation, Instance->GetInstanceID()))
+	{
+		return nullptr;
+	}
+
 	URootMotionModifier* Modifier = Super::AddRootMotionModifier_Implementation(MotionWarpingComp, Animation, StartTime, EndTime);
 	if (Modifier != nullptr)
 	{

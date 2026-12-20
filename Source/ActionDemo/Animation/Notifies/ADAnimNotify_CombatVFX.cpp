@@ -1,5 +1,6 @@
 #include "Animation/Notifies/ADAnimNotify_CombatVFX.h"
 
+#include "Animation/Notifies/ADMontageNotifySource.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/VFX/ADCombatVFXComponent.h"
@@ -22,6 +23,10 @@ void UADAnimNotify_CombatVFX::Notify(USkeletalMeshComponent* MeshComp, UAnimSequ
 		return;
 	}
 #endif
-	AADCharacterBase* Character = MeshComp ? Cast<AADCharacterBase>(MeshComp->GetOwner()) : nullptr;
+	if (!ADMontageNotifySource::IsCurrentAttack(MeshComp, Animation, EventReference))
+	{
+		return;
+	}
+	AADCharacterBase* Character = Cast<AADCharacterBase>(MeshComp->GetOwner());
 	if (Character && Character->GetCombatVFXComponent()) Character->GetCombatVFXComponent()->PlayNotifyBurst(EventId, Animation);
 }

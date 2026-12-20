@@ -35,9 +35,11 @@ public:
 		int32 NotifyInstanceID,
 		UAnimSequenceBase* SourceAnimation,
 		UADHitDetectionProfile* Profile,
-		USkeletalMeshComponent* SourceMeshComp, UAnimNotifyState* Notify = nullptr);
+		USkeletalMeshComponent* SourceMeshComp,
+		UAnimNotifyState* Notify);
 
 	bool HasHitTarget(const FADHitWindowIdentity& Id, AActor* Target) const;
+	/** 仅查询真实已开窗口。未初始化或禁用的体积没有可用于预测的快照。 */
 	bool GetPredictionSnapshot(const FADHitWindowIdentity& Id, int32 VolumeIndex, FTransform& Out) const;
 
 	void UpdateHitWindow(int32 NotifyInstanceID, UAnimSequenceBase* SourceAnimation, float DeltaTime);
@@ -48,16 +50,8 @@ public:
 	void ResetHitWindows();
 
 	/** 仅供窗口绑定投射物回报碰撞；返回 true 表示已消费有效角色命中。 */
-	bool SubmitProjectileHit(int32 NotifyInstanceID, AActor* HitActor, const FHitResult& HitResult);
-
-	/** 连续轨迹采样的纯函数边界，供运行时与自动化测试共用。 */
-	static int32 CalculateSamplingSubsteps(
-		float TranslationDistance,
-		float AngularDistanceRadians,
-		float ShapeReach,
-		float MaxPathError,
-		int32 MaxSubsteps,
-		bool& bOutClamped);
+	bool SubmitProjectileHit(int32 NotifyInstanceID, const AADCombatProjectile& Projectile, AActor* HitActor,
+		bool bFromSweep, const FHitResult& HitResult);
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -65,17 +59,21 @@ protected:
 private:
 	using FResolvedHitShape = FADResolvedHitShape;
 
+	struct FVolumeHit
+	{
+		FHitResult Hit;
+		FVector Probe = FVector::ZeroVector;
+		FVector VisibilityOrigin = FVector::ZeroVector;
+	};
+
 	struct FActiveVolumeState
 	{
 		bool bEnabled = true;
 		bool bHasPreviousPose = false;
 		bool bClampWarningEmitted = false;
 		FTransform SnapshotAnchorTransform = FTransform::Identity;
-		FTransform PreviousTransform = FTransform::Identity;
-		FVector PreviousHalfExtent = FVector::ZeroVector;
-		float PreviousSphereRadius = 0.0f;
-		float PreviousCapsuleRadius = 0.0f;
-		float PreviousCapsuleHalfHeight = 0.0f;
+		FVector PreviousOwnerLocation = FVector::ZeroVector;
+		FResolvedHitShape PreviousShape;
 	};
 
 	struct FActiveHitWindow
@@ -95,21 +93,22 @@ private:
 	bool InitializeVolumeState(FActiveHitWindow& Window, int32 VolumeIndex);
 	bool ResolveVolumeShape(const FActiveHitWindow& Window, int32 VolumeIndex, FResolvedHitShape& OutShape) const;
 	bool ResolveNamedMeshTransform(const FActiveHitWindow& Window, FName Name, FTransform& OutTransform) const;
-	void EvaluateVolume(int32 NotifyInstanceID, int32 VolumeIndex);
+	void EvaluateWindow(int32 NotifyInstanceID, FActiveHitWindow& Window);
+	void SweepVolume(int32 NotifyInstanceID, FActiveHitWindow& Window, int32 VolumeIndex, TArray<FVolumeHit>& OutHits);
 	void ExecuteShapeSweep(
-		int32 NotifyInstanceID,
+		const FActiveHitWindow& Window,
 		const FADHitVolumeDefinition& Definition,
-		const FResolvedHitShape& StartShape,
-		const FResolvedHitShape& EndShape,
-		int32 SubstepIndex,
-		int32 SubstepCount,
-		TArray<FHitResult>& OutHitResults) const;
-	FCollisionShape MakeCollisionShape(const FADHitVolumeDefinition& Definition, const FResolvedHitShape& Shape) const;
-	float GetShapeReach(const FADHitVolumeDefinition& Definition, const FResolvedHitShape& Shape) const;
+		const FVector& StartLocation,
+		const FResolvedHitShape& SegmentEnd,
+		const FVector& OwnerStart,
+		const FVector& OwnerEnd,
+		TArray<FVolumeHit>& OutHitResults) const;
 	bool IsCandidateObstructed(const FActiveHitWindow& Window, const AADCharacterBase* TargetCharacter, const FVector& QueryOrigin) const;
-	bool ProcessHitResult(int32 NotifyInstanceID, AActor* ExplicitHitActor, const FHitResult& HitResult);
+	bool ProcessHitResult(int32 NotifyInstanceID, AActor* ExplicitHitActor, const FHitResult& HitResult,
+		const FVector& Probe, const FVector& VisibilityOrigin, bool bFromSweep = true);
 	void SpawnWindowProjectile(int32 NotifyInstanceID);
 	void EndHitWindowInternal(int32 NotifyInstanceID);
+	void ReleaseHitWindow(int32 NotifyInstanceID, const FActiveHitWindow& Window);
 
 	TMap<int32, FActiveHitWindow> ActiveWindows;
 };

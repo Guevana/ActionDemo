@@ -31,6 +31,7 @@
 4. 在第 0 帧对准零点处的 `BP_Feixue` 并写入 Transform、焦距、光圈和聚焦距离关键帧，再继续制作后续轨迹。
 5. 不设置 Level Sequence Actor Transform Origin；本系统不消费资产或关卡里的 Transform Origin 配置。
 6. Camera Cut、Playback Range 和通知窗口保持同长，完成模式使用 Restore State。
+7. 带特写的攻击 Montage 仅放一个 `AD Attack Finished`，时间严格晚于特写结束。飞雪两套切换动作留出两个 30 FPS 显示帧，避免过早结束或同帧竞争。
 
 录制关卡里的 Camera 世界变换之所以可以直接写关键帧，是因为制作 Actor Root 为 Identity。运行时首次求值后，这些值会成为 Origin Anchor 下的相对变换。
 

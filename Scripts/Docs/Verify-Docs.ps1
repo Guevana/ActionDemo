@@ -5,10 +5,15 @@ param(
 
     [string]$EngineRoot = "E:\UE_5.8",
 
-    [string]$PythonExe = "python"
+    [string]$PythonExe = "python",
+
+    [switch]$RealRHI
 )
 
 $ErrorActionPreference = "Stop"
+if ($RealRHI -and $Mode -ne "Full") {
+    throw "-RealRHI requires -Mode Full."
+}
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $localPython = Join-Path $repoRoot ".venv-docs\Scripts\python.exe"
 if ($PythonExe -eq "python" -and (Test-Path -LiteralPath $localPython)) {
@@ -78,26 +83,45 @@ try {
             & $buildBat ActionDemoEditor Win64 Development $uproject -WaitMutex
         }
 
+        # Keep every verification process read-only with respect to local editor configuration.
+        $editorArgs = @(
+            "-Unattended", "-NoP4", "-NoSplash", "-NoLogTimes", "-DisablePlugins=ModelContextProtocol",
+            "-NoWrite", "-SCCProvider=None"
+        )
+        $commandletArgs = $editorArgs + @("-ProjectOnly", "-NullRHI")
         $compileLog = Join-Path $repoRoot "Saved\Logs\DocsFull-CompileAllBlueprints.log"
         Invoke-Checked "CompileAllBlueprints" {
-            & $editorCmd $uproject -run=CompileAllBlueprints -ProjectOnly -Unattended -NullRHI -NoSound -NoSplash -NoLogTimes -DisablePlugins=ModelContextProtocol "-abslog=$compileLog"
+            & $editorCmd $uproject -run=CompileAllBlueprints @commandletArgs -NoSound "-abslog=$compileLog"
         }
-        if (-not (Select-String -LiteralPath $compileLog -Quiet -SimpleMatch "Compiling Completed with 0 errors and 0 warnings and 0 blueprints that failed to load.")) {
-            throw "CompileAllBlueprints log is missing the strict success summary: $compileLog"
+        Invoke-Checked "CompileAllBlueprints log" {
+            & $PythonExe "Tools\Docs\verify_docs.py" --group blueprints --blueprint-log $compileLog
         }
 
+        $automationArgs = $editorArgs + @(
+            "-culture=en", "-EditorLayoutINI=$(Join-Path $repoRoot 'Saved\Config\ActionDemoAutomationLayout.ini')",
+            "-ExecCmds=Automation RunTests ActionDemo; Quit", "-TestExit=Automation Test Queue Empty"
+        )
         $automationLog = Join-Path $repoRoot "Saved\Logs\DocsFull-Automation.log"
-        Invoke-Checked "Automation RunTests ActionDemo" {
-            & $editorCmd $uproject -Unattended -NoP4 -NoSplash -NullRHI -DisablePlugins=ModelContextProtocol '-ExecCmds=Automation RunTests ActionDemo; Quit' '-TestExit=Automation Test Queue Empty' -NoLogTimes "-abslog=$automationLog"
+        Invoke-Checked "Automation RunTests ActionDemo (NullRHI)" {
+            & $editorCmd $uproject @automationArgs -NullRHI "-abslog=$automationLog"
         }
-        $failedTests = Select-String -LiteralPath $automationLog -Pattern 'Test Completed\. Result=\{(?!Success\})'
-        if ($failedTests) {
-            throw "Automation tests contain a non-Success result: $automationLog"
+        Invoke-Checked "Automation coverage (NullRHI)" {
+            & $PythonExe "Tools\Docs\verify_docs.py" --group automation --automation-log $automationLog
+        }
+
+        if ($RealRHI) {
+            $rhiLog = Join-Path $repoRoot "Saved\Logs\DocsFull-RealRHI.log"
+            Invoke-Checked "Automation RunTests ActionDemo (real RHI)" {
+                & $editorCmd $uproject @automationArgs -RenderOffscreen -Windowed -ResX=1280 -ResY=720 -NoVSync -NoSound "-abslog=$rhiLog"
+            }
+            Invoke-Checked "Automation coverage (real RHI)" {
+                & $PythonExe "Tools\Docs\verify_docs.py" --group automation --automation-log $rhiLog --real-rhi
+            }
         }
 
         $validationLog = Join-Path $repoRoot "Saved\Logs\DocsFull-DataValidation.log"
         Invoke-Checked "DataValidation" {
-            & $editorCmd $uproject -run=DataValidation -ProjectOnly -Unattended -NoP4 -NoSplash -NullRHI -NoLogTimes -DisablePlugins=ModelContextProtocol "-abslog=$validationLog"
+            & $editorCmd $uproject -run=DataValidation @commandletArgs "-abslog=$validationLog"
         }
         Invoke-Checked "DataValidation warning contract" {
             & $PythonExe "Tools\Docs\verify_docs.py" --group data-validation --data-validation-log $validationLog

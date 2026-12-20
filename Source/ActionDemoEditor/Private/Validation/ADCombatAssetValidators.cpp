@@ -1,7 +1,6 @@
 #include "Validation/ADCombatAssetValidators.h"
 #include "Components/Combat/ADAttackPredictionData.h"
 
-#include "Algo/AnyOf.h"
 #include "AbilitySystem/Data/ADCombatActionData.h"
 #include "AbilitySystem/Effects/ADGameplayEffect_CombatStyle.h"
 #include "AbilitySystem/Effects/ADGameplayEffect_Sprint.h"
@@ -31,6 +30,8 @@
 #include "Components/Combat/ADHitDetectionProfile.h"
 #include "AnimNotifyState_MotionWarping.h"
 #include "Character/Data/ADCharacterDefinition.h"
+#include "Character/Player/ADPlayerCharacter.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Character/Enemy/ADEnemyHitReactionConfigData.h"
 #include "Engine/Blueprint.h"
 #include "Input/Data/ADInputConfigData.h"
@@ -292,23 +293,16 @@ void AddAbilityConfigurationErrors(const UADGameplayAbility* AbilityCDO, TArray<
 			TEXT("Perfect Forward Dodge"),
 			TEXT("Perfect Backward Dodge")
 		};
-		const bool bHasAnyConfiguredMontage = Algo::AnyOf(DodgeMontages, [](const UAnimMontage* Montage)
+		for (int32 MontageIndex = 0; MontageIndex < UE_ARRAY_COUNT(DodgeMontages); ++MontageIndex)
 		{
-			return Montage != nullptr;
-		});
-		if (bHasAnyConfiguredMontage)
-		{
-			for (int32 MontageIndex = 0; MontageIndex < UE_ARRAY_COUNT(DodgeMontages); ++MontageIndex)
+			if (DodgeMontages[MontageIndex] == nullptr)
 			{
-				if (DodgeMontages[MontageIndex] == nullptr)
-				{
-					OutErrors.Add(FText::Format(
-						LOCTEXT("DodgeMontageMissing", "Dodge Ability {0} 未配置 {1} Montage。"),
-						FText::FromString(AbilityName), FText::FromString(ContextNames[MontageIndex])));
-					continue;
-				}
-				AddDodgeMontageErrors(DodgeMontages[MontageIndex], AbilityName, ContextNames[MontageIndex], OutErrors);
+				OutErrors.Add(FText::Format(
+					LOCTEXT("DodgeMontageMissing", "Dodge Ability {0} 未配置 {1} Montage。"),
+					FText::FromString(AbilityName), FText::FromString(ContextNames[MontageIndex])));
+				continue;
 			}
+			AddDodgeMontageErrors(DodgeMontages[MontageIndex], AbilityName, ContextNames[MontageIndex], OutErrors);
 		}
 	}
 
@@ -484,6 +478,17 @@ void AddAbilityConfigurationErrors(const UADGameplayAbility* AbilityCDO, TArray<
 	}
 }
 
+const AADPlayerCharacter* ResolveCombatPlayerCDO(UObject* Asset)
+{
+	const UBlueprint* Blueprint = Cast<UBlueprint>(Asset);
+	const UClass* Class = Blueprint ? Blueprint->GeneratedClass.Get() : nullptr;
+	const auto* Player = Class && Class->IsChildOf<AADPlayerCharacter>() && !Class->HasAnyClassFlags(CLASS_Abstract)
+		? Cast<AADPlayerCharacter>(Class->GetDefaultObject()) : nullptr;
+	// 不要求共享基蓝图预先指定角色内容，只验证已经装配玩家战斗树的角色。
+	const auto* Definition = Player ? Player->GetCharacterDefinition() : nullptr;
+	return Definition && Definition->CombatStateTree ? Player : nullptr;
+}
+
 const UADGameplayAbility* ResolveAbilityCDO(const UBlueprint* Blueprint)
 {
 	return Blueprint != nullptr && Blueprint->GeneratedClass != nullptr
@@ -633,9 +638,10 @@ EDataValidationResult UADAssetValidator_HitDetectionProfile::ValidateLoadedAsset
 	{
 		AddError(LOCTEXT("HitProfileEventTagMissing", "Hit Detection Profile 缺少 HitEventTag。"));
 	}
-	if (Profile->MaxPathError <= 0.0f || Profile->MaxSubstepsPerFrame < 1 || Profile->MaxSubstepsPerFrame > 16)
+	if (!FMath::IsFinite(Profile->MaxPathError) || Profile->MaxPathError < 1.0f
+		|| Profile->MaxSubstepsPerFrame < 1 || Profile->MaxSubstepsPerFrame > UADHitDetectionProfile::HardMaxSubsteps)
 	{
-		AddError(LOCTEXT("HitProfileSamplingInvalid", "Hit Detection Profile 的 MaxPathError 必须大于 0，MaxSubstepsPerFrame 必须在 1..16。"));
+		AddError(LOCTEXT("HitProfileSamplingInvalid", "Hit Detection Profile 的 MaxPathError 必须为有限值且至少为 1 cm，MaxSubstepsPerFrame 必须在 1..64。"));
 	}
 	if (Profile->TargetReaction.bLaunchTarget
 		&& (Profile->TargetReaction.LaunchVelocity.ContainsNaN()
@@ -736,13 +742,20 @@ EDataValidationResult UADAssetValidator_CombatAction::ValidateLoadedAsset_Implem
 	if (ActionData->AttackMontage != nullptr && ActionData->bAutoPlayMontage)
 	{
 		const UAnimMontage* Montage = ActionData->AttackMontage;
-		bool bHasAttackFinishedNotify = false;
+		int32 FinishCount = 0;
+		float FirstFinish = TNumericLimits<float>::Max();
+		float LastSequenceEnd = 0.0f;
 		bool bHasInvalidHitDetectionNotify = false;
 		for (const FAnimNotifyEvent& NotifyEvent : Montage->Notifies)
 		{
 			if (Cast<UADAnimNotify_AttackFinished>(NotifyEvent.Notify) != nullptr)
 			{
-				bHasAttackFinishedNotify = true;
+				++FinishCount;
+				FirstFinish = FMath::Min(FirstFinish, NotifyEvent.GetTriggerTime());
+			}
+			if (Cast<UADAnimNotifyState_CombatSequence>(NotifyEvent.NotifyStateClass))
+			{
+				LastSequenceEnd = FMath::Max(LastSequenceEnd, NotifyEvent.GetEndTriggerTime());
 			}
 			if (const UADAnimNotifyState_HitDetection* HitNotify = Cast<UADAnimNotifyState_HitDetection>(NotifyEvent.NotifyStateClass))
 			{
@@ -750,12 +763,19 @@ EDataValidationResult UADAssetValidator_CombatAction::ValidateLoadedAsset_Implem
 			}
 		}
 
-		if (!bHasAttackFinishedNotify)
+		if (FinishCount == 0)
 		{
 			bAnyError = true;
 			AssetFails(InAsset, FText::Format(
 				LOCTEXT("MissingAttackFinished", "攻击 Montage {0} 缺少 AD Attack Finished 通知：攻击 Ability 将永久占用动作所有权，直到被取消。"),
 				FText::FromString(GetNameSafe(ActionData->AttackMontage))));
+		}
+		else if (LastSequenceEnd > 0.0f && (FinishCount != 1 || FirstFinish <= LastSequenceEnd))
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("CombatSequenceFinishOrder", "攻击 Montage {0} 的 AD Combat Sequence 结束后应有唯一的 AD Attack Finished，避免特写期间提前结束动作。"),
+				FText::FromString(GetNameSafe(Montage))));
 		}
 		if (bHasInvalidHitDetectionNotify)
 		{
@@ -804,9 +824,15 @@ EDataValidationResult UADAssetValidator_CombatAction::ValidateLoadedAsset_Implem
 		}
 	}
 
-	if (ActionData->CancelRules.IsEmpty())
+	const bool bHasNoCancelReason = !ActionData->NoCancelReason.TrimStartAndEnd().IsEmpty();
+	if (ActionData->CancelRules.IsEmpty() && !bHasNoCancelReason)
 	{
-		AssetWarning(InAsset, LOCTEXT("NoCancelRules", "未配置任何取消规则：该动作期间闪避/技能/连段输入都会被拒绝。若是有意为之可忽略。"));
+		AssetWarning(InAsset, LOCTEXT("NoCancelRules", "未配置任何取消规则，若有意拒绝所有普通取消，请填写 NoCancelReason。"));
+	}
+	else if (!ActionData->CancelRules.IsEmpty() && bHasNoCancelReason)
+	{
+		bAnyError = true;
+		AssetFails(InAsset, LOCTEXT("ConflictingCancelIntent", "已声明不允许普通取消，不能同时配置 CancelRules。"));
 	}
 
 	for (int32 RuleIndex = 0; RuleIndex < ActionData->CancelRules.Num(); ++RuleIndex)
@@ -978,7 +1004,7 @@ EDataValidationResult UADAssetValidator_InputConfig::ValidateLoadedAsset_Impleme
 }
 
 // ---------------------------------------------------------------------------
-// UADAssetValidator_GameplayAbilityBlueprint
+// UADAssetValidator_PlayerCombatStateTree
 // ---------------------------------------------------------------------------
 
 bool UADAssetValidator_PlayerCombatStateTree::CanValidateAsset_Implementation(
@@ -986,7 +1012,7 @@ bool UADAssetValidator_PlayerCombatStateTree::CanValidateAsset_Implementation(
 	UObject* InAsset,
 	FDataValidationContext& InContext) const
 {
-	return Cast<UStateTree>(InAsset) != nullptr && InAsset->GetPathName().Contains(TEXT("/Characters/Feixue/"));
+	return Cast<UStateTree>(InAsset) != nullptr && InAsset->GetPathName().StartsWith(TEXT("/Game/ActionDemo/Characters/"));
 }
 
 EDataValidationResult UADAssetValidator_PlayerCombatStateTree::ValidateLoadedAsset_Implementation(
@@ -1008,7 +1034,15 @@ EDataValidationResult UADAssetValidator_PlayerCombatStateTree::ValidateLoadedAss
 			return;
 		}
 		ValidatedTasks.Add(Task);
-		if (Task->GetActionTag().IsValid() && !Task->GetConsumedInputTag().IsValid())
+		if (!Task->GetActionTag().IsValid())
+		{
+			bAnyError = true;
+			AssetFails(InAsset, FText::Format(
+				LOCTEXT("PlayerCombatTaskMissingAction", "玩家战斗任务 {0} 缺少 ActionTag，无法启动已授予的动作。"),
+				FText::FromString(Task->GetName())));
+			return;
+		}
+		if (!Task->GetConsumedInputTag().IsValid())
 		{
 			bAnyError = true;
 			AssetFails(InAsset, FText::Format(
@@ -1078,8 +1112,32 @@ EDataValidationResult UADAssetValidator_PlayerCombatStateTree::ValidateLoadedAss
 }
 
 // ---------------------------------------------------------------------------
-// UADAssetValidator_GameplayAbilityBlueprint
+// UADAssetValidator_PlayerCharacterBlueprint
 // ---------------------------------------------------------------------------
+
+bool UADAssetValidator_PlayerCharacterBlueprint::CanValidateAsset_Implementation(
+	const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& InContext) const
+{
+	return ResolveCombatPlayerCDO(InAsset) != nullptr;
+}
+
+EDataValidationResult UADAssetValidator_PlayerCharacterBlueprint::ValidateLoadedAsset_Implementation(
+	const FAssetData& InAssetData, UObject* InAsset, FDataValidationContext& Context)
+{
+	const auto* Player = ResolveCombatPlayerCDO(InAsset);
+	if (!Player)
+	{
+		return EDataValidationResult::NotValidated;
+	}
+	auto* Mesh = Player->GetMesh();
+	if (!Mesh || !Mesh->GetSkeletalMeshAsset() || Mesh->GetAnimationMode() != EAnimationMode::AnimationBlueprint || !Mesh->GetAnimClass())
+	{
+		AssetFails(InAsset, LOCTEXT("PlayerMissingCombatAnimation", "已配置战斗树的玩家主 Mesh 缺少骨骼网格或可用的动画蓝图，无法播放动作 Montage。"));
+		return EDataValidationResult::Invalid;
+	}
+	AssetPasses(InAsset);
+	return EDataValidationResult::Valid;
+}
 
 bool UADAssetValidator_GameplayAbilityBlueprint::CanValidateAsset_Implementation(
 	const FAssetData& InAssetData,

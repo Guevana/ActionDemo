@@ -8,9 +8,11 @@
 #include "Components/MeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/VFX/ADCombatVFXComponent.h"
 #include "Components/VFX/ADCombatVFXProfile.h"
 #include "Core/ADLog.h"
 #include "Engine/World.h"
+#include "GameFramework/Character.h"
 #include "Modules/ModuleManager.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
@@ -212,9 +214,11 @@ namespace
 			SpawnedComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(PreviewMesh, Event.NiagaraSystem,
 				SnapshotTransform.GetLocation(), SnapshotTransform.Rotator(), SnapshotTransform.GetScale3D(), true, false, PoolMethod, false);
 		}
-		else if (Event.SpawnMode == EADCombatVFXSpawnMode::AtCharacterLocation)
+		else if (Event.SpawnMode == EADCombatVFXSpawnMode::AtCharacterLocation || Event.SpawnMode == EADCombatVFXSpawnMode::AtCharacterFeet)
 		{
-			const FTransform WorldTransform = RelativeTransform * PreviewMesh->GetComponentTransform();
+			// 独立动画预览的网格原点已在脚下，没有角色胶囊。
+			const ACharacter* Character = Cast<ACharacter>(PreviewMesh->GetOwner());
+			const FTransform WorldTransform = Character ? UADCombatVFXComponent::BuildCharacterTransform(Event, *Character) : RelativeTransform * PreviewMesh->GetComponentTransform();
 			SpawnedComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(PreviewMesh, Event.NiagaraSystem,
 				WorldTransform.GetLocation(), WorldTransform.Rotator(), WorldTransform.GetScale3D(), true, false, PoolMethod, false);
 		}

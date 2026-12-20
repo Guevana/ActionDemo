@@ -77,9 +77,9 @@ struct FADHitSourceContext
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
 	TObjectPtr<AADCharacterBase> InstigatorCharacter = nullptr;
 
+	/** 目标身份在开窗时冻结，目标销毁后自动失效，不从镜头重新选敌。 */
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
-	/** 本次攻击在 Commit 时冻结的目标；可能来自镜头锁敌，也可能是自由镜头下的自动选敌。 */
-	TObjectPtr<AADCharacterBase> AttackTargetCharacter = nullptr;
+	TWeakObjectPtr<AADCharacterBase> AttackTargetCharacter;
 
 	UPROPERTY(BlueprintReadOnly, Category = "ActionDemo|Hit")
 	FGameplayTag SourceActionTag;

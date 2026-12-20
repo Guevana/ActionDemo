@@ -51,6 +51,12 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Cancel")
 	TArray<FADCombatCancelRule> CancelRules;
 
+#if WITH_EDITORONLY_DATA
+	/** 设计上不接受普通取消时记录原因。仅用于资产审查，不改变运行时取消或硬中断。 */
+	UPROPERTY(EditDefaultsOnly, Category = "ActionDemo|Combat|Cancel")
+	FString NoCancelReason;
+#endif
+
 	/** 本动作与命中共享的战斗音频 Profile；Montage 音频 Notify 的 EventId 必须存在于该 Profile。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Combat|Audio")
 	TObjectPtr<UADCombatAudioProfile> CombatAudioProfile;

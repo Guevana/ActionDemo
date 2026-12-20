@@ -1,8 +1,7 @@
 #include "Animation/Notifies/ADAnimNotify_AerialDescent.h"
 
+#include "Animation/Notifies/ADMontageNotifySource.h"
 #include "AbilitySystemBlueprintLibrary.h"
-#include "Animation/AnimInstance.h"
-#include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Core/Tags/ADGameplayTags.h"
 
@@ -17,25 +16,16 @@ void UADAnimNotify_AerialDescent::Notify(
 	const FAnimNotifyEventReference& EventReference)
 {
 	Super::Notify(MeshComp, Animation, EventReference);
-	if (MeshComp == nullptr || MeshComp->GetOwner() == nullptr)
+	if (!ADMontageNotifySource::IsCurrentAttack(MeshComp, Animation, EventReference) || !MeshComp->GetOwner())
 	{
 		return;
-	}
-
-	UObject* EventSourceObject = Animation;
-	if (UAnimInstance* AnimInstance = MeshComp->GetAnimInstance())
-	{
-		if (UAnimMontage* ActiveMontage = AnimInstance->GetCurrentActiveMontage())
-		{
-			EventSourceObject = ActiveMontage;
-		}
 	}
 
 	FGameplayEventData EventData;
 	EventData.EventTag = ADGameplayTags::Event_Aerial_Descent;
 	EventData.Instigator = MeshComp->GetOwner();
 	EventData.Target = MeshComp->GetOwner();
-	EventData.OptionalObject = EventSourceObject;
+	EventData.OptionalObject = Animation;
 	UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(
 		MeshComp->GetOwner(), ADGameplayTags::Event_Aerial_Descent, EventData);
 }

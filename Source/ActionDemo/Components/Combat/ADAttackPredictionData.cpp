@@ -1,4 +1,5 @@
 #include "Components/Combat/ADAttackPredictionData.h"
+#include "Algo/BinarySearch.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimData/IAnimationDataModel.h"
@@ -26,10 +27,24 @@ namespace
 	}
 }
 
+bool FADAttackTrajectoryWindow::SampleAnchor(float Time, int32 VolumeIndex, bool bSecondary, FTransform& OutAnchor) const
+{
+	if (Samples.IsEmpty() || !FMath::IsFinite(Time)) return false;
+	const int32 Upper = FMath::Min(Algo::LowerBoundBy(Samples, Time, &FADAttackTrajectorySample::Time), Samples.Num() - 1);
+	const auto& A = Samples[FMath::Max(0, Upper - 1)];
+	const auto& B = Samples[Upper];
+	const auto& From = bSecondary ? A.SecondaryAnchors : A.Anchors;
+	const auto& To = bSecondary ? B.SecondaryAnchors : B.Anchors;
+	if (!From.IsValidIndex(VolumeIndex) || !To.IsValidIndex(VolumeIndex)) return false;
+	const float Alpha = B.Time > A.Time ? FMath::Clamp((Time - A.Time) / (B.Time - A.Time), 0.f, 1.f) : 0.f;
+	OutAnchor.Blend(From[VolumeIndex], To[VolumeIndex], Alpha);
+	return true;
+}
+
 FString UADAttackPredictionData::ComputeFingerprint(const UAnimMontage* Source)
 {
 	if (!Source) return FString();
-	FString Text = TEXT("ADPrediction-v1-120Hz");
+	FString Text = TEXT("ADPrediction-v3-120Hz-Adaptive");
 	AppendProperties(Source, Text);
 	AppendProperties(Source->GetSkeleton(), Text);
 	if (const USkeleton* Skeleton = Source->GetSkeleton())
@@ -59,21 +74,38 @@ FString UADAttackPredictionData::ComputeFingerprint(const UAnimMontage* Source)
 bool UADAttackPredictionData::IsCurrent() const
 {
 	if (!Montage || !UnsupportedReason.IsEmpty() || Windows.IsEmpty()) return false;
-	for (const auto& Window : Windows)
+	// 指纹只描述源资产。缓存还须逐刀匹配源通知，避免漏刀、重复窗口或时间漂移。
+	int32 WindowIndex = 0;
+	for (int32 NotifyIndex = 0; NotifyIndex < Montage->Notifies.Num(); ++NotifyIndex)
 	{
-		if (!Montage->Notifies.IsValidIndex(Window.NotifyIndex) || !Window.Profile || Window.End <= Window.Start || Window.Samples.Num() < 2) return false;
-		const auto* Notify = Cast<UADAnimNotifyState_HitDetection>(Montage->Notifies[Window.NotifyIndex].NotifyStateClass);
-		if (!Notify || Notify->HitProfile != Window.Profile) return false;
-		float Previous = -FLT_MAX;
+		const FAnimNotifyEvent& Event = Montage->Notifies[NotifyIndex];
+		const auto* Notify = Cast<UADAnimNotifyState_HitDetection>(Event.NotifyStateClass);
+		if (!Notify) continue;
+		if (!Windows.IsValidIndex(WindowIndex)) return false;
+		const auto& Window = Windows[WindowIndex++];
+		if (Window.NotifyIndex != NotifyIndex || !Window.Profile || Notify->HitProfile != Window.Profile
+			|| !FMath::IsNearlyEqual(Window.Start, Event.GetTriggerTime())
+			|| !FMath::IsNearlyEqual(Window.End, Event.GetEndTriggerTime())
+			|| Window.End <= Window.Start || Window.Samples.Num() < 2)
+		{
+			return false;
+		}
+		float Previous = Window.Start - 1.f / BaseSampleRate;
 		for (const auto& Sample : Window.Samples)
 		{
 			if (!FMath::IsFinite(Sample.Time) || Sample.Time <= Previous
-				|| Sample.Anchors.Num() != Window.Profile->Volumes.Num() || Sample.SecondaryAnchors.Num() != Window.Profile->Volumes.Num()) return false;
+				|| Sample.Time - Previous > 1.f / BaseSampleRate + KINDA_SMALL_NUMBER
+				|| Sample.Anchors.Num() != Window.Profile->Volumes.Num()
+				|| Sample.SecondaryAnchors.Num() != Window.Profile->Volumes.Num()) return false;
+			for (int32 I = 0; I < Sample.Anchors.Num(); ++I)
+			{
+				if (!Sample.Anchors[I].IsValid() || !Sample.SecondaryAnchors[I].IsValid()) return false;
+			}
 			Previous = Sample.Time;
 		}
 		if (!FMath::IsNearlyEqual(Window.Samples[0].Time, Window.Start) || !FMath::IsNearlyEqual(Window.Samples.Last().Time, Window.End)) return false;
 	}
-	return true
+	return WindowIndex == Windows.Num()
 #if WITH_EDITOR
 		&& SourceFingerprint == ComputeFingerprint(Montage)
 #endif

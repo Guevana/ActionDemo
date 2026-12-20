@@ -14,6 +14,8 @@ class ACTIONDEMO_API UADAnimNotifyState_ComboWindow : public UAnimNotifyState
 	GENERATED_BODY()
 
 public:
+	UADAnimNotifyState_ComboWindow();
+
 	virtual FString GetNotifyName_Implementation() const override;
 
 	virtual void NotifyBegin(

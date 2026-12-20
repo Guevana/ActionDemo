@@ -56,9 +56,9 @@ public:
 	bool IsCurrentActionContext(const FGameplayTag& ActionTag, int32 ActionSerial) const;
 
 	/** 返回当前动作实例冻结的攻击目标；它不等同于镜头锁定目标。 */
-	AADCharacterBase* GetCurrentActionTargetCharacter() const { return CurrentActionTargetCharacter; }
+	AADCharacterBase* GetCurrentActionTargetCharacter() const;
 
-	void SetCurrentActionTarget(int32 Serial, AADCharacterBase* Target) { if (Serial == CurrentActionSerial) CurrentActionTargetCharacter = Target; }
+	void SetCurrentActionTarget(int32 Serial, AADCharacterBase* Target);
 
 	/** 读取当前帧的战斗事实；StateTree、命中检测和表现层必须经此接口读取。 */
 	UFUNCTION(BlueprintPure, Category = "ActionDemo|Combat")
@@ -72,6 +72,13 @@ public:
 		const FGameplayTag& ActionTag,
 		const FGameplayTag& SourceInputTag = FGameplayTag(),
 		bool bHighPriorityCancelInput = false);
+
+	/** 动作通知只接受本次攻击配置的 Montage。播放实例身份在通知入口校验。 */
+	bool IsCurrentActionAnimation(const UAnimSequenceBase* Animation) const;
+
+	/** 攻击完成通知可能落在自然淡出期，此时 AnimInstance 的 Active 表已移除该实例。 */
+	void RegisterActionMontageInstance(int32 ActionSerial, int32 MontageInstanceID);
+	bool IsCurrentActionPlayback(const UAnimSequenceBase* Animation, int32 MontageInstanceID) const;
 
 	/** 由 AD Combo Window 动画通知状态驱动连段窗口开启。 */
 	UFUNCTION(BlueprintCallable, Category = "ActionDemo|Combat")
@@ -138,32 +145,24 @@ public:
 	void FillHitDataFromCurrentAction(FADCombatHitEventData& HitData) const;
 
 protected:
+	void ClearCurrentAction();
+
 	void BeginCancelWindowFromNotifyInternal(FGameplayTag WindowTag, UAnimSequenceBase* SourceAnimation, int32 NotifyInstanceId);
 
 	void EndCancelWindowFromNotifyInternal(FGameplayTag WindowTag, UAnimSequenceBase* SourceAnimation, int32 NotifyInstanceId);
 
-	bool IsAnyCancelWindowActive() const;
-
-	void RefreshWindowBooleans();
-
-	/** 同步 Combat 状态到 ASC 标签。 */
-	void SyncCancelWindowTag();
-
-	/** 当取消窗口刚开启时广播一次。 */
-	void BroadcastCancelWindowOpenedIfNeeded(FGameplayTag WindowTag, bool bWasWindowActive);
+	/** 合并通知和手工来源，仅在开关变化时同步本组件拥有的一份 ASC 标签。 */
+	void RefreshCancelWindow(FGameplayTag WindowTag);
 
 	/** 命中/极限闪避共用的 GameplayEvent 构造入口。 */
 	FGameplayEventData BuildHitGameplayEventData(const FADCombatHitEventData& HitData, const FGameplayTag& EventTag, bool bIncludeDamageEffectClass) const;
 
 	void SendHitGameplayEvent(const FADCombatHitEventData& HitData) const;
 
-
-
 	struct FCancelWindowNotifyInstance
 	{
 		int32 ActionSerial = INDEX_NONE;
 		TObjectKey<UAnimSequenceBase> SourceAnimation;
-		int32 RefCount = 0;
 	};
 
 	/** NotifyInstanceId 是运行时唯一身份；ActionSerial 与动画只用于来源校验和诊断。 */
@@ -181,14 +180,15 @@ protected:
 	/** 下列字段只由 CombatComponent 写入；外部消费者统一读取 FADCombatSnapshot。 */
 	FGameplayTag CurrentActionTag;
 	int32 CurrentActionSerial = INDEX_NONE;
+	int32 CurrentMontageInstanceID = INDEX_NONE;
+	UPROPERTY(Transient)
 	TSubclassOf<UGameplayAbility> CurrentActionAbilityClass;
 	/** 当前攻击实例冻结的攻击目标；独立于 TargetingComponent 的镜头锁定目标。 */
-	TObjectPtr<AADCharacterBase> CurrentActionTargetCharacter;
+	TWeakObjectPtr<AADCharacterBase> CurrentActionTargetCharacter;
 	double CurrentActionStartTime = -1.0;
 	FGameplayTag LastCompletedActionTag;
 	int32 LastCompletedActionSerial = INDEX_NONE;
+	UPROPERTY(Transient)
 	TSubclassOf<UGameplayAbility> LastCompletedActionAbilityClass;
-	bool bInComboWindow = false;
-	bool bInActionCancelWindow = false;
 	FGameplayTagContainer ActiveCancelWindowTags;
 };

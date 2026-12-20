@@ -16,6 +16,12 @@ documents:
     sources:
       - Scripts/Docs/Verify-Docs.ps1
       - Tools/Docs/verify_docs.py
+      - Tools/Docs/test_verify_docs.py
+      - .gitattributes
+      - .gitignore
+      - Config/DefaultEngine.ini
+      - Config/Windows/WindowsEngine.ini
+      - Build/Windows/PipelineCaches/ActionDemo_PCD3D_SM6.spc
     checks:
       - sources_exist
 
@@ -23,8 +29,7 @@ documents:
     kind: explanation
     sources:
       - Source/ActionDemo/AbilitySystem
-      - Source/ActionDemo/Animation/Notifies/ADAnimNotifyState_CameraFrame.cpp
-      - Source/ActionDemo/Animation/Notifies/ADAnimNotifyState_CombatSequence.cpp
+      - Source/ActionDemo/Animation/Notifies
       - Source/ActionDemo/Components/Audio
       - Source/ActionDemo/Components/Camera
       - Source/ActionDemo/Components/Target/ADLockOnControlComponent.cpp
@@ -67,6 +72,15 @@ documents:
     kind: reference
     sources:
       - Content/ActionDemo
+      - Content/NiagaraMagicalSlashes
+      - .gitattributes
+      - .gitignore
+      - Source/ActionDemoEditor/Private/Enemy/ADSetupEliteSwordsmanCommandlet.cpp
+      - Source/ActionDemoEditor/Private/Hit/ADPredictionBakingLibrary.cpp
+      - Config/DefaultEngine.ini
+      - Config/DefaultGame.ini
+      - Config/Windows/WindowsEngine.ini
+      - Build/Windows/PipelineCaches/ActionDemo_PCD3D_SM6.spc
     checks:
       - sources_exist
       - critical_asset_paths_exist
@@ -75,6 +89,9 @@ documents:
   docs/reference/testing.md:
     kind: reference
     sources:
+      - Tools/Docs/verify_docs.py
+      - Tools/Docs/test_verify_docs.py
+      - Scripts/Docs/Verify-Docs.ps1
       - Source/ActionDemo/Tests/ADAbilitySetTests.cpp
       - Source/ActionDemo/Tests/ADCombatAudioTests.cpp
       - Source/ActionDemo/Tests/ADCombatRulesTests.cpp
@@ -83,6 +100,10 @@ documents:
       - Source/ActionDemo/Tests/ADCombatTimeTests.cpp
       - Source/ActionDemo/Tests/ADEliteSwordsmanTests.cpp
       - Source/ActionDemoEditor/Private/Tests/ADCombatAssetValidatorTests.cpp
+      - Source/ActionDemoEditor/Private/Tests/ADProjectDependencyTests.cpp
+      - Source/ActionDemoEditor/Private/Tests/ADNiagaraDemoPIETests.cpp
+      - Source/ActionDemoEditor/Private/Tests/ADCombatPIECommands.h
+      - Source/ActionDemoEditor/Private/Tests/ADFeixuePIETests.cpp
       - Source/ActionDemoEditor/Private/Tests/ADDefensePIETests.cpp
       - Source/ActionDemoEditor/Private/Tests/ADEliteSwordsmanPIETests.cpp
       - Source/ActionDemoEditor/Private/Validation/ADEliteSwordsmanValidator.cpp
@@ -111,10 +132,31 @@ documents:
       - adr_index_matches
 
 critical_asset_paths:
+  - Content/ActionDemo/Maps/DevlopMap_2.umap
   - Content/ActionDemo/Maps/DevelopMap_1.umap
   - Content/ActionDemo/Maps/CombatTestMap.umap
+  - Content/NiagaraMagicalSlashes/Map/Demo.umap
+  - Content/NiagaraMagicalSlashes/Blueprint/BP_Key.uasset
+  - Content/NiagaraMagicalSlashes/Demo/DemoRoom/BluePrint/BP_DemoDisplay.uasset
+  - Content/NiagaraMagicalSlashes/Demo/ThirdPersonBP/Blueprints/ThirdPersonCharacter.uasset
+  - Content/NiagaraMagicalSlashes/Demo/ThirdPersonBP/Input/IMC_Demo.uasset
+  - Content/ActionDemo/Input/Player/IMC_PlayerDefault.uasset
+  - Content/ActionDemo/Input/Player/IA_LockTarget.uasset
+  - Content/ActionDemo/Input/Player/IA_SwitchTarget.uasset
   - Content/ActionDemo/Core/Blueprints/BP_GameMode_Dev.uasset
   - Content/ActionDemo/Characters/Shared/Blueprints/BP_PlayerCharacterBase.uasset
+  - Content/ActionDemo/Characters/BaseMan/Blueprints/BP_BaseMan.uasset
+  - Content/ActionDemo/Characters/BaseMan/StateTree/ST_PlayerCombat.uasset
+  - Content/ActionDemo/Characters/Shared/Camera/CA_Shared_FollowCamera.uasset
+  - Content/ActionDemo/Characters/Shared/Camera/CR_Shared_ThirdPerson.uasset
+  - Content/ActionDemo/Characters/Shared/Camera/BP_Shared_CameraDirectorEvaluator.uasset
+  - Content/ActionDemo/Characters/Shared/Mannequin/Blueprints/ABP_Shared_Mannequin.uasset
+  - Content/ActionDemo/Characters/Shared/Mannequin/Animations/Montages/AM_Shared_Dodge_Forward.uasset
+  - Content/ActionDemo/Characters/Shared/Mannequin/Animations/Montages/Anim_ARPGSamurai_Dodge_Montage.uasset
+  - Content/ActionDemo/Characters/Feixue/Blueprints/ABP_Feixue_Dev.uasset
+  - Content/ActionDemo/Characters/Feixue/Camera/BP_CP_Attack04Pro.uasset
+  - Content/ActionDemo/Characters/Feixue/Camera/CR_CommonAttack04.uasset
+  - Content/ActionDemo/Characters/Feixue/HitProfiles/HP_Feixue_BurstSpAttack.uasset
   - Content/ActionDemo/Characters/Feixue/Blueprints/BP_Feixue.uasset
   - Content/ActionDemo/Characters/Feixue/Blueprints/ABP_Feixue.uasset
   - Content/ActionDemo/Characters/Feixue/DA_FeixueConfig.uasset
@@ -124,13 +166,23 @@ critical_asset_paths:
   - Content/ActionDemo/Characters/Feixue/Blueprints/Projectiles/BP_Feixue_Attack04ProProjectile.uasset
   - Content/ActionDemo/Characters/Feixue/HitProfiles/HP_Feixue_CommonAttack_4_Projectile.uasset
   - Content/ActionDemo/Characters/Feixue/UI/DA_Feixue_CombatUI.uasset
-  - Content/ActionDemo/UI/WBP_MainCombatWidget.uasset
-  - Content/ActionDemo/Characters/Feixue/GAS/GA_CommonSkill.uasset
+  - Content/ActionDemo/UI/WBP_Feixue_CombatHUD.uasset
+  - Content/ActionDemo/Characters/Feixue/Blueprints/BP_FeixueController.uasset
+  - Content/ActionDemo/Characters/Feixue/GAS/DA_Feixue_CombatVFX.uasset
+  - Content/ActionDemo/Fx/FXv2/Niagara/NS_Shared_GroundRing.uasset
+  - Content/ActionDemo/Fx/FXv2/Materials/M_FXv2_GroundRing.uasset
+  - Content/ActionDemo/Fx/FXv2/Niagara/NS_Shared_FrostSpread.uasset
+  - Content/ActionDemo/Fx/FXv3/NS_Feixue_Slash.uasset
+  - Content/ActionDemo/Fx/FXv3/NS_OneStab_Sl1_01.uasset
+  - Content/ActionDemo/Characters/Feixue/GAS/GA_Feixue_CommonSkill.uasset
   - Content/ActionDemo/Characters/Feixue/StateTree/ST_Feixue_Combat.uasset
   - Content/ActionDemo/Characters/Feixue/Animations/Montages/AM_Feixue_Move_F.uasset
   - Content/ActionDemo/Characters/Feixue/Animations/Montages/AM_Feixue_Move_B.uasset
   - Content/ActionDemo/Characters/Feixue/Animations/Montages/AM_Feixue_Burst01.uasset
-  - Content/ActionDemo/Characters/Feixue/Camera/Sequence/LS_Feixue_Liberation_Common.uasset
+  - Content/ActionDemo/Characters/Feixue/Animations/Montages/AM_Feixue_Burst02.uasset
+  - Content/ActionDemo/Characters/Feixue/Camera/Sequence/LS_Feixue_Common_NoRole.uasset
+  - Content/ActionDemo/Characters/Feixue/Camera/Sequence/LS_Feixue_Burst.uasset
+  - Content/ActionDemo/Characters/Feixue/GAS/DA_Feixue_Liberation_Burst.uasset
   - Content/ActionDemo/Characters/Feixue/GAS/DA_Feixue_Liberation_Common.uasset
   - Content/ActionDemo/Enemies/CommonMelee/Animations/Montages/AM_EnemyHit_Air.uasset
   - Content/ActionDemo/Enemies/CommonMelee/Animations/Montages/AM_EnemyHit_Ground.uasset
@@ -141,6 +193,8 @@ critical_asset_paths:
   - Content/ActionDemo/Characters/Shared/GAS/GA_Dodge.uasset
   - Content/ActionDemo/Characters/Shared/GAS/GA_LockTarget.uasset
   - Content/ActionDemo/Enemies/CommonMelee/Animations/Montages/AM_Enemy_NormalAttack.uasset
+  - Content/ActionDemo/Enemies/CommonMelee/GAS/GA_Enemy_ReceiveHit.uasset
+  - Content/ActionDemo/Enemies/CommonMelee/GAS/DA_Enemy_NormalAttackPrediction.uasset
   - Content/ActionDemo/Enemies/EliteSwordsman/Blueprints/BP_EliteSwordsman.uasset
   - Content/ActionDemo/Enemies/EliteSwordsman/Animations/ABP_EliteSwordsman.uasset
   - Content/ActionDemo/Enemies/EliteSwordsman/StateTree/ST_EliteSwordsman.uasset
@@ -151,14 +205,4 @@ critical_asset_paths:
 global_checks:
   - local_markdown_links_resolve
 
-data_validation_warning_allowlist:
-  - asset: Content/ActionDemo/Characters/BaseMan/GAS/DA_ActionData_LightAttack_1.uasset
-    contains: 未配置任何取消规则
-  - asset: Content/ActionDemo/Characters/BaseMan/GAS/DA_ActionData_LightAttack_2.uasset
-    contains: 未配置任何取消规则
-  - asset: Content/ActionDemo/Characters/BaseMan/GAS/DA_ActionData_LightAttack_3.uasset
-    contains: 未配置任何取消规则
-  - asset: Content/ActionDemo/Characters/Feixue/GAS/DA_FeixueAirBurstSkill_Air.uasset
-    contains: 未配置任何取消规则
-  - asset: Content/ActionDemo/Enemies/CommonMelee/GAS/DA_Enemy_NormalAttack.uasset
-    contains: 未配置任何取消规则
+data_validation_warning_allowlist: []

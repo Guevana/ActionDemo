@@ -14,6 +14,8 @@ class ACTIONDEMO_API UADAnimNotifyState_ActionCancelWindow : public UAnimNotifyS
 	GENERATED_BODY()
 
 public:
+	UADAnimNotifyState_ActionCancelWindow();
+
 	virtual FString GetNotifyName_Implementation() const override;
 
 	virtual void NotifyBegin(

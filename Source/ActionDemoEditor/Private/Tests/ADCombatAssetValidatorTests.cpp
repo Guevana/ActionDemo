@@ -19,6 +19,9 @@
 #include "Animation/Notifies/ADAnimNotifyState_CameraFrame.h"
 #include "Animation/Notifies/ADAnimNotifyState_CombatSequence.h"
 #include "Character/Data/ADCharacterDefinition.h"
+#include "Character/Player/ADPlayerCharacter.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/Blueprint.h"
 #include "Character/Enemy/ADEnemyHitReactionConfigData.h"
 #include "Components/Combat/ADHitDetectionProfile.h"
 #include "Engine/BlueprintGeneratedClass.h"
@@ -166,6 +169,39 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 {
 	{
+		auto* Blueprint = LoadObject<UBlueprint>(nullptr, TEXT("/Game/ActionDemo/Characters/BaseMan/Blueprints/BP_BaseMan.BP_BaseMan"));
+		if (!TestTrue(TEXT("BaseMan 已编译"), Blueprint && Blueprint->GeneratedClass)) return false;
+		auto* Mesh = Blueprint->GeneratedClass->GetDefaultObject<AADPlayerCharacter>()->GetMesh();
+		auto* AnimClass = FindFProperty<FClassProperty>(USkeletalMeshComponent::StaticClass(), TEXT("AnimClass"));
+		if (!TestNotNull(TEXT("主网格 AnimClass 属性"), AnimClass)) return false;
+		UObject* Original = AnimClass->GetObjectPropertyValue_InContainer(Mesh);
+		ON_SCOPE_EXIT { AnimClass->SetObjectPropertyValue_InContainer(Mesh, Original); };
+		TestEqual(TEXT("可播放的 BaseMan 配置"), RunValidator(NewObject<UADAssetValidator_PlayerCharacterBlueprint>(), Blueprint).Result,
+			EDataValidationResult::Valid);
+		AnimClass->SetObjectPropertyValue_InContainer(Mesh, nullptr);
+		TestEqual(TEXT("主网格缺动画蓝图应拒绝"), RunValidator(NewObject<UADAssetValidator_PlayerCharacterBlueprint>(), Blueprint).Result,
+			EDataValidationResult::Invalid);
+	}
+	{
+		auto* Dodge = LoadClass<UADGameplayAbility_Dodge>(nullptr, TEXT("/Game/ActionDemo/Characters/Shared/GAS/GA_Dodge.GA_Dodge_C"));
+		if (!TestNotNull(TEXT("共享闪避"), Dodge)) return false;
+		TMap<FObjectProperty*, UObject*> SavedMontages;
+		auto* CDO = Dodge->GetDefaultObject();
+		ON_SCOPE_EXIT
+		{
+			for (const auto& Pair : SavedMontages) Pair.Key->SetObjectPropertyValue_InContainer(CDO, Pair.Value);
+		};
+		for (const FName Name : {FName("NormalForwardDodgeMontage"), FName("NormalBackwardDodgeMontage"),
+			FName("PerfectForwardDodgeMontage"), FName("PerfectBackwardDodgeMontage")})
+		{
+			auto* Property = FindFProperty<FObjectProperty>(Dodge, Name);
+			if (!TestNotNull(TEXT("闪避动画字段"), Property)) return false;
+			SavedMontages.Add(Property, Property->GetObjectPropertyValue_InContainer(CDO));
+			Property->SetObjectPropertyValue_InContainer(CDO, nullptr);
+		}
+		TestTrue(TEXT("全部留空也必须报四项错误"), ValidateAbilityClass(Dodge).Errors >= 4);
+	}
+	{
 		UADCombatActionData* ActionData = NewObject<UADCombatActionData>();
 		ActionData->AttackMontage = NewObject<UAnimMontage>(ActionData);
 		ActionData->bAutoPlayMontage = true;
@@ -183,6 +219,23 @@ bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_MotionWarpingAnimation>(), Montage);
 		TestEqual(TEXT("原生 MotionWarping 通知应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
 		TestTrue(TEXT("原生 MotionWarping 通知应产生 Error"), Result.Errors >= 1);
+	}
+
+	{
+		auto* Action = NewObject<UADCombatActionData>();
+		auto* Montage = NewObject<UAnimMontage>(Action);
+		Action->AttackMontage = Montage;
+		Action->bAutoPlayMontage = true;
+		AddCombatSequenceNotify(Montage, CreateCombatSequence(), 0.0f, 151.0f / 30.0f);
+		AddAttackFinishedNotify(Montage, 4.38f);
+		const auto Early = RunValidator(NewObject<UADAssetValidator_CombatAction>(), Action);
+		TestTrue(TEXT("不能在特写结束前完成动作"), Early.Errors > 0);
+		Montage->Notifies.Last().SetTime(5.1f);
+		const auto Valid = RunValidator(NewObject<UADAssetValidator_CombatAction>(), Action);
+		TestEqual(TEXT("特写结束后单个完成通知可用"), Valid.Errors, 0);
+		AddAttackFinishedNotify(Montage, 6.0f);
+		const auto Duplicate = RunValidator(NewObject<UADAssetValidator_CombatAction>(), Action);
+		TestTrue(TEXT("特写动作拒绝重复完成通知"), Duplicate.Errors > 0);
 	}
 
 	{
@@ -293,6 +346,15 @@ bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_CombatAction>(), ActionData);
 		TestEqual(TEXT("只有 Warning 的 ActionData 仍应判定 Valid"), Result.Result, EDataValidationResult::Valid);
 		TestTrue(TEXT("空取消规则列表应产生 Warning"), Result.Warnings >= 1);
+		ActionData->NoCancelReason = TEXT("   ");
+		TestTrue(TEXT("空白不能代替设计说明"),
+			RunValidator(NewObject<UADAssetValidator_CombatAction>(), ActionData).Warnings >= 1);
+		ActionData->NoCancelReason = TEXT("独立收招，只允许硬中断");
+		const auto Explained = RunValidator(NewObject<UADAssetValidator_CombatAction>(), ActionData);
+		TestEqual(TEXT("显式不允许普通取消无警告"), Explained.Warnings, 0u);
+		ActionData->CancelRules.AddDefaulted_GetRef().InputTag = FGameplayTag::RequestGameplayTag(TEXT("Input.Dodge"));
+		TestEqual(TEXT("取消规则与不允许普通取消冲突"),
+			RunValidator(NewObject<UADAssetValidator_CombatAction>(), ActionData).Result, EDataValidationResult::Invalid);
 	}
 
 	{
@@ -453,6 +515,13 @@ bool FADCombatAssetValidatorInjectionTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("OneShot Hold 缓冲输入应通过"), Result.Result, EDataValidationResult::Valid);
 	}
 
+	{
+		UPackage* Package = CreatePackage(TEXT("/Game/ActionDemo/Characters/BaseMan/Tests/ST_MissingAction"));
+		UStateTree* StateTree = NewObject<UStateTree>(Package, TEXT("ST_MissingAction"));
+		NewObject<UADStateTreeTask_PlayCombatAbility>(StateTree);
+		const FADValidationResult Result = RunValidator(NewObject<UADAssetValidator_PlayerCombatStateTree>(), StateTree);
+		TestEqual(TEXT("BaseMan 玩家任务空 ActionTag 应判定 Invalid"), Result.Result, EDataValidationResult::Invalid);
+	}
 	{
 		UPackage* Package = CreatePackage(TEXT("/Game/ActionDemo/Characters/Feixue/Tests/ST_MissingConsumedInput"));
 		UStateTree* StateTree = NewObject<UStateTree>(Package, TEXT("ST_MissingConsumedInput"));

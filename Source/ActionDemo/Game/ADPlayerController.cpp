@@ -10,6 +10,7 @@
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Components/StateTreeComponent.h"
+#include "Components/Target/ADTargetingComponent.h"
 #include "Core/Tags/ADGameplayTags.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -43,14 +44,7 @@ void AADPlayerController::BeginPlay()
 
 void AADPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (AADPlayerCharacter* PlayerCharacter = GetControlledPlayerCharacter())
-	{
-		if (UADAbilityQueueComponent* Queue = PlayerCharacter->GetAbilityQueueComponent())
-		{
-			Queue->ClearBufferedInput();
-			Queue->ClearHeldInputs();
-		}
-	}
+	ReleaseConfiguredCombatInputs();
 	ResetConfiguredInputMappings();
 	ShutdownCombatUI();
 	Super::EndPlay(EndPlayReason);
@@ -59,17 +53,13 @@ void AADPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AADPlayerController::SetPawn(APawn* InPawn)
 {
 	APawn* PreviousPawn = GetPawn();
-	if (AADPlayerCharacter* PreviousPlayerCharacter = Cast<AADPlayerCharacter>(PreviousPawn))
+	if (PreviousPawn != InPawn)
 	{
-		if (UADAbilityQueueComponent* Queue = PreviousPlayerCharacter->GetAbilityQueueComponent())
-		{
-			Queue->ClearBufferedInput();
-			Queue->ClearHeldInputs();
-		}
+		ReleaseConfiguredCombatInputs();
 	}
 	Super::SetPawn(InPawn);
 
-	// 输入绑定与 MappingContext 属于 Controller 生命周期，换 Pawn 不需要重绑。
+	// 先解除旧角色输入，再按新 Definition 重建映射。
 	if (PreviousPawn != InPawn)
 	{
 		SetFreeMovementMode();
@@ -121,7 +111,7 @@ void AADPlayerController::RefreshConfiguredInputConfiguration()
 
 void AADPlayerController::InitializeCombatUI()
 {
-	if (!HasActorBegunPlay() || !IsLocalController())
+	if ((!HasActorBegunPlay() && !IsActorBeginningPlay()) || !IsLocalController())
 	{
 		return;
 	}
@@ -165,7 +155,7 @@ void AADPlayerController::RefreshCombatHUDVisibility()
 	{
 		return;
 	}
-	if (bCombatHUDHiddenByCinematic)
+	if (bCombatHUDHiddenByCinematic || !CombatUIViewModel || !CombatUIViewModel->HasSnapshot())
 	{
 		CombatHUDWidget->SetVisibility(ESlateVisibility::Collapsed);
 		return;
@@ -187,10 +177,12 @@ void AADPlayerController::RefreshCombatUIBinding()
 	if (PlayerCharacter == nullptr || CombatUIConfig == nullptr || !PlayerCharacter->IsCharacterDefinitionAssembled())
 	{
 		CombatUIViewModel->Unbind();
+		RefreshCombatHUDVisibility();
 		return;
 	}
 
 	CombatUIViewModel->BindToCharacter(this, PlayerCharacter, CombatUIConfig);
+	RefreshCombatHUDVisibility();
 }
 
 void AADPlayerController::ShutdownCombatUI()
@@ -204,6 +196,7 @@ void AADPlayerController::ShutdownCombatUI()
 	if (CombatHUDWidget != nullptr)
 	{
 		CombatHUDWidget->RemoveFromParent();
+		CombatHUDWidget->SetViewModel(nullptr);
 	}
 	CombatHUDWidget = nullptr;
 	CombatUIViewModel = nullptr;
@@ -233,6 +226,12 @@ void AADPlayerController::BindConfiguredInputActions()
 			LookTriggerEvent,
 			this,
 			GET_FUNCTION_NAME_CHECKED(AADPlayerController, Ability_HandleLookInput));
+	}
+
+	if (SwitchTargetInputAction)
+	{
+		EnhancedInputComponent->BindAction(SwitchTargetInputAction.Get(), ETriggerEvent::Started,
+			this, &AADPlayerController::HandleSwitchTargetInput);
 	}
 
 	bInputActionsBound = true;
@@ -543,18 +542,35 @@ bool AADPlayerController::IsValidLockOnMovementTarget(const AActor* TargetActor)
 	return AADCharacterBase::IsAliveCombatTarget(TargetActor, GetPawn());
 }
 
-void AADPlayerController::Ability_HandleLookInput(FInputActionValue ActionValue, 
+void AADPlayerController::HandleSwitchTargetInput(const FInputActionValue& ActionValue)
+{
+	const AADPlayerCharacter* PlayerCharacter = GetControlledPlayerCharacter();
+	if (!PlayerCharacter || PlayerCharacter->IsDead() || IsMoveInputIgnored() || ActionValue.GetValueType() != EInputActionValueType::Axis1D)
+	{
+		return;
+	}
+
+	// 锁定的开始和结束归 GA 所有。换目标只更新视角事实，不修改攻击时冻结的目标。
+	UADTargetingComponent* Targeting = PlayerCharacter->GetTargetingComponent();
+	const float Direction = ActionValue.Get<float>();
+	if (Targeting && Targeting->HasCurrentTarget() && !FMath::IsNearlyZero(Direction))
+	{
+		Targeting->SwitchTarget(Direction > 0.f ? 1 : -1);
+	}
+}
+
+void AADPlayerController::Ability_HandleLookInput(FInputActionValue ActionValue,
 	float ElapsedTime,
 	float TriggeredTime,
 	const UInputAction* SourceAction)
-{	AADPlayerCharacter* PlayerCharacter = GetControlledPlayerCharacter();
+{
+	AADPlayerCharacter* PlayerCharacter = GetControlledPlayerCharacter();
 	if (PlayerCharacter == nullptr)
 	{
 		return;
 	}
 
-	// TODO(相机): 大招特写期间冻结视角输入的硬编码门控——由攻击 Ability 经 SetLookInputLocked 写入，
-	// 避免特写结束瞬间 ControlRotation 跳变。这里只读，写/清由 ADGameplayAbility_AttackBase 生命周期负责。
+	// 锁敌、Camera Frame 与 Sequence 各自管理锁定原因，输入层只读取合并结果。
 	if (PlayerCharacter->IsLookInputLocked())
 	{
 		return;
@@ -657,14 +673,53 @@ AADPlayerCharacter* AADPlayerController::GetControlledPlayerCharacter() const
 
 void AADPlayerController::Ability_HandleConfiguredCombatInputCanceled(FInputActionValue ActionValue, float ElapsedTime, float TriggeredTime, const UInputAction* SourceAction)
 {
- const auto* Binding = FindInputBindingByAction(SourceAction);
- auto* ControlledCharacter = GetControlledPlayerCharacter();
- if (!Binding || !ControlledCharacter) return;
- if (Binding->bTrackHeldInput) ControlledCharacter->GetAbilityQueueComponent()->ReleaseInput(Binding->InputTag, true);
- if (Binding->bCancelAbilityOnRelease) ControlledCharacter->GetADAbilitySystemComponent()->CancelAbilityByInputTag(Binding->InputTag);
+	const auto* Binding = FindInputBindingByAction(SourceAction);
+	auto* ControlledCharacter = GetControlledPlayerCharacter();
+	if (!Binding || !ControlledCharacter)
+	{
+		return;
+	}
+
+	if (Binding->bTrackHeldInput)
+	{
+		ControlledCharacter->GetAbilityQueueComponent()->ReleaseInput(Binding->InputTag, true);
+	}
+	if (Binding->bCancelAbilityOnRelease)
+	{
+		ControlledCharacter->GetADAbilitySystemComponent()->CancelAbilityByInputTag(Binding->InputTag);
+	}
 }
+
+void AADPlayerController::ReleaseConfiguredCombatInputs()
+{
+	AADPlayerCharacter* ControlledCharacter = GetControlledPlayerCharacter();
+	if (!ControlledCharacter)
+	{
+		return;
+	}
+	if (auto* Queue = ControlledCharacter->GetAbilityQueueComponent())
+	{
+		Queue->ClearBufferedInput();
+		Queue->ClearHeldInputs();
+	}
+
+	// 疾跑等 DirectAbility 不一定经过 HeldInputs。失焦、换 Pawn 时可能收不到 Completed。
+	auto* ASC = ControlledCharacter->GetADAbilitySystemComponent();
+	const auto* Config = GetResolvedInputConfig();
+	if (ASC && Config)
+	{
+		for (const FADAbilityInputBinding& Binding : Config->AbilityInputBindings)
+		{
+			if (Binding.bCancelAbilityOnRelease)
+			{
+				ASC->CancelAbilityByInputTag(Binding.InputTag);
+			}
+		}
+	}
+}
+
 void AADPlayerController::FlushPressedKeys()
 {
- if (auto* ControlledCharacter = GetControlledPlayerCharacter()) ControlledCharacter->GetAbilityQueueComponent()->ClearHeldInputs();
- Super::FlushPressedKeys();
+	ReleaseConfiguredCombatInputs();
+	Super::FlushPressedKeys();
 }

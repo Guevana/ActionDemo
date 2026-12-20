@@ -55,7 +55,8 @@ void UADCombatSequenceComponent::BeginCombatSequence(
 	const FADCombatSnapshot Snapshot = CombatComponent != nullptr
 		? CombatComponent->GetCombatSnapshot()
 		: FADCombatSnapshot();
-	if (!Snapshot.bHasActiveAction || !Snapshot.CurrentActionTag.IsValid()
+	if (!CombatComponent || !CombatComponent->IsCurrentActionAnimation(SourceAnimation)
+		|| !Snapshot.bHasActiveAction || !Snapshot.CurrentActionTag.IsValid()
 		|| Snapshot.CurrentActionSerial == INDEX_NONE)
 	{
 		UE_LOG(LogActionDemo, Warning,
@@ -201,7 +202,7 @@ void UADCombatSequenceComponent::ResetCombatSequence(bool bRestoreGameplayView)
 
 	RestorePresentationState();
 
-	if (bRestoreGameplayView && PlayerController != nullptr && PlayerCharacter != nullptr)
+	if (bRestoreGameplayView && PlayerController && PlayerCharacter && PlayerController->GetPawn() == PlayerCharacter)
 	{
 		PlayerController->SetViewTarget(PlayerCharacter);
 	}
@@ -282,8 +283,30 @@ bool UADCombatSequenceComponent::MatchesInstanceContext(
 		&& StoredActionSerial == CallbackActionSerial;
 }
 
+void UADCombatSequenceComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	if (auto* Character = GetPlayerCharacter(); Character && Character->GetCombatComponent())
+	{
+		Character->GetCombatComponent()->OnCombatActionEnded.AddUObject(this, &ThisClass::HandleActionEnded);
+	}
+}
+
+void UADCombatSequenceComponent::HandleActionEnded(FGameplayTag ActionTag, int32 ActionSerial)
+{
+	// 取消后动画可能已经停更，不依赖下一次 NotifyTick/End 释放控制权。
+	if (ActiveSequencePlayer && ActionSerial == ActiveActionSerial && ActionTag == ActiveActionTag)
+	{
+		ResetCombatSequence(true);
+	}
+}
+
 void UADCombatSequenceComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (auto* Character = GetPlayerCharacter(); Character && Character->GetCombatComponent())
+	{
+		Character->GetCombatComponent()->OnCombatActionEnded.RemoveAll(this);
+	}
 	ResetCombatSequence(false);
 	Super::EndPlay(EndPlayReason);
 }

@@ -421,15 +421,34 @@ int32 UADSetupEliteSwordsmanCommandlet::Main(const FString& Params)
 	if (!Config || !Set || !Definition) return 1;
 	Config->Attacks.Reset(); Set->Abilities.RemoveAll([](const auto& A){ return !A.AbilityClass || !A.AbilityClass->IsChildOf(UADGameplayAbility_ReceiveHit::StaticClass()); });
 	Set->ActionBindings.RemoveAll([](const auto& A){ return !A.AbilityClass || !A.AbilityClass->IsChildOf(UADGameplayAbility_ReceiveHit::StaticClass()); });
-	struct FRecipe { FString Name; float Min, Max, Weight, Cooldown, Windup, Recovery; TArray<FString> Sources; };
+	struct FStrike
+	{
+		FString Source;
+		float Start;
+		float End;
+	};
+	struct FRecipe
+	{
+		FString Name;
+		float Min, Max, Weight, Cooldown, Windup, Recovery;
+		TArray<FStrike> Strikes;
+	};
 	const FString Samurai = TEXT("/Game/ARPG_Samurai/Animations/Anim_ARPGSamurai_");
 	const FString Combo = TEXT("/Game/InsaneAirCombo/Animation/");
+	// 源序列秒数。只在主挥砍段开窗，首刀之前的准备段仍按招式前摇伸缩。
+	// Combo3 最后一段的回旋与下劈共用一次结算。Heavy 第一段只蓄力。
 	const TArray<FRecipe> Recipes = {
-		{TEXT("Probe"),100,220,35,1.5f,.40f,.55f,{Shared + TEXT("Animations/Sequences/Anim_ARPGSamurai_Attack_Combo1")}},
-		{TEXT("Combo2"),100,260,20,3,.55f,.80f,{Combo + TEXT("combo02_1"),Combo + TEXT("combo02_2")}},
-		{TEXT("Combo3"),100,260,20,4,.70f,1.f,{Combo + TEXT("combo01_1"),Combo + TEXT("combo01_2"),Combo + TEXT("combo01_3")}},
-		{TEXT("Heavy"),100,280,15,5,.85f,1.20f,{Samurai + TEXT("Attack_Heavy1_Start_Anim"),Samurai + TEXT("Attack_Heavy1")}},
-		{TEXT("Dash"),300,650,10,4,.65f,.90f,{Samurai + TEXT("Attack_Sprint")}}
+		{TEXT("Probe"), 100, 220, 35, 1.5f, .40f, .55f, {
+			{Shared + TEXT("Animations/Sequences/Anim_ARPGSamurai_Attack_Combo1"), .18f, .38f}}},
+		{TEXT("Combo2"), 100, 260, 20, 3, .55f, .80f, {
+			{Combo + TEXT("combo02_1"), .27f, .44f}, {Combo + TEXT("combo02_2"), .47f, .66f}}},
+		{TEXT("Combo3"), 100, 260, 20, 4, .70f, 1.f, {
+			{Combo + TEXT("combo01_1"), .21f, .41f}, {Combo + TEXT("combo01_2"), .22f, .41f},
+			{Combo + TEXT("combo01_3"), .08f, .72f}}},
+		{TEXT("Heavy"), 100, 280, 15, 5, .85f, 1.20f, {
+			{Samurai + TEXT("Attack_Heavy1_Start_Anim"), 0.f, 0.f}, {Samurai + TEXT("Attack_Heavy1"), .135f, .40f}}},
+		{TEXT("Dash"), 300, 650, 10, 4, .65f, .90f, {
+			{Samurai + TEXT("Attack_Sprint"), .295f, .59f}}}
 	};
 	for (const auto& R : Recipes)
 	{
@@ -438,13 +457,19 @@ int32 UADSetupEliteSwordsmanCommandlet::Main(const FString& Params)
 		Montage->SetSkeleton(Mesh->GetSkeleton()); Montage->SetPreviewMesh(Mesh); Montage->SlotAnimTracks.Reset(); Montage->CompositeSections.Reset(); Montage->Notifies.Reset();
 		Montage->SlotAnimTracks.AddDefaulted_GetRef().SlotName = TEXT("FullBodySlot");
 		float Time = 0, LastHitEnd = 0; UAnimSequence* Last = nullptr;
-		for (int32 I = 0; I < R.Sources.Num(); ++I)
+		for (int32 I = 0; I < R.Strikes.Num(); ++I)
 		{
-			auto* S = Sequence(R.Sources[I], FString::Printf(TEXT("AS_Elite_%s_%d"), *R.Name, I + 1), Mesh); if (!S) return 1; Last = S;
+			const FStrike& Strike = R.Strikes[I];
+			auto* S = Sequence(Strike.Source, FString::Printf(TEXT("AS_Elite_%s_%d"), *R.Name, I + 1), Mesh); if (!S) return 1; Last = S;
 			const float Length = S->GetPlayLength();
 			UE_LOG(LogActionDemo, Display, TEXT("Elite %s source %d length=%.3f root=%s"), *R.Name, I, Length, *S->ExtractRootMotionFromRange(0,Length,FAnimExtractContext()).GetTranslation().ToString());
-			if (R.Name == TEXT("Heavy") && I == 0) { Segment(Montage, S, 0, Length, R.Windup, Time); continue; }
-			const float Pre = Length * .3f, StrikeEnd = Length * .6f;
+			if (Strike.End == 0.f) { Segment(Montage, S, 0, Length, R.Windup, Time); continue; }
+			const float Pre = Strike.Start, StrikeEnd = Strike.End;
+			if (Pre <= 0.f || StrikeEnd <= Pre || StrikeEnd >= Length)
+			{
+				UE_LOG(LogActionDemo, Error, TEXT("Invalid elite strike timing for %s"), *S->GetName());
+				return 1;
+			}
 			Segment(Montage, S, 0, Pre, I == 0 ? FMath::Max(R.Windup, Pre) : Pre, Time);
 			const float HitStart = Time;
 			Segment(Montage, S, Pre, StrikeEnd, StrikeEnd - Pre, Time); LastHitEnd = Time;
@@ -471,7 +496,9 @@ int32 UADSetupEliteSwordsmanCommandlet::Main(const FString& Params)
 			auto* VFX = Asset<UADCombatVFXProfile>(Root + TEXT("GAS/DA_Elite_Tell_") + R.Name); VFX->Events.Reset();
 			auto& Event = VFX->Events.AddDefaulted_GetRef(); Event.EventId = *FString(TEXT("Armor.")) .Append(R.Name); Event.EventKind = EADCombatVFXEventKind::Window;
 			Event.NiagaraSystem = Load<UNiagaraSystem>(R.Name == TEXT("Heavy") ? TEXT("/Game/ActionDemo/Fx/FXv2/Niagara/NS_Shared_GroundRing") : TEXT("/Game/ActionDemo/Fx/FXv2/Niagara/NS_Shared_FrostSpread"));
-			if (!Event.NiagaraSystem) return 1; Event.SpawnMode = EADCombatVFXSpawnMode::AtCharacterLocation; Event.bAllowTailAfterWindow = false;
+			if (!Event.NiagaraSystem) return 1;
+			Event.SpawnMode = EADCombatVFXSpawnMode::AtCharacterFeet;
+			Event.bAllowTailAfterWindow = false;
 			Action->CombatVFXProfile = VFX; auto* Notify = NewObject<UADAnimNotifyState_CombatVFX>(Montage); Notify->EventId = Event.EventId; Notify->PreviewProfile = VFX;
 			Window(Montage, Notify, TEXT("AD Combat VFX Window"), 0, LastHitEnd); Changed.Add(VFX);
 		}

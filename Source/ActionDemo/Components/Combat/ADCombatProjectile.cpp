@@ -56,7 +56,7 @@ void AADCombatProjectile::BeginPlay()
 
 void AADCombatProjectile::InitializeHomingFromSourceContext()
 {
-	AADCharacterBase* TargetCharacter = SourceContext.AttackTargetCharacter;
+	AADCharacterBase* TargetCharacter = SourceContext.AttackTargetCharacter.Get();
 	USceneComponent* TargetComponent = TargetCharacter != nullptr ? TargetCharacter->GetRootComponent() : nullptr;
 	if (ProjectileMovement == nullptr || TargetCharacter == nullptr || TargetCharacter->IsDead() || TargetComponent == nullptr)
 	{
@@ -109,7 +109,7 @@ void AADCombatProjectile::HandleBeginOverlap(
 		return;
 	}
 
-	if (Component->SubmitProjectileHit(NotifyInstanceID, OtherActor, SweepResult))
+	if (Component->SubmitProjectileHit(NotifyInstanceID, *this, OtherActor, bFromSweep, SweepResult))
 	{
 		Destroy();
 	}

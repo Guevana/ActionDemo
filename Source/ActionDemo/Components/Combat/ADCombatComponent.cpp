@@ -1,5 +1,6 @@
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Combat/ADCombatTimeComponent.h"
+#include "Components/Combat/ADMotionWarpingCollisionScopeComponent.h"
 #include "Core/ADLog.h"
 #include "Components/Combat/ADDefenseComponent.h"
 #include "Components/Combat/ADAttackPredictionComponent.h"
@@ -9,6 +10,7 @@
 #include "AbilitySystem/Abilities/ADGameplayAbility_AttackBase.h"
 #include "AbilitySystem/Data/ADCombatActionData.h"
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Components/Combat/ADHitDetectionComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
@@ -27,31 +29,45 @@ int32 UADCombatComponent::NotifyActionStartedWithContext(
 	TSubclassOf<UGameplayAbility> AbilityClass,
 	AADCharacterBase* AttackTargetCharacter)
 {
-	if (AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner()))
+	if (!ActionTag.IsValid())
 	{
-		if (UADHitDetectionComponent* HitDetectionComponent = Character->GetHitDetectionComponent())
-		{
-			HitDetectionComponent->ResetHitWindows();
-			Character->GetAttackPredictionComponent()->ResetPrediction();
-		}
+		return INDEX_NONE;
 	}
-	if (auto* Character = Cast<AADCharacterBase>(GetOwner())) Character->GetCombatTimeComponent()->ClearAttackerRequests(CurrentActionSerial);
+
+	// 直接替换也要通知旧动作的表现层。清理期间同步启动的更新动作优先。
+	const int32 PreviousSerial = NextActionSerial;
+	ResetCombatState();
+	if (PreviousSerial != NextActionSerial)
+	{
+		return INDEX_NONE;
+	}
 	CurrentActionTag = ActionTag;
 	CurrentActionSerial = ++NextActionSerial;
+	CurrentMontageInstanceID = INDEX_NONE;
 	CurrentActionAbilityClass = AbilityClass;
 	CurrentActionTargetCharacter = AttackTargetCharacter;
-	CurrentActionStartTime = (Cast<AADCharacterBase>(GetOwner()) ? Cast<AADCharacterBase>(GetOwner())->GetCombatTimeComponent()->GetCharacterTimeSeconds() : -1.0);
-	LastCompletedActionTag = FGameplayTag();
-	LastCompletedActionSerial = INDEX_NONE;
-	LastCompletedActionAbilityClass = nullptr;
-	ResetCancelWindowState();
 	if (auto* Character = Cast<AADCharacterBase>(GetOwner()))
 	{
-	 const auto* Attack = AbilityClass ? Cast<UADGameplayAbility_AttackBase>(AbilityClass->GetDefaultObject()) : nullptr;
-	 Character->GetAttackPredictionComponent()->BeginAttack(Attack && Attack->ActionData ? Attack->ActionData->AttackPredictionData.Get() : nullptr, CurrentActionSerial);
+		CurrentActionStartTime = Character->GetCombatTimeComponent()->GetCharacterTimeSeconds();
+		const auto* Attack = AbilityClass ? Cast<UADGameplayAbility_AttackBase>(AbilityClass->GetDefaultObject()) : nullptr;
+		auto* PredictionData = Attack && Attack->ActionData ? Attack->ActionData->AttackPredictionData.Get() : nullptr;
+		Character->GetAttackPredictionComponent()->BeginAttack(PredictionData, CurrentActionSerial);
 	}
 
 	return CurrentActionSerial;
+}
+
+AADCharacterBase* UADCombatComponent::GetCurrentActionTargetCharacter() const
+{
+	return CurrentActionTargetCharacter.Get();
+}
+
+void UADCombatComponent::SetCurrentActionTarget(int32 Serial, AADCharacterBase* Target)
+{
+	if (Serial != INDEX_NONE && Serial == CurrentActionSerial)
+	{
+		CurrentActionTargetCharacter = Target;
+	}
 }
 
 void UADCombatComponent::NotifyActionEndedByContext(const FGameplayTag& ActionTag, int32 ActionSerial)
@@ -77,22 +93,37 @@ void UADCombatComponent::NotifyActionEndedByContext(const FGameplayTag& ActionTa
 	LastCompletedActionTag = CurrentActionTag;
 	LastCompletedActionSerial = CurrentActionSerial;
 	LastCompletedActionAbilityClass = CurrentActionAbilityClass;
-	OnCombatActionEnded.Broadcast(CurrentActionTag, CurrentActionSerial);
-	if (auto* Character = Cast<AADCharacterBase>(GetOwner())) Character->GetCombatTimeComponent()->ClearAttackerRequests(CurrentActionSerial);
+	ClearCurrentAction();
+}
+
+void UADCombatComponent::ClearCurrentAction()
+{
+	const FGameplayTag EndedTag = CurrentActionTag;
+	const int32 EndedSerial = CurrentActionSerial;
 	CurrentActionTag = FGameplayTag();
 	CurrentActionSerial = INDEX_NONE;
+	CurrentMontageInstanceID = INDEX_NONE;
 	CurrentActionAbilityClass = nullptr;
 	CurrentActionTargetCharacter = nullptr;
-	CurrentActionStartTime = -1.0f;
-	if (AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner()))
+	CurrentActionStartTime = -1.0;
+	if (auto* Character = Cast<AADCharacterBase>(GetOwner()))
 	{
-		if (UADHitDetectionComponent* HitDetectionComponent = Character->GetHitDetectionComponent())
-		{
-			HitDetectionComponent->ResetHitWindows();
-			Character->GetAttackPredictionComponent()->ResetPrediction();
-		}
+		Character->GetCombatTimeComponent()->ClearAttackerRequests(EndedSerial);
+		Character->GetAttackPredictionComponent()->ResetPrediction();
+		Character->GetMotionWarpingCollisionScopeComponent()->ResetWarpScopes();
+		Character->GetHitDetectionComponent()->ResetHitWindows();
 	}
-	ResetCancelWindowState();
+
+	// ASC 和结束委托均可能重入；先结束旧事实，之后只使用冻结的旧身份。
+	// 投射物销毁回调也可能开启下一动作，不能移除它刚建立的窗口。
+	if (CurrentActionSerial == INDEX_NONE)
+	{
+		ResetCancelWindowState();
+	}
+	if (EndedTag.IsValid() && EndedSerial != INDEX_NONE)
+	{
+		OnCombatActionEnded.Broadcast(EndedTag, EndedSerial);
+	}
 }
 
 bool UADCombatComponent::IsCurrentActionContext(const FGameplayTag& ActionTag, int32 ActionSerial) const
@@ -111,8 +142,8 @@ FADCombatSnapshot UADCombatComponent::GetCombatSnapshot() const
 	Snapshot.LastCompletedActionAbilityClass = LastCompletedActionAbilityClass;
 	Snapshot.ActiveCancelWindowTags = ActiveCancelWindowTags;
 	Snapshot.bHasActiveAction = CurrentActionTag.IsValid();
-	Snapshot.bInComboWindow = bInComboWindow;
-	Snapshot.bInActionCancelWindow = bInActionCancelWindow;
+	Snapshot.bInComboWindow = IsCancelWindowActive(ADGameplayTags::Window_Combo);
+	Snapshot.bInActionCancelWindow = IsCancelWindowActive(ADGameplayTags::Window_Cancel_Action);
 
 	const double CurrentTime = (Cast<AADCharacterBase>(GetOwner()) ? Cast<AADCharacterBase>(GetOwner())->GetCombatTimeComponent()->GetCharacterTimeSeconds() : -1.0);
 	Snapshot.ActionElapsedTime = CurrentActionStartTime >= 0.0f && CurrentTime >= 0.0f
@@ -191,6 +222,30 @@ FADCombatAbilityExecutionResult UADCombatComponent::TryExecuteCombatAbilityDetai
 	return FADCombatAbilityExecutionResult::Success();
 }
 
+bool UADCombatComponent::IsCurrentActionAnimation(const UAnimSequenceBase* Animation) const
+{
+	if (!Animation || !CurrentActionTag.IsValid() || CurrentActionSerial == INDEX_NONE || !CurrentActionAbilityClass)
+	{
+		return false;
+	}
+	const auto* Attack = Cast<UADGameplayAbility_AttackBase>(CurrentActionAbilityClass->GetDefaultObject());
+	return Attack && Attack->ActionData && Attack->ActionData->AttackMontage.Get() == Animation;
+}
+
+void UADCombatComponent::RegisterActionMontageInstance(int32 ActionSerial, int32 MontageInstanceID)
+{
+	if (ActionSerial != INDEX_NONE && CurrentActionSerial == ActionSerial)
+	{
+		CurrentMontageInstanceID = MontageInstanceID;
+	}
+}
+
+bool UADCombatComponent::IsCurrentActionPlayback(const UAnimSequenceBase* Animation, int32 MontageInstanceID) const
+{
+	return MontageInstanceID != INDEX_NONE && CurrentMontageInstanceID == MontageInstanceID
+		&& IsCurrentActionAnimation(Animation);
+}
+
 void UADCombatComponent::BeginComboWindowFromNotify(UAnimSequenceBase* SourceAnimation, const int32 NotifyInstanceId)
 {
 	BeginCancelWindowFromNotifyInternal(ADGameplayTags::Window_Combo, SourceAnimation, NotifyInstanceId);
@@ -217,12 +272,8 @@ void UADCombatComponent::BeginCancelWindowByTag(FGameplayTag WindowTag)
 	{
 		return;
 	}
-	const bool bWasWindowActive = IsCancelWindowActive(WindowTag);
 	++ManualCancelWindowCounts.FindOrAdd(WindowTag);
-	ActiveCancelWindowTags.AddTag(WindowTag);
-	RefreshWindowBooleans();
-	SyncCancelWindowTag();
-	BroadcastCancelWindowOpenedIfNeeded(WindowTag, bWasWindowActive);
+	RefreshCancelWindow(WindowTag);
 }
 
 void UADCombatComponent::EndCancelWindowByTag(FGameplayTag WindowTag)
@@ -236,12 +287,7 @@ void UADCombatComponent::EndCancelWindowByTag(FGameplayTag WindowTag)
 	{
 		ManualCancelWindowCounts.Remove(WindowTag);
 	}
-	if (!ManualCancelWindowCounts.Contains(WindowTag) && !CancelWindowNotifyInstances.Contains(WindowTag))
-	{
-		ActiveCancelWindowTags.RemoveTag(WindowTag);
-	}
-	RefreshWindowBooleans();
-	SyncCancelWindowTag();
+	RefreshCancelWindow(WindowTag);
 }
 
 void UADCombatComponent::BeginCancelWindowFromNotifyInternal(
@@ -249,23 +295,18 @@ void UADCombatComponent::BeginCancelWindowFromNotifyInternal(
 	UAnimSequenceBase* SourceAnimation,
 	const int32 NotifyInstanceId)
 {
-	if (!WindowTag.IsValid() || NotifyInstanceId == INDEX_NONE)
+	if (!WindowTag.IsValid() || NotifyInstanceId == INDEX_NONE || !IsCurrentActionAnimation(SourceAnimation))
 	{
 		return;
 	}
 
-	const bool bWasWindowActive = IsCancelWindowActive(WindowTag);
-	FCancelWindowNotifyInstance& Instance = CancelWindowNotifyInstances.FindOrAdd(WindowTag).FindOrAdd(NotifyInstanceId);
-	if (Instance.RefCount == 0)
+	// 引擎的并发 Notify 各有唯一 ID。重复回调不能要求另一条 End 才能关闭。
+	auto& Instances = CancelWindowNotifyInstances.FindOrAdd(WindowTag);
+	if (!Instances.Contains(NotifyInstanceId))
 	{
-		Instance.ActionSerial = CurrentActionSerial;
-		Instance.SourceAnimation = TObjectKey<UAnimSequenceBase>(SourceAnimation);
+		Instances.Add(NotifyInstanceId, { CurrentActionSerial, TObjectKey<UAnimSequenceBase>(SourceAnimation) });
+		RefreshCancelWindow(WindowTag);
 	}
-	++Instance.RefCount;
-	ActiveCancelWindowTags.AddTag(WindowTag);
-	RefreshWindowBooleans();
-	SyncCancelWindowTag();
-	BroadcastCancelWindowOpenedIfNeeded(WindowTag, bWasWindowActive);
 }
 
 void UADCombatComponent::EndCancelWindowFromNotifyInternal(
@@ -291,23 +332,12 @@ void UADCombatComponent::EndCancelWindowFromNotifyInternal(
 		return;
 	}
 
-	Instance->RefCount = FMath::Max(0, Instance->RefCount - 1);
-	if (Instance->RefCount <= 0)
-	{
-		Instances->Remove(NotifyInstanceId);
-	}
-
-	if (Instances->Num() == 0)
+	Instances->Remove(NotifyInstanceId);
+	if (Instances->IsEmpty())
 	{
 		CancelWindowNotifyInstances.Remove(WindowTag);
-		if (!ManualCancelWindowCounts.Contains(WindowTag))
-		{
-			ActiveCancelWindowTags.RemoveTag(WindowTag);
-		}
 	}
-
-	RefreshWindowBooleans();
-	SyncCancelWindowTag();
+	RefreshCancelWindow(WindowTag);
 }
 
 bool UADCombatComponent::IsCancelWindowActive(FGameplayTag WindowTag) const
@@ -319,36 +349,21 @@ void UADCombatComponent::ResetCancelWindowState()
 {
 	CancelWindowNotifyInstances.Reset();
 	ManualCancelWindowCounts.Reset();
-	ActiveCancelWindowTags.Reset();
-	RefreshWindowBooleans();
-	SyncCancelWindowTag();
 	PendingCancelBlendOutOverride = -1.0f;
+	// ASC 的标签变化可以重入，不能一边遍历一边修改同一个容器。
+	const FGameplayTagContainer PreviousTags = ActiveCancelWindowTags;
+	for (const FGameplayTag& Tag : PreviousTags)
+	{
+		RefreshCancelWindow(Tag);
+	}
 }
 
 void UADCombatComponent::ResetCombatState()
 {
-	if (CurrentActionTag.IsValid() && CurrentActionSerial != INDEX_NONE)
-	{
-		OnCombatActionEnded.Broadcast(CurrentActionTag, CurrentActionSerial);
-	}
-	if (AADCharacterBase* Character = Cast<AADCharacterBase>(GetOwner()))
-	{
-		if (UADHitDetectionComponent* HitDetectionComponent = Character->GetHitDetectionComponent())
-		{
-			HitDetectionComponent->ResetHitWindows();
-			Character->GetAttackPredictionComponent()->ResetPrediction();
-		}
-	}
-	if (auto* Character = Cast<AADCharacterBase>(GetOwner())) Character->GetCombatTimeComponent()->ClearAttackerRequests(CurrentActionSerial);
-	CurrentActionTag = FGameplayTag();
-	CurrentActionSerial = INDEX_NONE;
-	CurrentActionAbilityClass = nullptr;
-	CurrentActionTargetCharacter = nullptr;
-	CurrentActionStartTime = -1.0f;
 	LastCompletedActionTag = FGameplayTag();
 	LastCompletedActionSerial = INDEX_NONE;
 	LastCompletedActionAbilityClass = nullptr;
-	ResetCancelWindowState();
+	ClearCurrentAction();
 }
 
 bool UADCombatComponent::HasActiveAction() const
@@ -517,54 +532,47 @@ void UADCombatComponent::FillHitDataFromCurrentAction(FADCombatHitEventData& Hit
 	}
 }
 
-void UADCombatComponent::SyncCancelWindowTag()
+void UADCombatComponent::RefreshCancelWindow(FGameplayTag WindowTag)
 {
-	const AActor* OwnerActor = GetOwner();
-	const AADCharacterBase* Character = Cast<AADCharacterBase>(OwnerActor);
-	if (Character == nullptr || Character->GetADAbilitySystemComponent() == nullptr)
+	const bool bActive = ManualCancelWindowCounts.Contains(WindowTag) || CancelWindowNotifyInstances.Contains(WindowTag);
+	if (bActive == IsCancelWindowActive(WindowTag))
 	{
 		return;
 	}
 
-	if (bInComboWindow)
+	if (bActive)
 	{
-		Character->GetADAbilitySystemComponent()->AddLooseGameplayTag(ADGameplayTags::Window_Combo);
+		ActiveCancelWindowTags.AddTag(WindowTag);
 	}
 	else
 	{
-		Character->GetADAbilitySystemComponent()->RemoveLooseGameplayTag(ADGameplayTags::Window_Combo);
+		ActiveCancelWindowTags.RemoveTag(WindowTag);
 	}
 
-	if (bInActionCancelWindow)
+	const bool bCombo = WindowTag.MatchesTagExact(ADGameplayTags::Window_Combo);
+	if (!bCombo && !WindowTag.MatchesTagExact(ADGameplayTags::Window_Cancel_Action))
 	{
-		Character->GetADAbilitySystemComponent()->AddLooseGameplayTag(ADGameplayTags::Window_Cancel_Action);
+		return;
 	}
-	else
-	{
-		Character->GetADAbilitySystemComponent()->RemoveLooseGameplayTag(ADGameplayTags::Window_Cancel_Action);
-	}
-}
 
-void UADCombatComponent::BroadcastCancelWindowOpenedIfNeeded(FGameplayTag WindowTag, bool bWasWindowActive)
-{
-	if (!bWasWindowActive && IsCancelWindowActive(WindowTag))
+	const int32 OpeningSerial = CurrentActionSerial;
+	const auto* Character = Cast<AADCharacterBase>(GetOwner());
+	if (auto* ASC = Character ? Character->GetADAbilitySystemComponent() : nullptr)
 	{
-		if (WindowTag.MatchesTagExact(ADGameplayTags::Window_Combo))
+		// 只增减本组件的一份引用，保留其他 GE 或调用方的同名标签。
+		if (bActive)
 		{
-			OnComboWindowOpened.Broadcast();
+			ASC->AddLooseGameplayTag(WindowTag);
+		}
+		else
+		{
+			ASC->RemoveLooseGameplayTag(WindowTag);
 		}
 	}
-}
-
-bool UADCombatComponent::IsAnyCancelWindowActive() const
-{
-	return !ActiveCancelWindowTags.IsEmpty();
-}
-
-void UADCombatComponent::RefreshWindowBooleans()
-{
-	bInComboWindow = IsCancelWindowActive(ADGameplayTags::Window_Combo);
-	bInActionCancelWindow = IsCancelWindowActive(ADGameplayTags::Window_Cancel_Action);
+	if (bCombo && bActive && OpeningSerial == CurrentActionSerial && IsCancelWindowActive(WindowTag))
+	{
+		OnComboWindowOpened.Broadcast();
+	}
 }
 
 FGameplayEventData UADCombatComponent::BuildHitGameplayEventData(const FADCombatHitEventData& HitData, const FGameplayTag& EventTag, bool bIncludeDamageEffectClass) const

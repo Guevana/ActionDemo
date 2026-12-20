@@ -20,7 +20,9 @@ enum class EADCombatVFXSpawnMode : uint8
 	Attached,
 	AtSocketSnapshot,
 	AtCharacterLocation,
-	AtHitLocation
+	AtHitLocation,
+	// 触发帧的脚下可行走面快照。附近无地面时取胶囊底部，不跟随角色移动。
+	AtCharacterFeet
 };
 
 UENUM(BlueprintType)

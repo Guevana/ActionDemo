@@ -130,6 +130,12 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input")
 	ETriggerEvent LookTriggerEvent = ETriggerEvent::Triggered;
 
+	/** 锁敌时在候选中左右选取，轴的负值向左，正值向右。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Input")
+	TObjectPtr<UInputAction> SwitchTargetInputAction;
+
+	void HandleSwitchTargetInput(const FInputActionValue& ActionValue);
+
 	UFUNCTION()
 	void Ability_HandleMoveInput(FInputActionValue ActionValue, float ElapsedTime, float TriggeredTime, const UInputAction* SourceAction);
 	
@@ -148,6 +154,7 @@ protected:
 	void RebindConfiguredCombatInputActions();
 	void InitializeConfiguredInputMappings();
 	void ResetConfiguredInputMappings();
+	void ReleaseConfiguredCombatInputs();
 
 	void HandleFreeMoveInput(class AADPlayerCharacter* PlayerCharacter, const FVector2D& MovementInput);
 	void HandleOutputCameraRelativeMoveInput(class AADPlayerCharacter* PlayerCharacter, const FVector2D& MovementInput);

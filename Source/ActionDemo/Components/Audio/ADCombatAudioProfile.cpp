@@ -46,12 +46,9 @@ bool UADCombatAudioProfile::SelectVariantIndex(int32 VariantCount, int32 LastSel
 	}
 
 	// 多变体时排除上一次选中的下标，保证不连续重复同一变体。
-	int32 Candidate = FMath::RandRange(0, VariantCount - 1);
-	if (Candidate == LastSelectedIndex)
-	{
-		Candidate = (Candidate + 1 + FMath::RandRange(0, VariantCount - 2)) % VariantCount;
-	}
-	OutIndex = Candidate;
+	const bool bExcludeLast = LastSelectedIndex >= 0 && LastSelectedIndex < VariantCount;
+	const int32 Candidate = FMath::RandRange(0, VariantCount - (bExcludeLast ? 2 : 1));
+	OutIndex = bExcludeLast && Candidate >= LastSelectedIndex ? Candidate + 1 : Candidate;
 	return true;
 }
 

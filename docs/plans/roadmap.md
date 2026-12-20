@@ -6,16 +6,12 @@
 
 | 事项 | 状态 | 完成条件 |
 |---|---|---|
-| EliteSwordsman StateTree 攻防闭环 | 验证中 | 独立 57 个资产冷加载校验通过；Editor 构建、全量蓝图编译（0/0/0）、39 项 NullRHI 自动化通过（`Saved/Logs/DocsFull-Automation.log`）。47 项测试按脚本核对，每项的最新日志结果均为 Success：全量 46 项 RHI 运行中 `Defense.PIE` 失败（`EliteAcceptanceRHI.log`），修复后单独复测通过（`EliteDefenseFinalRHI.log`），另补测 DefenseMatrix（`EliteDefenseMatrixRHI.log`）；五招 30/60/120 FPS 生命周期、防御时机矩阵、霸体内 GAS 扣血、迟到通知和三分钟自主对战已覆盖。仍须处理部分招式低帧率下命中采样达到 16 次上限的 Warning（`EliteLifecycleFinalRHI.log`、`EliteDefenseMatrixRHI.log`），补齐刀刃/提示视觉校准、反馈前后武器轨迹对比及障碍物、背后、空中等手动 PIE。Full 已执行，最终全项目 DataValidation 仍因既有 Burst02 时长 Error 返回 1；不能标为完整验收 |
-| CommonMelee 旧受击 Montage 引用 | 待核查 | 强敌依赖审计发现 `GA_Enemy_ReceiveHit` 的资产注册表仍含缺失 `Anim_ARPGSamurai_Hit2_Montage` 的硬包引用（`EliteAssetAuditFinal.log` 的 `hard=True`），而全项目 DataValidation 对该资产报告有效；确认序列化残留位置后通过编辑器修复，保留 CommonMelee 回归 |
-| `AM_Feixue_Burst02` Combat Sequence 时长校验 | 待验证 | 调整 `AD Combat Sequence` 通知窗口或 `LS_Feixue_Burst` 播放范围，使时长差不超过一个显示帧；当前 DataValidation 因该既有 Error 返回 1 |
-| 近战预测、Burst06 与 Sp 弹刀、完美闪避迁移 | 待验证 | 用户 PIE 已确认招式逻辑正常；本次强敌 AI 改造已解除此前阻挡弹刀的敌人 AI 问题，但 `Defense.PIE` 只覆盖通用近战敌人，弹刀与完美闪避的玩家实机手感仍待补测；补齐 30/60/120 FPS 轨迹及多人性能验证。Editor／蓝图编译、非 PIE 自动化与文档 Fast 已通过，Full 仍受上述 Burst02 时长错误阻挡 |
-| Feixue 普攻 1–3 正式刀光资产与最终接线 | 资产待配 | Niagara 播放系统已验收；待新建正式刀光 Niagara、配置三段 Montage/Profile 并完成视觉与 DataValidation 验收 |
-| HitBox 命中 VFX 表现接触点 | 计划中 | 当 Sweep 以 `bStartPenetrating` 命中时，从检测形状与目标碰撞体解析稳定的表面接触点和法线，替代当前 Actor Root 回退；保留原始 `FHitResult` 与伤害语义，并增加起始重叠的 HitBox 集成测试 |
-| 动作 Camera Frame 动态参数、连段/大招镜头资产与回归 | C++ 首版 | `ADAnimNotifyState_CameraFrame.NotifyTick` 驱动 `UADCameraParameterProvider`，通过 Camera Evaluation Data 动态写 Rig 参数；`ADCombatCameraComponent` 管理实例与重叠视角锁；待具体 Provider 资产、编辑器回归与自动化覆盖 |
-| 锁敌 Locomotion 朝向门控 PIE 回归 | C++ 首版 | 锁敌下攻击收刀、闪避、跳跃等 Montage 完整播放期不覆盖角色朝向，Montage 结束且非 Sprint 后恢复面向目标；目标、镜头与移动映射不中断 |
-| NiagaraMagicalSlashes 第三方包缺失软引用 | 待修复 | 修复 `M_CutSlash_01` 指向拼错目录的 `T_Slash1`，并补齐或移除 `MI_Rock` 对缺失 `T_Fire_Tiled_D` 的引用；本次 ProjectOnly DataValidation 未报告这两项，不据此视为第三方源包已修复 |
-| 已泄露 Android FileServer SecurityToken 处置 | 计划中 | 两个仓库历史中的令牌完成作废和重新生成 |
+| 玩家输入和战斗反馈 | 待人工体验 | 在默认地图与多敌场地用实体按键确认锁敌切换、连段预输入、完美闪避和弹刀时机。实听四档命中及防御音效，对照飞雪三段刀光、卡肉、特写过渡和精英起手提示检查可读性 |
+| 空间音正左方声像 | 引擎边界待实机复核 | UE 5.8.3 离线双声道对照中，声源恰在监听者正左 9 米时偏右，向前或向后移动 1 毫米即恢复正常。用目标音频设备复测正左、正右与两侧斜前方，核对 `FAudioDevice::GetAzimuth` 的零前向分支。保持实际命中坐标与距离衰减 |
+| 帧率与设备差异 | 待目标设备验证 | 在能够稳定运行目标帧率的设备记录 30、60、120 FPS 下的实测帧间隔、五招刀刃与命中位置和多敌预测耗时。对照低帧率回归，区分帧率上限与实际帧率 |
+| Windows 首次启动 | 待跨设备复核 | 用全新安装目录检查 D3D12 SM6 的缓存打开、入队和完成数，记录首次及再次进入关卡的长帧和退出耗时。UE 5.8.3 会过滤设备相关的 `FTSRRejectShadingCS`，首次驱动编译仍可能阻塞。按[构建与验收](../guides/build-and-verify.md)刷新主要画质与场景的管线记录 |
+| UE 性能采集 | 等待引擎版本复验 | 本机 5.8.3 的 `-csvCaptureFrames` 提前启动采集时会在清理线程内存时出现访问冲突。稳态测试使用游戏初始化后的 `CsvProfile`，启动诊断可加 `-csvNoProcessingThread`。升级引擎时复测提前采集的默认线程模式、游戏线程模式、游戏内采集和实际退出码 |
+| Android File Server 历史令牌 | 外部处置待确认 | 对照原项目、重构仓库和旧构建的分发记录，逐一停用或替换仍能接受两组历史令牌中任一组的安装。如确需设备调试，在受控环境单独生成凭据并验证旧令牌失效，遵循[设备调试约定](../guides/build-and-verify.md) |
 
 ## 范围外
 

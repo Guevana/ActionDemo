@@ -350,6 +350,7 @@ bool FADAbilityMechanicConditionsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("释放成功规则每次激活只能执行一次"),
 		ASC->GetNumericAttribute(UADFeixueAttributeSet::GetMindAttribute()), 100.0f);
 	MechanicAbility->bSuccessfulCommitRulesApplied = false;
+	AddExpectedMessagePlain(TEXT("UGameplayAbility::CommitCheck provided an invalid handle"), ELogVerbosity::Warning);
 	TestFalse(TEXT("无效 Handle 的 Commit 应失败"), MechanicAbility->CommitAbility(
 		FGameplayAbilitySpecHandle(), &ActorInfo, FGameplayAbilityActivationInfo()));
 	TestEqual(TEXT("Commit 失败不得执行释放成功规则"),

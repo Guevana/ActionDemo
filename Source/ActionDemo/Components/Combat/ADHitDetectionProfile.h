@@ -77,6 +77,9 @@ class ACTIONDEMO_API UADHitDetectionProfile : public UDataAsset
 	GENERATED_BODY()
 
 public:
+	/** 默认预算仍为 16，仅为高速挥砍留出显式配置空间。真实检测与预测共用上限。 */
+	static constexpr int32 HardMaxSubsteps = 64;
+
 	UADHitDetectionProfile();
 #if WITH_EDITOR
 	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
@@ -98,11 +101,11 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Hit")
 	bool bRequireLineOfSight = true;
 
-	/** 完整轨迹插值时允许的最大近似路径误差（厘米）。 */
+	/** 单次 Sweep 允许的旋转、尺寸和偏心弧线近似误差（厘米）。直线平移由 Sweep 连续覆盖。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Hit", meta = (ClampMin = "1.0"))
 	float MaxPathError = 20.0f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Hit", meta = (ClampMin = "1", ClampMax = "16"))
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ActionDemo|Hit", meta = (ClampMin = "1", ClampMax = "64"))
 	int32 MaxSubstepsPerFrame = 16;
 
 	/** 命中目标后的非伤害反应；窗口开始时会被冻结，运行中修改资产不会影响已发出的命中。 */

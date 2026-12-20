@@ -9,8 +9,10 @@ public class ActionDemoEditor : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"ActionDemo",
+			"AssetRegistry",
 			"AssetTools",
 			"AnimGraph",
+			"AnimationBlueprintLibrary",
 			"AnimGraphRuntime",
 			"BlueprintGraph",
 			"ControlRig",
@@ -21,6 +23,7 @@ public class ActionDemoEditor : ModuleRules
 			"Engine",
 			"EnhancedInput",
 			"GameplayAbilities",
+			"GameplayCameras",
 			"GameplayTags",
 			"InputCore",
 			"Json",
@@ -35,6 +38,7 @@ public class ActionDemoEditor : ModuleRules
 			"GameplayStateTreeModule",
 			"StateTreeEditorModule",
 			"ToolMenus",
+			"UMG",
 			"UnrealEd"
 		});
 	}

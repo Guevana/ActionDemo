@@ -40,9 +40,9 @@ EDataValidationResult UADCombatVFXProfile::IsDataValid(FDataValidationContext& C
 			Context.AddError(NSLOCTEXT("ActionDemo", "InvalidVFXHitMode", "仅 Hit VFX 可使用命中位置模式，且 Hit 必须使用该模式。"));
 			Result = EDataValidationResult::Invalid;
 		}
-		if (bHitSpawnMode && !Event.AttachSocketName.IsNone())
+		if (!bSocketSpawnMode && !Event.AttachSocketName.IsNone())
 		{
-			Context.AddError(FText::Format(NSLOCTEXT("ActionDemo", "UnexpectedHitVFXSocket", "命中位置 VFX 事件 {0} 不得配置 Socket。"), FText::FromName(Event.EventId)));
+			Context.AddError(FText::Format(NSLOCTEXT("ActionDemo", "UnexpectedVFXSocket", "VFX 事件 {0} 仅可在 Socket 生成模式中配置 Socket。"), FText::FromName(Event.EventId)));
 			Result = EDataValidationResult::Invalid;
 		}
 		if (Event.MakeRelativeTransform().ContainsNaN())

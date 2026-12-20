@@ -1,4 +1,4 @@
-// 纯逻辑自动化测试：不依赖 PIE/世界，覆盖动作 Serial、窗口计数、取消规则矩阵和输入缓冲。
+// 战斗自动化测试，覆盖动作 Serial、窗口计数、取消规则、输入缓冲和临时世界的碰撞集成。
 // 运行方式：编辑器 Session Frontend，或命令行
 //   UnrealEditor-Cmd <uproject> -ExecCmds="Automation RunTests ActionDemo; Quit" -Unattended -NullRHI -NoSound -NoSplash
 
@@ -14,6 +14,8 @@
 #include "AbilitySystem/Effects/ADDamageExecutionCalculation.h"
 #include "AbilitySystem/Effects/ADGameplayEffect_Damage.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/Notifies/ADAnimNotifyState_HitDetection.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/Combat/ADCombatComponent.h"
 #include "Components/Combat/ADAerialCombatTypes.h"
 #include "Components/Combat/ADCombatHitTypes.h"
@@ -22,6 +24,7 @@
 #include "Components/Camera/ADLockOnFramingMath.h"
 #include "Components/Camera/ADCombatSequenceComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/Input/ADAbilityQueueComponent.h"
 #include "Character/Base/ADCharacterBase.h"
 #include "Character/Enemy/ADEnemyCharacter.h"
@@ -260,22 +263,194 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FADHitDetectionSamplingTest::RunTest(const FString& Parameters)
 {
-	bool bClamped = false;
-	TestEqual(TEXT("静止体积仍执行一次检测"),
-		UADHitDetectionComponent::CalculateSamplingSubsteps(0.0f, 0.0f, 100.0f, 20.0f, 16, bClamped), 1);
-	TestFalse(TEXT("静止体积不应触发采样上限"), bClamped);
+	auto* Profile = NewObject<UADHitDetectionProfile>();
+	auto& Definition = Profile->Volumes.AddDefaulted_GetRef();
+	Definition.Shape = EADHitVolumeShape::Box;
+	FADResolvedHitShape Start, End;
+	Start.HalfExtent = End.HalfExtent = FVector(60., 80., 0.);
+	int32 Required = 0;
+	auto Steps = [&] { return FADHitGeometry::CalculateSamplingSubsteps(Definition, Start, End, *Profile, Required); };
+	TestEqual(TEXT("静止体积仍执行一次检测"), Steps(), 1);
+	End.Transform.SetLocation(FVector(1200., 0., 0.));
+	TestEqual(TEXT("纯平移由一次完整 Sweep 连续覆盖"), Steps(), 1);
+	End.Transform.SetRotation(FQuat(FVector::UpVector, UE_DOUBLE_HALF_PI));
+	TestEqual(TEXT("半径 100cm 的 90 度旋转仍需细分"), Steps(), 8);
+	Start.HalfExtent = End.HalfExtent = FVector(100., 200., 200.);
+	End.Transform.SetRotation(FQuat(FVector::UpVector, UE_DOUBLE_PI));
+	TestEqual(TEXT("默认预算限制过大转角"), Steps(), 16);
+	TestEqual(TEXT("特殊攻击半周转身需要 48 步"), Required, 48);
+	Profile->MaxSubstepsPerFrame = 48;
+	TestEqual(TEXT("高速配置保留旋转精度"), Steps(), 48);
+	End.Transform.SetRotation(FQuat::Identity);
+	End.HalfExtent.X += 90.;
+	TestEqual(TEXT("双锚点盒子的尺寸变化也必须细分"), Steps(), 5);
+	Profile->MaxSubstepsPerFrame = 999;
+	End.HalfExtent.X += 10000.;
+	TestEqual(TEXT("异常配置仍受硬上限约束"), Steps(), UADHitDetectionProfile::HardMaxSubsteps);
+	Definition.Shape = EADHitVolumeShape::Sphere;
+	Start.SphereRadius = End.SphereRadius = 150.f;
+	End.Transform.SetRotation(FQuat(FVector::UpVector, UE_DOUBLE_PI));
+	TestEqual(TEXT("球体自旋不改变碰撞覆盖"), Steps(), 1);
 
-	TestEqual(TEXT("100cm 平移按 20cm 误差拆为五步"),
-		UADHitDetectionComponent::CalculateSamplingSubsteps(100.0f, 0.0f, 100.0f, 20.0f, 16, bClamped), 5);
-	TestFalse(TEXT("五步不应触发采样上限"), bClamped);
+	// 球体有偏心量时，旋转挂点会改变中心轨迹。平移和缩放也应按各自的时刻插值。
+	Definition.AnchorMode = EADHitAnchorMode::OwnerRootFollow;
+	Definition.LocalTransform.SetTranslation(FVector(200., 0., 0.));
+	auto Resolve = [&](const FTransform& Anchor, FADResolvedHitShape& Shape)
+	{
+		return FADHitGeometry::Resolve(Definition, Anchor, FTransform::Identity,
+			[](FName, FTransform&) { return false; }, Shape);
+	};
+	TestTrue(TEXT("解析偏心球起点"), Resolve(FTransform::Identity, Start));
+	TestTrue(TEXT("解析偏心球终点"), Resolve(FTransform(FRotator(0., 90., 0.), FVector(100., 0., 0.), FVector(2.)), End));
+	TestTrue(TEXT("偏心球体保留弧线细分"), Steps() > 1);
+	const auto Middle = FADHitGeometry::Interpolate(Start, End, .5f);
+	const FVector Expected = FVector(50., 0., 0.) + FRotator(0., 45., 0.).Vector() * 300.;
+	TestTrue(TEXT("挂点平移与偏心量旋转分开插值"), Middle.Transform.GetLocation().Equals(Expected, .01));
+	return true;
+}
 
-	TestEqual(TEXT("半径 100cm 的 90 度旋转应覆盖旋转弧长"),
-		UADHitDetectionComponent::CalculateSamplingSubsteps(0.0f, HALF_PI, 100.0f, 20.0f, 16, bClamped), 8);
-	TestFalse(TEXT("旋转采样不应触发上限"), bClamped);
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FADInitialOverlapContactTest,
+	"ActionDemo.Combat.InitialOverlapContact",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
-	TestEqual(TEXT("极端位移必须被硬上限约束"),
-		UADHitDetectionComponent::CalculateSamplingSubsteps(10000.0f, PI, 200.0f, 20.0f, 16, bClamped), 16);
-	TestTrue(TEXT("极端位移应报告被截断"), bClamped);
+bool FADInitialOverlapContactTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	ON_SCOPE_EXIT { World->DestroyWorld(false); };
+	auto* Source = World->SpawnActor<AADCharacterBase>();
+	auto* Target = World->SpawnActor<AADCharacterBase>(FVector(160, 0, 0), FRotator::ZeroRotator);
+	if (!TestNotNull(TEXT("攻击者"), Source) || !TestNotNull(TEXT("受击者"), Target)) return false;
+	auto* SourceASC = Source->GetADAbilitySystemComponent();
+	auto* TargetASC = Target->GetADAbilitySystemComponent();
+	SourceASC->InitAbilityActorInfo(Source, Source);
+	TargetASC->InitAbilityActorInfo(Target, Target);
+	SourceASC->InitStats(UADBaseAttributeSet::StaticClass(), nullptr);
+	TargetASC->InitStats(UADBaseAttributeSet::StaticClass(), nullptr);
+	SourceASC->SetNumericAttributeBase(UADBaseAttributeSet::GetAttackPowerAttribute(), 10.f);
+	TargetASC->SetNumericAttributeBase(UADBaseAttributeSet::GetMaxHealthAttribute(), 1000.f);
+	TargetASC->SetNumericAttributeBase(UADBaseAttributeSet::GetHealthAttribute(), 1000.f);
+	TargetASC->GiveAbility(FGameplayAbilitySpec(UADGameplayAbility_ReceiveHit::StaticClass(), 1));
+	const auto* Capsule = Target->GetCapsuleComponent();
+	const FVector Center = Capsule->GetComponentLocation();
+	const float Radius = Capsule->GetScaledCapsuleRadius();
+	FVector Point, Normal;
+	FADHitGeometry::ResolveCapsuleContact(*Capsule, Center, Source->GetActorLocation(), Point, Normal);
+	TestTrue(TEXT("中轴重叠取攻击者一侧表面"), Point.Equals(Center - FVector::ForwardVector * Radius, .01));
+	FADHitGeometry::ResolveCapsuleContact(*Capsule, Center + FVector(0, 0, 200), Center, Point, Normal);
+	TestTrue(TEXT("上方来袭取胶囊端盖"), Point.Equals(Center + FVector::UpVector * Capsule->GetScaledCapsuleHalfHeight(), .01));
+
+	auto* Attack = GetMutableDefault<UADGameplayAbility_AttackBase>();
+	auto* Original = Attack->ActionData.Get();
+	ON_SCOPE_EXIT { Attack->ActionData = Original; };
+	auto* Montage = NewObject<UAnimMontage>();
+	Attack->ActionData = NewObject<UADCombatActionData>();
+	Attack->ActionData->AttackMontage = Montage;
+	Attack->ActionData->DamageEffectClass = UADGameplayEffect_Damage::StaticClass();
+	auto* Profile = NewObject<UADHitDetectionProfile>();
+	auto& Volume = Profile->Volumes.AddDefaulted_GetRef();
+	Volume.AnchorMode = EADHitAnchorMode::OwnerRootFollow;
+	Volume.Shape = EADHitVolumeShape::Box;
+	Volume.LocalTransform.SetTranslation(Center - FVector(Radius + 8., 0, 0));
+	Volume.BoxHalfExtent = FVector(18, 10, 10);
+	// Chaos 可能直接给出与表现点相同的接触点，用相同参数独立查询，保留原始结果作对照。
+	TArray<FHitResult> PhysicsHits;
+	const FVector Start = Volume.LocalTransform.GetLocation();
+	World->SweepMultiByChannel(PhysicsHits, Start, Start, FQuat::Identity, Profile->TraceChannel.GetValue(),
+		FCollisionShape::MakeBox(Volume.BoxHalfExtent), FCollisionQueryParams(NAME_None, false, Source));
+	const FHitResult* Reference = PhysicsHits.FindByPredicate([Capsule](const FHitResult& Hit)
+	{
+		return Hit.GetComponent() == Capsule;
+	});
+	if (!TestNotNull(TEXT("独立查询命中胶囊"), Reference)) return false;
+	auto* Detection = Source->GetHitDetectionComponent();
+	auto* Notify = NewObject<UADAnimNotifyState_HitDetection>();
+	int32 Count = 0;
+	FADCombatHitEventData Contact;
+	TargetASC->GenericGameplayEventCallbacks.FindOrAdd(ADGameplayTags::Event_Hit_Confirm).AddLambda(
+		[&](const FGameplayEventData* Event)
+		{
+			if (const auto* Payload = Cast<UADCombatHitEventPayload>(Event->OptionalObject2))
+			{
+				Contact = Payload->HitData;
+				++Count;
+			}
+		});
+	Source->GetCombatComponent()->NotifyActionStartedWithContext(ADGameplayTags::Ability_CommonAttack_1, Attack->GetClass());
+	Detection->BeginHitWindow(12, NewObject<UAnimMontage>(), Profile, Source->GetMesh(), Notify);
+	TestEqual(TEXT("迟到的其他攻击不得借用本次动作命中"), Count, 0);
+	Detection->BeginHitWindow(13, Montage, Profile, Source->GetMesh(), Notify);
+	Detection->BeginHitWindow(13, Montage, Profile, Source->GetMesh(), Notify);
+	Detection->UpdateHitWindow(13, Montage, .016f);
+	Detection->EndHitWindow(13, Montage);
+	TestEqual(TEXT("真实 HitBox 起始重叠只提交一次"), Count, 1);
+	TestTrue(TEXT("原始 Sweep 保留起始重叠"), Contact.HitResult.bStartPenetrating);
+	TestTrue(TEXT("表现点在目标表面"), Contact.HitLocation.Equals(Center - FVector::ForwardVector * Radius, .1));
+	TestTrue(TEXT("表现法线朝外"), Contact.HitNormal.Equals(-FVector::ForwardVector, .01));
+	TestTrue(TEXT("保留原始物理接触点"), Contact.HitResult.ImpactPoint.Equals(Reference->ImpactPoint, .01));
+	TestTrue(TEXT("保留原始物理法线"), Contact.HitResult.ImpactNormal.Equals(Reference->ImpactNormal, .01));
+	TestEqual(TEXT("保留原始穿透深度"), Contact.HitResult.PenetrationDepth, Reference->PenetrationDepth);
+	TestTrue(TEXT("起始重叠仍走正常扣血"), TargetASC->GetNumericAttribute(UADBaseAttributeSet::GetHealthAttribute()) < 1000.f);
+
+	// 检测盒本身已越过墙，路径仍应检查攻击者与目标间的遮挡。
+	auto* Wall = World->SpawnActor<AActor>();
+	auto* Blocker = NewObject<UBoxComponent>(Wall);
+	Wall->SetRootComponent(Blocker);
+	Blocker->SetBoxExtent(FVector(5., 200., 200.));
+	Blocker->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Blocker->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Blocker->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	Blocker->RegisterComponent();
+	Wall->SetActorLocation(Center * .5);
+	Detection->BeginHitWindow(14, Montage, Profile, Source->GetMesh(), Notify);
+	Detection->EndHitWindow(14, Montage);
+	TestEqual(TEXT("隔墙时已越过障碍的判定盒不可穿墙命中"), Count, 1);
+	Blocker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	// 细盒高速通过目标，起点和终点都不重叠，单次 Sweep 必须保留中途接触。
+	Volume.LocalTransform.SetTranslation(FVector(-400., 0., 0.));
+	Volume.BoxHalfExtent = FVector(2.);
+	Detection->BeginHitWindow(15, Montage, Profile, Source->GetMesh(), Notify);
+	Source->SetActorLocation(FVector(1200., 0., 0.));
+	Detection->UpdateHitWindow(15, Montage, .016f);
+	Detection->EndHitWindow(15, Montage);
+	TestEqual(TEXT("高速平移中途不漏判"), Count, 2);
+	TestFalse(TEXT("连续扫掠不误判为起始重叠"), Contact.HitResult.bStartPenetrating);
+	TestTrue(TEXT("非起始重叠使用原生碰撞点"), Contact.HitLocation.Equals(Contact.HitResult.ImpactPoint, .01));
+
+	// 目标在 X=160。旋转 ±66° 时，半径 400 的弦穿过目标而弧不相交，半径 160 则相反。
+	Volume.Shape = EADHitVolumeShape::Sphere;
+	Volume.SphereRadius = 5.f;
+	auto SweepArc = [&](int32 ID, double Offset)
+	{
+		Volume.LocalTransform.SetTranslation(FVector(Offset, 0., 0.));
+		Source->SetActorLocationAndRotation(FVector::ZeroVector, FRotator(0., -66., 0.));
+		Detection->BeginHitWindow(ID, Montage, Profile, Source->GetMesh(), Notify);
+		Source->SetActorRotation(FRotator(0., 66., 0.));
+		Detection->UpdateHitWindow(ID, Montage, .033f);
+		Detection->EndHitWindow(ID, Montage);
+	};
+	SweepArc(16, 400.);
+	TestEqual(TEXT("不误伤弦线内侧目标"), Count, 2);
+	SweepArc(17, 160.);
+	TestEqual(TEXT("偏心体积转身扫过外缘目标"), Count, 3);
+
+	// 细分弧线的多个子步会依次收集到同一个目标。首个接触回调重开同名窗口时，
+	// 新窗口从当前末端姿态开始，不得再次消费旧弧线中部的接触。
+	Profile->MaxPathError = 1.f;
+	bool bReopened = false;
+	auto Reopen = TargetASC->GenericGameplayEventCallbacks.FindOrAdd(ADGameplayTags::Event_Hit_Confirm).AddLambda(
+		[&](const FGameplayEventData*)
+		{
+			if (bReopened) return;
+			bReopened = true;
+			Detection->EndHitWindow(18, Montage);
+			Detection->BeginHitWindow(18, Montage, Profile, Source->GetMesh(), Notify);
+		});
+	SweepArc(18, 160.);
+	TargetASC->GenericGameplayEventCallbacks.FindChecked(ADGameplayTags::Event_Hit_Confirm).Remove(Reopen);
+	TestTrue(TEXT("同一动作内同步重开窗口"), bReopened);
+	TestEqual(TEXT("重开窗口不应消费上一轮已经采集的接触"), Count, 4);
 	return true;
 }
 
@@ -353,6 +528,21 @@ bool FADMotionWarpingCollisionScopeTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("所有窗口结束后应撤销本系统新增的攻击者忽略"), AttackerIgnoredActors.Contains(ExistingEnemy));
 	TArray<AActor*> EnemyIgnoredActors = ExistingEnemy->GetCapsuleComponent()->CopyArrayOfMoveIgnoreActors();
 	TestTrue(TEXT("敌人侧原有忽略关系必须保留"), EnemyIgnoredActors.Contains(Attacker));
+
+	auto* Combat = Attacker->GetCombatComponent();
+	const int32 FirstSerial = Combat->NotifyActionStartedWithContext(ADGameplayTags::Ability_CommonAttack_1, nullptr);
+	ScopeComponent->BeginWarpScope(FirstModifier, true);
+	Combat->NotifyActionEndedByContext(ADGameplayTags::Ability_CommonAttack_1, FirstSerial);
+	TestFalse(TEXT("动作结束不等待位移通知才恢复碰撞"),
+		Attacker->GetCapsuleComponent()->CopyArrayOfMoveIgnoreActors().Contains(ExistingEnemy));
+	Combat->NotifyActionStartedWithContext(ADGameplayTags::Ability_CommonAttack_1, nullptr);
+	ScopeComponent->BeginWarpScope(SecondModifier, true);
+	ScopeComponent->EndWarpScope(FirstModifier);
+	TestTrue(TEXT("迟到的位移结束不能解除下一动作的碰撞策略"),
+		Attacker->GetCapsuleComponent()->CopyArrayOfMoveIgnoreActors().Contains(ExistingEnemy));
+	Combat->ResetCombatState();
+	TestFalse(TEXT("强制复位立即恢复碰撞"),
+		Attacker->GetCapsuleComponent()->CopyArrayOfMoveIgnoreActors().Contains(ExistingEnemy));
 
 	TestWorld->DestroyWorld(false);
 	return true;
@@ -477,11 +667,29 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FADCancelWindowAnimIsolationTest::RunTest(const FString& Parameters)
 {
-	UADCombatComponent* Combat = NewObject<UADCombatComponent>();
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	ON_SCOPE_EXIT { World->DestroyWorld(false); };
+	AADCharacterBase* Owner = World->SpawnActor<AADCharacterBase>();
+	if (!TestNotNull(TEXT("测试角色"), Owner)) return false;
+	UADCombatComponent* Combat = Owner->GetCombatComponent();
+	UADAbilitySystemComponent* ASC = Owner->GetADAbilitySystemComponent();
 	UAnimMontage* MontageA = NewObject<UAnimMontage>();
 	UAnimMontage* MontageB = NewObject<UAnimMontage>();
 	const FGameplayTag ComboWindow = ADGameplayTags::Window_Combo;
 	const FGameplayTag ActionCancelWindow = ADGameplayTags::Window_Cancel_Action;
+	auto* Attack = GetMutableDefault<UADGameplayAbility_AttackBase>();
+	UADCombatActionData* Original = Attack->ActionData;
+	ON_SCOPE_EXIT { Attack->ActionData = Original; };
+	Attack->ActionData = NewObject<UADCombatActionData>();
+	Attack->ActionData->AttackMontage = MontageA;
+
+	Combat->BeginComboWindowFromNotify(MontageA, 99);
+	TestFalse(TEXT("动作开始前的通知无效"), Combat->IsCancelWindowActive(ComboWindow));
+	Combat->NotifyActionStartedWithContext(ADGameplayTags::Ability_CommonAttack_1, Attack->GetClass());
+	Combat->BeginComboWindowFromNotify(MontageB, 99);
+	Combat->BeginActionCancelWindowFromNotify(nullptr, 99);
+	Combat->BeginActionCancelWindowFromNotify(MontageA, INDEX_NONE);
+	TestTrue(TEXT("来源或 ID 无效的 Begin 不能开窗"), Combat->GetCombatSnapshot().ActiveCancelWindowTags.IsEmpty());
 
 	// 被打断旧 Montage 的迟到 NotifyEnd 不得关闭当前动画开启的窗口
 	Combat->BeginComboWindowFromNotify(MontageA, 100);
@@ -494,20 +702,53 @@ bool FADCancelWindowAnimIsolationTest::RunTest(const FString& Parameters)
 	// 同一动画的重叠 NotifyInstance 必须独立关闭。
 	Combat->BeginComboWindowFromNotify(MontageA, 101);
 	Combat->BeginComboWindowFromNotify(MontageA, 102);
+	Combat->BeginComboWindowFromNotify(MontageA, 102);
+	Combat->BeginActionCancelWindowFromNotify(MontageA, 103);
+	Combat->BeginCancelWindowByTag(ActionCancelWindow);
+	Combat->BeginCancelWindowByTag(ActionCancelWindow);
+	Combat->EndCancelWindowByTag(ActionCancelWindow);
+	Combat->EndActionCancelWindowFromNotify(MontageA, 103);
+	TestEqual(TEXT("另一种窗口和重复 Begin 不增加连段计数"), ASC->GetTagCount(ComboWindow), 1);
+	TestEqual(TEXT("混合来源只持有一份动作取消标签"), ASC->GetTagCount(ActionCancelWindow), 1);
 	Combat->EndComboWindowFromNotify(MontageA, 101);
 	TestTrue(TEXT("重叠窗口只结束一层时应保持激活"), Combat->IsCancelWindowActive(ComboWindow));
 	Combat->EndComboWindowFromNotify(MontageA, 102);
 	TestFalse(TEXT("重叠窗口全部结束后应关闭"), Combat->IsCancelWindowActive(ComboWindow));
 
+	TestEqual(TEXT("所有连段实例关闭后 ASC 同步归零"), ASC->GetTagCount(ComboWindow), 0);
+	TestTrue(TEXT("手工取消窗口独立存在"), Combat->GetCombatSnapshot().bInActionCancelWindow);
+	Combat->EndCancelWindowByTag(ActionCancelWindow);
+	TestEqual(TEXT("最后一个手工来源关闭后 ASC 同步归零"), ASC->GetTagCount(ActionCancelWindow), 0);
+
 	// 同 Montage 连续动作必须按 ActionSerial + NotifyInstance 隔离，旧 End 不得关闭新窗口。
 	Combat->NotifyActionStartedWithContext(ADGameplayTags::Ability_CommonAttack_1, UADGameplayAbility_AttackBase::StaticClass());
+	const int32 OldSerial = Combat->GetCombatSnapshot().CurrentActionSerial;
+	Combat->RegisterActionMontageInstance(OldSerial, 44);
+	TestTrue(TEXT("动作持有自己的完成通知身份"), Combat->IsCurrentActionPlayback(MontageA, 44));
+	TestFalse(TEXT("不能替换完成通知的动画来源"), Combat->IsCurrentActionPlayback(MontageB, 44));
 	Combat->BeginComboWindowFromNotify(MontageA, 200);
 	Combat->NotifyActionStartedWithContext(ADGameplayTags::Ability_CommonAttack_2, UADGameplayAbility_AttackBase::StaticClass());
+	Combat->RegisterActionMontageInstance(Combat->GetCombatSnapshot().CurrentActionSerial, 45);
+	Combat->RegisterActionMontageInstance(OldSerial, 44);
+	TestFalse(TEXT("旧实例不能结束同资产新动作"), Combat->IsCurrentActionPlayback(MontageA, 44));
+	TestTrue(TEXT("新动作仍持有完成通知身份"), Combat->IsCurrentActionPlayback(MontageA, 45));
 	Combat->BeginComboWindowFromNotify(MontageA, 201);
 	Combat->EndComboWindowFromNotify(MontageA, 200);
 	TestTrue(TEXT("旧动作迟到 NotifyEnd 不得关闭新动作窗口"), Combat->IsCancelWindowActive(ComboWindow));
 	Combat->EndComboWindowFromNotify(MontageA, 201);
 	TestFalse(TEXT("新动作自己的 NotifyEnd 应关闭窗口"), Combat->IsCancelWindowActive(ComboWindow));
+
+	TestEqual(TEXT("换动作清理旧引用，无残留标签"), ASC->GetTagCount(ComboWindow), 0);
+	ASC->AddLooseGameplayTag(ComboWindow);
+	Combat->BeginComboWindowFromNotify(MontageA, 202);
+	Combat->BeginActionCancelWindowFromNotify(MontageA, 203);
+	TestEqual(TEXT("外部持有的计数独立"), ASC->GetTagCount(ComboWindow), 2);
+	Combat->ResetCancelWindowState();
+	Combat->ResetCancelWindowState();
+	Combat->EndComboWindowFromNotify(MontageA, 202);
+	TestEqual(TEXT("重复重置和迟到 End 不可扣除其他来源"), ASC->GetTagCount(ComboWindow), 1);
+	TestEqual(TEXT("重置清理本组件动作取消标签"), ASC->GetTagCount(ActionCancelWindow), 0);
+	ASC->RemoveLooseGameplayTag(ComboWindow);
 
 	// 蓝图通用入口（无动画来源）与动画来源互不干扰
 	Combat->BeginCancelWindowByTag(ActionCancelWindow);
@@ -515,6 +756,35 @@ bool FADCancelWindowAnimIsolationTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("动画来源的 End 不得关闭无来源开启的窗口"), Combat->IsCancelWindowActive(ActionCancelWindow));
 	Combat->EndCancelWindowByTag(ActionCancelWindow);
 	TestFalse(TEXT("无来源 End 应关闭无来源开启的窗口"), Combat->IsCancelWindowActive(ActionCancelWindow));
+	Combat->BeginComboWindowFromNotify(MontageA, 301);
+	Combat->ResetCombatState();
+	Combat->BeginComboWindowFromNotify(MontageA, 302);
+	TestEqual(TEXT("强制中断后不接受迟到 Begin"), ASC->GetTagCount(ComboWindow), 0);
+
+	const FGameplayTag Tag = ADGameplayTags::Ability_CommonAttack_1;
+	const int32 Replaced = Combat->NotifyActionStartedWithContext(Tag, UADGameplayAbility_AttackBase::StaticClass());
+	int32 StartedInCallback = INDEX_NONE;
+	int32 EndCount = 0;
+	const auto Handle = Combat->OnCombatActionEnded.AddLambda([&](FGameplayTag EndedTag, int32 EndedSerial)
+	{
+		++EndCount;
+		if (EndedSerial == Replaced)
+		{
+			TestFalse(TEXT("广播结束前已释放旧动作"), Combat->HasActiveAction());
+			StartedInCallback = Combat->NotifyActionStartedWithContext(Tag, UADGameplayAbility_AttackBase::StaticClass());
+			Combat->BeginComboWindowFromNotify(MontageA, 303);
+		}
+	});
+	TestEqual(TEXT("替换期间启动了更新动作，外层不能再次覆盖"), Combat->NotifyActionStartedWithContext(
+		ADGameplayTags::Ability_CommonAttack_2, UADGameplayAbility_AttackBase::StaticClass()), INDEX_NONE);
+	Combat->NotifyActionEndedByContext(Tag, Replaced);
+	TestTrue(TEXT("迟到结束不影响回调中启动的动作"), Combat->IsCurrentActionContext(Tag, StartedInCallback));
+	TestEqual(TEXT("新动作窗口仍在"), ASC->GetTagCount(ComboWindow), 1);
+	Combat->NotifyActionEndedByContext(Tag, StartedInCallback);
+	Combat->ResetCombatState();
+	Combat->OnCombatActionEnded.Remove(Handle);
+	TestEqual(TEXT("每段只结束一次"), EndCount, 2);
+	TestEqual(TEXT("回调中新开的最后一层也回收"), ASC->GetTagCount(ComboWindow), 0);
 
 	return true;
 }

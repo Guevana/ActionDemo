@@ -1,6 +1,14 @@
 # Unreal Engine generated files
 Binaries/
 Build/
+# The project PSO description is a cook input. Generated caches and file order logs stay local.
+!/Build/
+/Build/*
+!/Build/Windows/
+/Build/Windows/*
+!/Build/Windows/PipelineCaches/
+/Build/Windows/PipelineCaches/*
+!/Build/Windows/PipelineCaches/ActionDemo_PCD3D_SM6.spc
 DerivedDataCache/
 Intermediate/
 Saved/
